@@ -29,7 +29,8 @@ type
     constructor Create(AConexoes: TConexoes);
     destructor Destroy; override;
 
-    function ListarPendentes(const AContexto: TContextoPDV; ADias: Integer): TPedidosVAResumo;
+    function ListarPendentes(const AContexto: TContextoPDV; const AFiltro: TFiltroPedidosVA): TPedidosVAResumo;
+    function NomeCliente(ACodCli: Int64): string;
     function Faturar(const AContexto: TContextoPDV; const ADados: TDadosFaturamentoVA): TResultadoFaturamentoVA;
   end;
 
@@ -49,9 +50,14 @@ begin
 end;
 
 function TServicoVendaAssistida.ListarPendentes(const AContexto: TContextoPDV;
-  ADias: Integer): TPedidosVAResumo;
+  const AFiltro: TFiltroPedidosVA): TPedidosVAResumo;
 begin
-  Result := FRepo.ListarPendentes(AContexto.Parametros.CodFilial, ADias);
+  Result := FRepo.ListarPendentes(AContexto.Parametros.CodFilial, AFiltro);
+end;
+
+function TServicoVendaAssistida.NomeCliente(ACodCli: Int64): string;
+begin
+  Result := FRepo.NomeCliente(ACodCli);
 end;
 
 procedure TServicoVendaAssistida.Desfazer(ANumPed, ANumCar: Int64);

@@ -45,7 +45,8 @@ type
   public
     constructor Create(AConexoes: TConexoes);
 
-    function ListarPendentes(const ACodFilial: string; ADias: Integer): TPedidosVAResumo;
+    function ListarPendentes(const ACodFilial: string; const AFiltro: TFiltroPedidosVA): TPedidosVAResumo;
+    function NomeCliente(ACodCli: Int64): string;
 
     { Trava o PCPEDC do pedido na transação atual (FOR UPDATE NOWAIT).
       Gera EPedidoEmUso se outra estação estiver com o pedido. }
@@ -68,14 +69,30 @@ type
 implementation
 
 const
+  { Colunas do dbGridPedido e dos DBEdits de vendedor/plano/cobrança do fVendaAssistida.
+    ENDERENT..CEPENT e TIPOFJ ficam em PCCLIENT (conferido em ALL_TAB_COLUMNS, owner TESTE). }
   SQL_LISTAR_PENDENTES =
-    'SELECT NUMPED, DATA, CODCLI, CODUSUR, VLTOTAL, POSICAO ' +
-    '  FROM PCPEDC ' +
-    ' WHERE CONDVENDA = 7 ' +
-    '   AND POSICAO = ''L'' ' +
-    '   AND CODFILIAL = :CODFILIAL ' +
-    '   AND DATA >= TRUNC(SYSDATE) - :DIAS ' +
-    ' ORDER BY NUMPED DESC';
+    'SELECT C.NUMPED, C.DATA, C.CODCLI, CL.CLIENTE, C.NUMPEDCLI, ' +
+    '       NVL(C.VLATEND, NVL(C.VLTOTAL, 0)) VLATEND, NVL(C.VLTOTAL, 0) VLTOTAL, ' +
+    '       NVL(C.VLFRETE, 0) VLFRETE, NVL(C.VLOUTRASDESP, 0) VLOUTRASDESP, ' +
+    '       C.POSICAO, C.CONDVENDA, CL.ENDERENT, CL.NUMEROENT, CL.BAIRROENT, CL.MUNICENT, CL.CEPENT, ' +
+    '       CL.COMPLEMENTOENT, CL.TIPOFJ, C.CODUSUR, U.NOME VENDEDOR, C.CODPLPAG, P.DESCRICAO PLPAG, ' +
+    '       C.CODCOB, B.COBRANCA ' +
+    '  FROM PCPEDC C, PCCLIENT CL, PCUSUARI U, PCPLPAG P, PCCOB B ' +
+    ' WHERE C.CONDVENDA = 7 ' +
+    '   AND C.POSICAO = ''L'' ' +
+    '   AND C.CODFILIAL = :CODFILIAL ' +
+    '   AND C.DATA >= TRUNC(:DTINI) ' +
+    '   AND C.DATA < TRUNC(:DTFIM) + 1 ' +
+    '   AND (:NUMPED1 = 0 OR C.NUMPED = :NUMPED2) ' +
+    '   AND (:CODCLI1 = 0 OR C.CODCLI = :CODCLI2) ' +
+    '   AND CL.CODCLI(+) = C.CODCLI ' +
+    '   AND U.CODUSUR(+) = C.CODUSUR ' +
+    '   AND P.CODPLPAG(+) = C.CODPLPAG ' +
+    '   AND B.CODCOB(+) = C.CODCOB ' +
+    ' ORDER BY C.NUMPED DESC';
+
+  SQL_NOME_CLIENTE = 'SELECT CLIENTE FROM PCCLIENT WHERE CODCLI = :CODCLI';
 
   SQL_TRAVAR_PEDIDO =
     'SELECT NUMPED, POSICAO, NVL(NUMCAR, 0) NUMCAR, CONDVENDA, CODFILIAL, CODCLI, CODCOB, ' +
@@ -157,10 +174,12 @@ begin
   FConexoes := AConexoes;
 end;
 
-function TRepoVendaAssistida.ListarPendentes(const ACodFilial: string; ADias: Integer): TPedidosVAResumo;
+function TRepoVendaAssistida.ListarPendentes(const ACodFilial: string;
+  const AFiltro: TFiltroPedidosVA): TPedidosVAResumo;
 var
   Q: TFDQuery;
   I: Integer;
+  P: TPedidoVAResumo;
 begin
   Result := nil;
   FConexoes.ConectarWinThor;
@@ -168,22 +187,65 @@ begin
   try
     Q.SQL.Text := SQL_LISTAR_PENDENTES;
     Q.ParamByName('CODFILIAL').AsString := ACodFilial;
-    Q.ParamByName('DIAS').AsInteger := ADias;
+    Q.ParamByName('DTINI').AsDateTime := AFiltro.DataIni;
+    Q.ParamByName('DTFIM').AsDateTime := AFiltro.DataFim;
+    Q.ParamByName('NUMPED1').AsLargeInt := AFiltro.NumPed;
+    Q.ParamByName('NUMPED2').AsLargeInt := AFiltro.NumPed;
+    Q.ParamByName('CODCLI1').AsLargeInt := AFiltro.CodCli;
+    Q.ParamByName('CODCLI2').AsLargeInt := AFiltro.CodCli;
     Q.Open;
     SetLength(Result, Q.RecordCount);
     I := 0;
     while not Q.Eof do
     begin
-      Result[I].NumPed  := Q.FieldByName('NUMPED').AsLargeInt;
-      Result[I].Data    := Q.FieldByName('DATA').AsDateTime;
-      Result[I].CodCli  := Q.FieldByName('CODCLI').AsLargeInt;
-      Result[I].CodUsur := Q.FieldByName('CODUSUR').AsInteger;
-      Result[I].VlTotal := Q.FieldByName('VLTOTAL').AsCurrency;
-      Result[I].Posicao := Q.FieldByName('POSICAO').AsString;
+      P := Default(TPedidoVAResumo);
+      P.NumPed         := Q.FieldByName('NUMPED').AsLargeInt;
+      P.Data           := Q.FieldByName('DATA').AsDateTime;
+      P.CodCli         := Q.FieldByName('CODCLI').AsLargeInt;
+      P.Cliente        := Q.FieldByName('CLIENTE').AsString;
+      P.NumPedCli      := Q.FieldByName('NUMPEDCLI').AsString;
+      P.VlAtend        := Q.FieldByName('VLATEND').AsCurrency;
+      P.VlTotal        := Q.FieldByName('VLTOTAL').AsCurrency;
+      P.VlFrete        := Q.FieldByName('VLFRETE').AsCurrency;
+      P.VlOutrasDesp   := Q.FieldByName('VLOUTRASDESP').AsCurrency;
+      P.Posicao        := Q.FieldByName('POSICAO').AsString;
+      P.CondVenda      := Q.FieldByName('CONDVENDA').AsInteger;
+      P.EnderEnt       := Q.FieldByName('ENDERENT').AsString;
+      P.NumeroEnt      := Q.FieldByName('NUMEROENT').AsString;
+      P.BairroEnt      := Q.FieldByName('BAIRROENT').AsString;
+      P.MunicEnt       := Q.FieldByName('MUNICENT').AsString;
+      P.CepEnt         := Q.FieldByName('CEPENT').AsString;
+      P.ComplementoEnt := Q.FieldByName('COMPLEMENTOENT').AsString;
+      P.TipoFJ         := Q.FieldByName('TIPOFJ').AsString;
+      P.CodUsur        := Q.FieldByName('CODUSUR').AsInteger;
+      P.Vendedor       := Q.FieldByName('VENDEDOR').AsString;
+      P.CodPlPag       := Q.FieldByName('CODPLPAG').AsInteger;
+      P.PlPag          := Q.FieldByName('PLPAG').AsString;
+      P.CodCob         := Q.FieldByName('CODCOB').AsString;
+      P.Cobranca       := Q.FieldByName('COBRANCA').AsString;
+      Result[I] := P;
       Inc(I);
       Q.Next;
     end;
     SetLength(Result, I);
+  finally
+    Q.Free;
+  end;
+end;
+
+function TRepoVendaAssistida.NomeCliente(ACodCli: Int64): string;
+var
+  Q: TFDQuery;
+begin
+  Result := '';
+  FConexoes.ConectarWinThor;
+  Q := FConexoes.NovaQueryWinThor;
+  try
+    Q.SQL.Text := SQL_NOME_CLIENTE;
+    Q.ParamByName('CODCLI').AsLargeInt := ACodCli;
+    Q.Open;
+    if not Q.IsEmpty then
+      Result := Q.Fields[0].AsString;
   finally
     Q.Free;
   end;

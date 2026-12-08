@@ -14,9 +14,10 @@ uses
   uPDV.Repo.VendaAssistida in 'repositorios\uPDV.Repo.VendaAssistida.pas',
   uPDV.Servico.Login in 'servicos\uPDV.Servico.Login.pas',
   uPDV.Servico.VendaAssistida in 'servicos\uPDV.Servico.VendaAssistida.pas',
-  uPDV.UI.Login in 'ui\uPDV.UI.Login.pas',
-  uPDV.UI.Principal in 'ui\uPDV.UI.Principal.pas',
-  uPDV.UI.VendaAssistida in 'ui\uPDV.UI.VendaAssistida.pas';
+  uPDV.UI.Tema in 'ui\uPDV.UI.Tema.pas',
+  uPDV.UI.Login in 'ui\uPDV.UI.Login.pas' {FrmLogin},
+  uPDV.UI.Principal in 'ui\uPDV.UI.Principal.pas' {FrmPrincipal},
+  uPDV.UI.VendaAssistida in 'ui\uPDV.UI.VendaAssistida.pas' {FrmVendaAssistida};
 
 var
   Config: TPDVConfig;
@@ -53,7 +54,8 @@ begin
     if not TFrmLogin.Executar(Config, Conexoes, Contexto) then
       Exit;
 
-    TFrmPrincipal.Executar(Config, Conexoes, Contexto);
+    TFrmPrincipal.Criar(Config, Conexoes, Contexto);
+    Application.Run;
   finally
     Conexoes.Free;
     Config.Free;

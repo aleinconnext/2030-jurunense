@@ -50,13 +50,40 @@ type
   end;
 
   { Resumo de um pedido TV7 (CONDVENDA = 7) aguardando o caixa. }
+  { Linha da grade de pedidos da venda assistida (mesmas colunas do dbGridPedido do 2030). }
   TPedidoVAResumo = record
     NumPed: Int64;
     Data: TDateTime;
     CodCli: Int64;
-    CodUsur: Integer;
+    Cliente: string;
+    NumPedCli: string;
+    VlAtend: Currency;
     VlTotal: Currency;
+    VlFrete: Currency;
+    VlOutrasDesp: Currency;
     Posicao: string;
+    CondVenda: Integer;
+    EnderEnt: string;
+    NumeroEnt: string;
+    BairroEnt: string;
+    MunicEnt: string;
+    CepEnt: string;
+    ComplementoEnt: string;
+    TipoFJ: string;
+    CodUsur: Integer;
+    Vendedor: string;
+    CodPlPag: Integer;
+    PlPag: string;
+    CodCob: string;
+    Cobranca: string;
+  end;
+
+  { Filtros da tela (Nr. Pedido, Cliente e Período do fVendaAssistida). Zero = sem filtro. }
+  TFiltroPedidosVA = record
+    NumPed: Int64;
+    CodCli: Int64;
+    DataIni: TDate;
+    DataFim: TDate;
   end;
   TPedidosVAResumo = TArray<TPedidoVAResumo>;
 

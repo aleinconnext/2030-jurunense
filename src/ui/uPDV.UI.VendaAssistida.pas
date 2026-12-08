@@ -1,41 +1,117 @@
 ﻿unit uPDV.UI.VendaAssistida;
 
-{ Venda assistida (PoC, etapa 6): lista os pedidos TV7 pendentes e fatura o selecionado.
-  Pagamento (TEF/dinheiro) e emissão da NFC-e entram nas etapas 4 e 5; por enquanto o
-  número da NFC-e e a cobrança são informados manualmente, para testar o faturamento em homologação. }
+{ Venda assistida. O .dfm é o fVendaAssistida do 2030 convertido para VCL padrão (mesmas posições,
+  tamanhos, Anchors, fontes, legendas e teclas). Troca de componentes de terceiros (ver docs/REGRAS-UI.md):
+  TDBGrid -> TStringGrid com as mesmas colunas; TDBEdit/TCurrencyEdit/TFnpNumericEdit -> TEdit;
+  TDateEdit -> TDateTimePicker; TcxButton -> TBitBtn; TPesquisarEditButton -> rótulo + código + "..." +
+  descrição, nas mesmas posições.
+
+  Teclas (as mesmas do 2030): L Localizar, F Finalizar venda, U Cancelar venda, Esc fecha.
+  PoC (etapa 6): o recebimento é a cobrança do próprio pedido; pagamento TEF/dinheiro e NFC-e entram
+  nas etapas 4 e 5. Botões das demais funções do 2030 ficam visíveis e desabilitados. }
 
 interface
 
 uses
-  System.SysUtils, System.Classes, System.UITypes, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls, Vcl.Grids,
-  Vcl.Dialogs, Winapi.Windows,
-  uPDV.Tipos, uPDV.Config, uPDV.Conexoes, uPDV.Repo.Operador, uPDV.Servico.VendaAssistida;
+  Winapi.Windows, System.SysUtils, System.Classes, System.UITypes, Vcl.Graphics, Vcl.Controls, Vcl.Forms,
+  Vcl.Dialogs, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Buttons, Vcl.ComCtrls, Vcl.Grids, Vcl.Menus,
+  uPDV.Tipos, uPDV.Config, uPDV.Conexoes, uPDV.Repo.Operador, uPDV.Servico.VendaAssistida, uPDV.UI.Tema;
 
 type
   TFrmVendaAssistida = class(TForm)
+    lblNomeEmpresa: TLabel;
+    BtnMinimizar: TSpeedButton;
+    btnFechar: TSpeedButton;
+    sbCANCELAR: TSpeedButton;
+    sbDadosClienteBalcao: TSpeedButton;
+    sbFINALIZAR: TSpeedButton;
+    Label17: TLabel;
+    Label5: TLabel;
+    Label6: TLabel;
+    Label12: TLabel;
+    Label23: TLabel;
+    Label22: TLabel;
+    Label16: TLabel;
+    Label3: TLabel;
+    Label4: TLabel;
+    Label1: TLabel;
+    Label7: TLabel;
+    Label8: TLabel;
+    lblAviso: TLabel;
+    Label2: TLabel;
+    Label15: TLabel;
+    btnMaximizar: TSpeedButton;
+    lblMYSHOP: TLabel;
+    lblNumFicha: TLabel;
+    Panel4: TPanel;
+    EdtMensagens: TEdit;
+    edVLPAGO: TEdit;
+    edVLTROCO: TEdit;
+    CurrencyEdit1: TEdit;
+    Panel2: TPanel;
+    StatusBar1: TStatusBar;
+    edtDATAINI: TDateTimePicker;
+    edtDATAFIM: TDateTimePicker;
+    BtnLocalizar: TBitBtn;
+    fnpNUMPED: TEdit;
+    dbGridPedido: TStringGrid;
+    DBEdit2: TEdit;
+    DBEdit4: TEdit;
+    DBEdit1: TEdit;
+    DBEdit3: TEdit;
+    DBEdit6: TEdit;
+    DBEdit5: TEdit;
+    btnVALIDAR_RI: TBitBtn;
+    btnMODIFICARPEDIDO: TBitBtn;
+    btnFormaPagtoPedido: TBitBtn;
+    DBGrid1: TStringGrid;
+    btnAlterarLote: TBitBtn;
+    btnVisualizarItens: TBitBtn;
+    btnAcionarTelaTouch: TBitBtn;
+    lblCliente: TLabel;
+    edtCliente: TEdit;
+    btnPesqCliente: TSpeedButton;
+    edtClienteNome: TEdit;
+    edtNumFicha: TEdit;
+    PopupMenu1: TPopupMenu;
+    ModificarPedido1: TMenuItem;
+    LiberarParaModificar1: TMenuItem;
   private
     FConfig: TPDVConfig;
     FConexoes: TConexoes;
     FContexto: TContextoPDV;
     FServico: TServicoVendaAssistida;
     FPedidos: TPedidosVAResumo;
-    grdPedidos: TStringGrid;
-    edtCodCob: TEdit;
-    edtNumCupom: TEdit;
-    btnAtualizar: TButton;
-    btnFaturar: TButton;
-    btnFechar: TButton;
-    procedure Montar;
-    procedure Carregar;
-    procedure AtualizarClick(Sender: TObject);
-    procedure FaturarClick(Sender: TObject);
+    procedure Preparar;
+    procedure Localizar;
+    procedure MostrarPedido;
+    procedure LimparPedido;
+    procedure Finalizar;
+    procedure Mensagem(const ATexto: string);
     function PedidoSelecionado(out APedido: TPedidoVAResumo): Boolean;
+    procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure FormKeyPress(Sender: TObject; var Key: Char);
+    procedure BtnLocalizarClick(Sender: TObject);
+    procedure sbFINALIZARClick(Sender: TObject);
+    procedure sbCANCELARClick(Sender: TObject);
+    procedure btnFecharClick(Sender: TObject);
+    procedure BtnMinimizarClick(Sender: TObject);
+    procedure btnMaximizarClick(Sender: TObject);
+    procedure dbGridPedidoSelectCell(Sender: TObject; ACol, ARow: Integer; var CanSelect: Boolean);
+    procedure edtClienteExit(Sender: TObject);
   public
     destructor Destroy; override;
     class procedure Executar(AConfig: TPDVConfig; AConexoes: TConexoes; const AContexto: TContextoPDV);
   end;
 
 implementation
+
+{$R *.dfm}
+
+function FormatarValor(AValor: Currency): string;
+begin
+  Result := FormatFloat(',0.00', AValor);
+end;
 
 class procedure TFrmVendaAssistida.Executar(AConfig: TPDVConfig; AConexoes: TConexoes;
   const AContexto: TContextoPDV);
@@ -49,14 +125,14 @@ begin
     Exit;
   end;
 
-  F := TFrmVendaAssistida.CreateNew(nil);
+  F := TFrmVendaAssistida.Create(nil);
   try
     F.FConfig := AConfig;
     F.FConexoes := AConexoes;
     F.FContexto := AContexto;
     F.FServico := TServicoVendaAssistida.Create(AConexoes);
-    F.Montar;
-    F.Carregar;
+    F.Preparar;
+    F.Localizar;
     F.ShowModal;
   finally
     F.Free;
@@ -69,133 +145,197 @@ begin
   inherited;
 end;
 
-procedure TFrmVendaAssistida.Montar;
-
-  function Rotulo(const ATexto: string; ALeft, ATop: Integer): TLabel;
-  begin
-    Result := TLabel.Create(Self);
-    Result.Parent := Self;
-    Result.Caption := ATexto;
-    Result.SetBounds(ALeft, ATop, 150, 20);
-  end;
-
-  function Botao(const ACaption: string; ALeft: Integer): TButton;
-  begin
-    Result := TButton.Create(Self);
-    Result.Parent := Self;
-    Result.Caption := ACaption;
-    Result.SetBounds(ALeft, 420, 130, 32);
-  end;
-
+procedure TFrmVendaAssistida.Preparar;
 begin
-  Caption := 'Venda assistida - pedidos aguardando o caixa';
-  Position := poScreenCenter;
-  ClientWidth := 760;
-  ClientHeight := 470;
+  OnKeyDown := FormKeyDown;
+  OnKeyPress := FormKeyPress;
+  BtnLocalizar.OnClick := BtnLocalizarClick;
+  sbFINALIZAR.OnClick := sbFINALIZARClick;
+  sbCANCELAR.OnClick := sbCANCELARClick;
+  btnFechar.OnClick := btnFecharClick;
+  BtnMinimizar.OnClick := BtnMinimizarClick;
+  btnMaximizar.OnClick := btnMaximizarClick;
+  dbGridPedido.OnSelectCell := dbGridPedidoSelectCell;
+  edtCliente.OnExit := edtClienteExit;
 
-  grdPedidos := TStringGrid.Create(Self);
-  grdPedidos.Parent := Self;
-  grdPedidos.SetBounds(16, 16, 728, 320);
-  grdPedidos.ColCount := 5;
-  grdPedidos.FixedCols := 0;
-  grdPedidos.RowCount := 2;
-  grdPedidos.Options := grdPedidos.Options + [goRowSelect] - [goEditing];
-  grdPedidos.Cells[0, 0] := 'Pedido';
-  grdPedidos.Cells[1, 0] := 'Data';
-  grdPedidos.Cells[2, 0] := 'Cliente';
-  grdPedidos.Cells[3, 0] := 'RCA';
-  grdPedidos.Cells[4, 0] := 'Valor';
-  grdPedidos.ColWidths[0] := 120;
-  grdPedidos.ColWidths[1] := 120;
-  grdPedidos.ColWidths[2] := 160;
-  grdPedidos.ColWidths[3] := 100;
-  grdPedidos.ColWidths[4] := 150;
+  { Colunas visíveis do dbGridPedido e do DBGrid1 (recebimentos) do 2030, com os títulos dos campos. }
+  TDesenhoGrade.Configurar(dbGridPedido, [
+    Coluna('DATA', 'Dt.Pedido', 64),
+    Coluna('CLIENTE', 'Cliente', 200),
+    Coluna('NUMPED', 'NºPedido', 97, taRightJustify),
+    Coluna('NUMPEDCLI', 'Núm.Ped e-com', 110),
+    Coluna('VLATEND', 'Vlr.Venda', 105, taRightJustify),
+    Coluna('VLFRETE', 'Vlr. Frete', 65, taRightJustify),
+    Coluna('VLOUTRASDESP', 'Vlr. Desp.', 69, taRightJustify),
+    Coluna('POSICAO', 'Posição', 55),
+    Coluna('CONDVENDA', 'TV', 34, taRightJustify),
+    Coluna('ENDERENT', 'Endereço Entrega', 280),
+    Coluna('NUMEROENT', 'Número', 55),
+    Coluna('BAIRROENT', 'Bairro', 240),
+    Coluna('MUNICENT', 'Município', 158),
+    Coluna('CEPENT', 'CEP', 75),
+    Coluna('COMPLEMENTOENT', 'Complemento', 200),
+    Coluna('TIPOFJ', 'Tipo Cli.', 53)]);
+  TDesenhoGrade.Configurar(DBGrid1, [
+    Coluna('lkCOBRANCA', 'Moeda', 160),
+    Coluna('VLTXBOLETO', 'tx Boleto', 75, taRightJustify),
+    Coluna('VLAUX', 'Valor', 107, taRightJustify),
+    Coluna('DTVENC', 'Vencto', 110, taCenter)]);
 
-  Rotulo('Cobrança (CODCOB)', 16, 350);
-  edtCodCob := TEdit.Create(Self);
-  edtCodCob.Parent := Self;
-  edtCodCob.SetBounds(16, 370, 150, 24);
-  edtCodCob.CharCase := ecUpperCase;
+  { Funções do 2030 fora do escopo da PoC: ficam no lugar, desabilitadas. }
+  btnVALIDAR_RI.Enabled := False;
+  btnFormaPagtoPedido.Enabled := False;
+  btnAlterarLote.Enabled := False;
+  btnVisualizarItens.Enabled := False;
+  btnAcionarTelaTouch.Enabled := False;
+  btnMODIFICARPEDIDO.Enabled := False;
+  sbDadosClienteBalcao.Enabled := False;
+  btnPesqCliente.Enabled := False;
+  DesabilitarItensSemAcao(PopupMenu1);
+  edtNumFicha.Visible := lblNumFicha.Visible;
+  { No 2030 o edVLPAGO recebe o valor em dinheiro; até a etapa 4 o pagamento é a cobrança do pedido. }
+  edVLPAGO.Visible := False;
 
-  Rotulo('Nº da NFC-e (RI)', 184, 350);
-  edtNumCupom := TEdit.Create(Self);
-  edtNumCupom.Parent := Self;
-  edtNumCupom.NumbersOnly := True;
-  edtNumCupom.SetBounds(184, 370, 150, 24);
-
-  btnAtualizar := Botao('&Atualizar lista', 16);
-  btnAtualizar.OnClick := AtualizarClick;
-
-  btnFaturar := Botao('&Faturar pedido', 152);
-  btnFaturar.OnClick := FaturarClick;
-
-  btnFechar := Botao('&Fechar', 614);
-  btnFechar.Cancel := True;
-  btnFechar.ModalResult := mrCancel;
+  lblNomeEmpresa.Caption := Format('%s - %s', [FContexto.Parametros.CodFilial, FContexto.Parametros.Empresa]);
+  edtDATAINI.Date := Date - FConfig.DiasPedidosVA;
+  edtDATAFIM.Date := Date;
+  LimparPedido;
+  ActiveControl := fnpNUMPED;
 end;
 
-procedure TFrmVendaAssistida.Carregar;
-var
-  I: Integer;
+procedure TFrmVendaAssistida.Mensagem(const ATexto: string);
 begin
-  FPedidos := FServico.ListarPendentes(FContexto, FConfig.DiasPedidosVA);
+  EdtMensagens.Text := ATexto;
+end;
+
+procedure TFrmVendaAssistida.Localizar;
+var
+  Filtro: TFiltroPedidosVA;
+  I: Integer;
+  P: TPedidoVAResumo;
+begin
+  Filtro := Default(TFiltroPedidosVA);
+  Filtro.NumPed := StrToInt64Def(Trim(fnpNUMPED.Text), 0);
+  Filtro.CodCli := StrToInt64Def(Trim(edtCliente.Text), 0);
+  Filtro.DataIni := Trunc(edtDATAINI.Date);
+  Filtro.DataFim := Trunc(edtDATAFIM.Date);
+
+  Screen.Cursor := crHourGlass;
+  try
+    FPedidos := FServico.ListarPendentes(FContexto, Filtro);
+  finally
+    Screen.Cursor := crDefault;
+  end;
+
+  dbGridPedido.RowCount := Length(FPedidos) + 1;
   if Length(FPedidos) = 0 then
   begin
-    grdPedidos.RowCount := 2;
-    grdPedidos.Rows[1].Clear;
-    Exit;
+    dbGridPedido.RowCount := 2;
+    dbGridPedido.Rows[1].Clear;
   end;
-  grdPedidos.RowCount := Length(FPedidos) + 1;
   for I := 0 to High(FPedidos) do
   begin
-    grdPedidos.Cells[0, I + 1] := IntToStr(FPedidos[I].NumPed);
-    grdPedidos.Cells[1, I + 1] := DateToStr(FPedidos[I].Data);
-    grdPedidos.Cells[2, I + 1] := IntToStr(FPedidos[I].CodCli);
-    grdPedidos.Cells[3, I + 1] := IntToStr(FPedidos[I].CodUsur);
-    grdPedidos.Cells[4, I + 1] := FormatFloat('#,##0.00', FPedidos[I].VlTotal);
+    P := FPedidos[I];
+    dbGridPedido.Rows[I + 1].Clear;
+    dbGridPedido.Cells[0, I + 1] := DateToStr(P.Data);
+    dbGridPedido.Cells[1, I + 1] := P.Cliente;
+    dbGridPedido.Cells[2, I + 1] := IntToStr(P.NumPed);
+    dbGridPedido.Cells[3, I + 1] := P.NumPedCli;
+    dbGridPedido.Cells[4, I + 1] := FormatarValor(P.VlAtend);
+    dbGridPedido.Cells[5, I + 1] := FormatarValor(P.VlFrete);
+    dbGridPedido.Cells[6, I + 1] := FormatarValor(P.VlOutrasDesp);
+    dbGridPedido.Cells[7, I + 1] := P.Posicao;
+    dbGridPedido.Cells[8, I + 1] := IntToStr(P.CondVenda);
+    dbGridPedido.Cells[9, I + 1] := P.EnderEnt;
+    dbGridPedido.Cells[10, I + 1] := P.NumeroEnt;
+    dbGridPedido.Cells[11, I + 1] := P.BairroEnt;
+    dbGridPedido.Cells[12, I + 1] := P.MunicEnt;
+    dbGridPedido.Cells[13, I + 1] := P.CepEnt;
+    dbGridPedido.Cells[14, I + 1] := P.ComplementoEnt;
+    dbGridPedido.Cells[15, I + 1] := P.TipoFJ;
   end;
+  dbGridPedido.Row := 1;
+
+  if Length(FPedidos) = 0 then
+    Mensagem('Nenhum pedido de venda assistida aguardando o caixa no período.')
+  else
+    Mensagem(Format('%d pedido(s) aguardando o caixa.', [Length(FPedidos)]));
+  MostrarPedido;
 end;
 
 function TFrmVendaAssistida.PedidoSelecionado(out APedido: TPedidoVAResumo): Boolean;
 var
   Linha: Integer;
 begin
-  Linha := grdPedidos.Row - 1;
+  Linha := dbGridPedido.Row - 1;
   Result := (Linha >= 0) and (Linha <= High(FPedidos));
   if Result then
     APedido := FPedidos[Linha];
 end;
 
-procedure TFrmVendaAssistida.AtualizarClick(Sender: TObject);
+procedure TFrmVendaAssistida.LimparPedido;
 begin
-  Carregar;
+  DBEdit2.Text := '';
+  DBEdit4.Text := '';
+  DBEdit1.Text := '';
+  DBEdit3.Text := '';
+  DBEdit6.Text := '';
+  DBEdit5.Text := '';
+  DBGrid1.RowCount := 2;
+  DBGrid1.Rows[1].Clear;
+  CurrencyEdit1.Text := FormatarValor(0);
+  edVLTROCO.Text := FormatarValor(0);
+  Label2.Caption := '';
+  lblAviso.Caption := '';
+  sbFINALIZAR.Enabled := False;
+  sbCANCELAR.Enabled := False;
 end;
 
-procedure TFrmVendaAssistida.FaturarClick(Sender: TObject);
+procedure TFrmVendaAssistida.MostrarPedido;
+var
+  P: TPedidoVAResumo;
+begin
+  if not PedidoSelecionado(P) then
+  begin
+    LimparPedido;
+    Exit;
+  end;
+  DBEdit2.Text := IntToStr(P.CodUsur);
+  DBEdit4.Text := P.Vendedor;
+  DBEdit1.Text := IntToStr(P.CodPlPag);
+  DBEdit3.Text := P.PlPag;
+  DBEdit6.Text := P.CodCob;
+  DBEdit5.Text := P.Cobranca;
+
+  DBGrid1.RowCount := 2;
+  DBGrid1.Cells[0, 1] := Trim(P.CodCob + ' - ' + P.Cobranca);
+  DBGrid1.Cells[1, 1] := FormatarValor(0);
+  DBGrid1.Cells[2, 1] := FormatarValor(P.VlAtend);
+  DBGrid1.Cells[3, 1] := DateToStr(Date);
+  CurrencyEdit1.Text := FormatarValor(P.VlAtend);
+  edVLTROCO.Text := FormatarValor(0);
+
+  Label2.Caption := Format('Pedido %d - %d %s', [P.NumPed, P.CodCli, P.Cliente]);
+  sbFINALIZAR.Enabled := True;
+  sbCANCELAR.Enabled := True;
+end;
+
+procedure TFrmVendaAssistida.Finalizar;
 var
   Pedido: TPedidoVAResumo;
   Dados: TDadosFaturamentoVA;
   Res: TResultadoFaturamentoVA;
   RepoOp: TRepoOperador;
-  NumCupom: Int64;
 begin
   if not PedidoSelecionado(Pedido) then
+    Exit;
+  if Trim(Pedido.CodCob) = '' then
   begin
-    MessageDlg('Selecione um pedido.', mtWarning, [mbOK], 0);
+    MessageDlg('O pedido não tem cobrança informada.', mtWarning, [mbOK], 0);
     Exit;
   end;
-  if Trim(edtCodCob.Text) = '' then
-  begin
-    MessageDlg('Informe a cobrança.', mtWarning, [mbOK], 0);
-    edtCodCob.SetFocus;
-    Exit;
-  end;
-  if not TryStrToInt64(Trim(edtNumCupom.Text), NumCupom) then
-    NumCupom := 0;
-
-  if MessageDlg(Format('Faturar o pedido %d (R$ %s)?',
-       [Pedido.NumPed, FormatFloat('#,##0.00', Pedido.VlTotal)]),
-       mtConfirmation, [mbYes, mbNo], 0) <> mrYes then
+  if MessageDlg(Format('Finalizar a venda do pedido %d (R$ %s)?',
+       [Pedido.NumPed, FormatarValor(Pedido.VlAtend)]), mtConfirmation, [mbYes, mbNo], 0) <> mrYes then
     Exit;
 
   Dados := Default(TDadosFaturamentoVA);
@@ -203,8 +343,8 @@ begin
   Dados.CodFuncOperador := FContexto.Operador.CodFunc;
   Dados.NumCheckout := FContexto.Parametros.NumCx;
   Dados.NumCaixaFiscal := FContexto.Parametros.NumCxFiscal;
-  Dados.CodCob := Trim(edtCodCob.Text);
-  Dados.NumCupom := NumCupom;
+  Dados.CodCob := Trim(Pedido.CodCob);
+  Dados.NumCupom := 0; // NFC-e da parte RI: etapa 5
 
   RepoOp := TRepoOperador.Create(FConexoes);
   try
@@ -213,25 +353,127 @@ begin
     RepoOp.Free;
   end;
 
+  Mensagem('Faturando o pedido, aguarde...');
   Screen.Cursor := crHourGlass;
   try
     try
       Res := FServico.Faturar(FContexto, Dados);
       Screen.Cursor := crDefault;
+      Mensagem(Format('Pedido %d faturado. TV8 %d, transação %d, carga %d.',
+        [Pedido.NumPed, Res.NumPedTV8, Res.NumTransVendaTV8, Res.NumCar]));
       MessageDlg(Format('Pedido faturado.'#13#10'TV8: %d   Transação: %d   Carga: %d'#13#10'%s',
-        [Res.NumPedTV8, Res.NumTransVendaTV8, Res.NumCar, Res.Mensagem]),
-        mtInformation, [mbOK], 0);
+        [Res.NumPedTV8, Res.NumTransVendaTV8, Res.NumCar, Res.Mensagem]), mtInformation, [mbOK], 0);
     except
       on E: EPDVErro do
       begin
         Screen.Cursor := crDefault;
+        Mensagem(E.Message);
+        lblAviso.Caption := E.Message;
         MessageDlg(E.Message, mtError, [mbOK], 0);
       end;
     end;
   finally
     Screen.Cursor := crDefault;
   end;
-  Carregar;
+  Localizar;
+end;
+
+procedure TFrmVendaAssistida.FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+begin
+  case Key of
+    VK_ESCAPE:
+      begin
+        Key := 0;
+        Close;
+      end;
+    VK_RETURN:
+      if (ActiveControl = fnpNUMPED) or (ActiveControl = edtCliente) then
+      begin
+        Key := 0;
+        Localizar;
+      end;
+  end;
+end;
+
+procedure TFrmVendaAssistida.FormKeyPress(Sender: TObject; var Key: Char);
+begin
+  { Atalhos por letra do 2030 (legendas "L-Localizar", "F- Finalizar Venda", "U- Cancelar Venda"). }
+  case UpCase(Key) of
+    'L':
+      begin
+        Key := #0;
+        Localizar;
+      end;
+    'F':
+      begin
+        Key := #0;
+        if sbFINALIZAR.Enabled then
+          Finalizar;
+      end;
+    'U':
+      begin
+        Key := #0;
+        if sbCANCELAR.Enabled then
+          sbCANCELARClick(Self);
+      end;
+  end;
+end;
+
+procedure TFrmVendaAssistida.BtnLocalizarClick(Sender: TObject);
+begin
+  Localizar;
+end;
+
+procedure TFrmVendaAssistida.sbFINALIZARClick(Sender: TObject);
+begin
+  Finalizar;
+end;
+
+procedure TFrmVendaAssistida.sbCANCELARClick(Sender: TObject);
+begin
+  { Nada foi gravado até o Finalizar: cancelar só limpa a seleção. }
+  LimparPedido;
+  Mensagem('Venda cancelada.');
+  dbGridPedido.SetFocus;
+end;
+
+procedure TFrmVendaAssistida.btnFecharClick(Sender: TObject);
+begin
+  Close;
+end;
+
+procedure TFrmVendaAssistida.BtnMinimizarClick(Sender: TObject);
+begin
+  WindowState := wsMinimized;
+end;
+
+procedure TFrmVendaAssistida.btnMaximizarClick(Sender: TObject);
+begin
+  if WindowState = wsMaximized then
+    WindowState := wsNormal
+  else
+    WindowState := wsMaximized;
+end;
+
+procedure TFrmVendaAssistida.dbGridPedidoSelectCell(Sender: TObject; ACol, ARow: Integer;
+  var CanSelect: Boolean);
+begin
+  { OnSelectCell roda antes de Row mudar; adia a atualização dos campos. }
+  TThread.ForceQueue(nil,
+    procedure
+    begin
+      MostrarPedido;
+    end);
+end;
+
+procedure TFrmVendaAssistida.edtClienteExit(Sender: TObject);
+var
+  Cod: Int64;
+begin
+  if TryStrToInt64(Trim(edtCliente.Text), Cod) and (Cod > 0) then
+    edtClienteNome.Text := FServico.NomeCliente(Cod)
+  else
+    edtClienteNome.Text := '';
 end;
 
 end.

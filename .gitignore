@@ -23,3 +23,4 @@ PDV2030.ini
 *.gdb
 *.fdb
 *.log
+src/ui/*.json
