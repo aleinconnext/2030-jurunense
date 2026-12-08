@@ -1,0 +1,25 @@
+# Delphi
+__history/
+__recovery/
+*.dcu
+*.exe
+*.dll
+*.bpl
+*.dcp
+*.map
+*.drc
+*.identcache
+*.local
+*.res
+*.dsk
+*.tvsconfig
+*.stat
+Win32/
+Win64/
+# Configuração local com credenciais (usar config/PDV2030.ini.example como modelo)
+config/PDV2030.ini
+PDV2030.ini
+# Bancos e logs
+*.gdb
+*.fdb
+*.log
