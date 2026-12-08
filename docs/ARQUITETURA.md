@@ -52,11 +52,15 @@ Reproduz o que o 2030 faz (evidências no catálogo, seção 7):
 
 A NF-e mod. 55 continua pela rotina 1452 do WinThor.
 
+## Confirmado (08/12/2026)
+
+- Senha do operador: `EMPREGADO.SENHA` em texto maiúsculo. A senha digitada é convertida para maiúsculas.
+- `PCCARREG.DTFECHA` = data do dia.
+- `EMPREGADO.CODFUNC = PCEMPR.MATRICULA`.
+- `pnnumnotafiscal = 0`: em `FATURAMENTO_VA.definirnumnota` ele só é usado quando `PCPEDC.TIPOVENDA = 'VA'`.
+  Com `SERIEECF = 'X'` e CONDVENDA 7, o número da nota é o `pnNUMCUPOM` (NFC-e), se > 0, ou o `NUMTRANSVENDA`.
+
 ## Pendências para validar em homologação
 
-- **Senha do operador:** o formato de `EMPREGADO.SENHA`/`HASHSENHAWINTHOR` não foi confirmado. `ModoSenha=SemValidacao`
-  é só para homologação.
 - **Commit da fase 1:** inferido porque a procedure grava `OBSFATUR` em transação autônoma. Confirmar no teste.
-- `PCCARREG.DTFECHA` e `pnnumnotafiscal`: valores enviados pelo 2030 não confirmados (hoje `TRUNC(SYSDATE)` e `0`).
-- `EMPREGADO.CODFUNC = PCEMPR.MATRICULA`: suposição usada para obter o `NOME_GUERRA` (`pvc2emitente`).
 - Validação de itens RI, forma de pagamento do pedido e emissão da NFC-e da parte RI antes da fase 2.

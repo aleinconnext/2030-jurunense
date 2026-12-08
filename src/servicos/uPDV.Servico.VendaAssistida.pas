@@ -116,7 +116,9 @@ begin
   P.DataSaida        := Date;
   P.DataEntrega      := Date;
   P.CodFilial        := Pedido.CodFilial;
-  P.NumNotaFiscal    := 0; // TODO confirmar valor enviado pelo 2030
+  { pnnumnotafiscal só é usado em FATURAMENTO_VA.definirnumnota quando TIPOVENDA = 'VA' (venda avulsa).
+    Com SERIEECF = 'X' e CONDVENDA 7, o número da nota vem de pnNUMCUPOM (se > 0) ou do NUMTRANSVENDA. }
+  P.NumNotaFiscal    := 0;
   P.NumCarRI         := Result.NumCarRI;
   P.NumCupom         := ADados.NumCupom;
   P.NumCheckout      := ADados.NumCheckout;

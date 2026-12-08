@@ -26,7 +26,7 @@ type
     DataSaida: TDateTime;
     DataEntrega: TDateTime;
     CodFilial: string;
-    NumNotaFiscal: Int64;    // TODO confirmar o que o 2030 envia (comportamento original: 0?)
+    NumNotaFiscal: Int64;    // só usado pelo Oracle quando PCPEDC.TIPOVENDA = 'VA'; o PDV envia 0
     NumCarRI: Int64;         // carga do pedido RI desdobrado (gerada pelo PDV)
     NumCupom: Int64;         // número da NFC-e
     NumCheckout: Integer;
@@ -98,7 +98,7 @@ const
     'INSERT INTO PCCARREG (NUMCAR, DTSAIDA, TOTPESO, TOTVOLUME, VLTOTAL, DESTINO, ' +
     '                      DATAMON, CODVEICULO, CODFUNCMON, DTFECHA) ' +
     'VALUES (:NUMCAR, TRUNC(SYSDATE), :TOTPESO, :TOTVOLUME, :VLTOTAL, :DESTINO, ' +
-    '        TRUNC(SYSDATE), 0, :CODFUNCMON, TRUNC(SYSDATE))'; // TODO confirmar DTFECHA no 2030
+    '        TRUNC(SYSDATE), 0, :CODFUNCMON, TRUNC(SYSDATE))'; // DTFECHA = data do dia (confirmado)
 
   SQL_MARCAR_PEDC =
     'UPDATE PCPEDC SET SERIEECF = ''X'', NUMCAR = :NUMCAR, POSICAO = ''M'', ' +

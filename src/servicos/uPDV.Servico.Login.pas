@@ -2,8 +2,8 @@
 
 { Login do operador e carga dos parâmetros do caixa (etapa 2 da PoC).
 
-  Pendência: o formato de EMPREGADO.SENHA (VARCHAR(32)) e de EMPREGADO.HASHSENHAWINTHOR
-  não foi confirmado. Enquanto isso a validação é configurável em PDV2030.ini (ModoSenha). }
+  EMPREGADO.SENHA guarda a senha em texto MAIÚSCULO (confirmado pelo usuário em 08/12/2026):
+  a senha digitada é convertida para maiúsculas antes da comparação. }
 
 interface
 
@@ -36,7 +36,7 @@ begin
   case FConfig.ModoSenha of
     msSemValidacao: Result := True;
   else
-    Result := SameText(Trim(ADigitada), Trim(AGravada));
+    Result := UpperCase(Trim(ADigitada)) = Trim(AGravada);
   end;
 end;
 

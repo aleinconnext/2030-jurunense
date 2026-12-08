@@ -21,7 +21,8 @@ type
   public
     constructor Create(AConexoes: TConexoes);
     function BuscarAtivo(ACodFunc: Integer): TRegistroOperador;
-    { Nome de guerra em PCEMPR (Oracle). FATURAMENTO_VA localiza o funcionário por ele. }
+    { Nome de guerra em PCEMPR (Oracle). FATURAMENTO_VA localiza o funcionário por ele.
+      EMPREGADO.CODFUNC = PCEMPR.MATRICULA (confirmado pelo usuário). }
     function NomeGuerraWinThor(ACodFunc: Integer): string;
   end;
 

@@ -20,8 +20,8 @@ Senha=
 VendorLib=C:\instantclient_19_28\oci.dll
 
 [PDV]
-; Como validar a senha do operador (EMPREGADO.SENHA). O algoritmo do WinThor ainda não foi confirmado.
-; Valores: TextoPlano (compara com EMPREGADO.SENHA) | SemValidacao (SÓ homologação: aceita qualquer senha)
+; Validação da senha do operador (EMPREGADO.SENHA, gravada em MAIÚSCULAS).
+; Valores: TextoPlano (padrão) | SemValidacao (SÓ homologação: aceita qualquer senha)
 ModoSenha=TextoPlano
 ; Dias para trás na busca de pedidos de venda assistida pendentes
 DiasPedidosVA=30
