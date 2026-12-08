@@ -5,7 +5,7 @@
 interface
 
 uses
-  System.SysUtils, System.Classes, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls, Vcl.Dialogs,
+  System.SysUtils, System.Classes, System.UITypes, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls, Vcl.Dialogs,
   uPDV.Tipos, uPDV.Config, uPDV.Conexoes, uPDV.Servico.Login;
 
 type

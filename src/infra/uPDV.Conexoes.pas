@@ -11,7 +11,7 @@ uses
   System.SysUtils, System.Classes, Data.DB,
   FireDAC.Stan.Intf, FireDAC.Stan.Option, FireDAC.Stan.Error, FireDAC.Stan.Def,
   FireDAC.Stan.Pool, FireDAC.Stan.Async, FireDAC.Stan.Param,
-  FireDAC.UI.Intf, FireDAC.VCLUI.Wait,
+  FireDAC.UI.Intf, FireDAC.VCLUI.Wait, FireDAC.Comp.UI,
   FireDAC.Phys.Intf, FireDAC.Phys, FireDAC.Phys.FB, FireDAC.Phys.FBDef,
   FireDAC.Phys.Oracle, FireDAC.Phys.OracleDef,
   FireDAC.DApt, FireDAC.Comp.Client, FireDAC.Comp.DataSet,

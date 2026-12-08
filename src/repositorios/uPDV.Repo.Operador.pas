@@ -5,7 +5,7 @@
 interface
 
 uses
-  System.SysUtils, Data.DB, FireDAC.Comp.Client, uPDV.Tipos, uPDV.Conexoes;
+  System.SysUtils, Data.DB, FireDAC.Stan.Param, FireDAC.Comp.Client, uPDV.Tipos, uPDV.Conexoes;
 
 type
   TRegistroOperador = record

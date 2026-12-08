@@ -5,7 +5,7 @@
 interface
 
 uses
-  System.SysUtils, System.Classes, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls, Vcl.ExtCtrls,
+  System.SysUtils, System.Classes, System.UITypes, Vcl.Forms, Vcl.Controls, Vcl.StdCtrls, Vcl.ExtCtrls,
   Vcl.Dialogs, Winapi.Windows,
   uPDV.Tipos, uPDV.Config, uPDV.Conexoes, uPDV.UI.VendaAssistida;
 
