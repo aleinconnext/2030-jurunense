@@ -277,6 +277,9 @@ type
     FCodVend: Integer;
     FHoraInicio: TDateTime;
     FServicoVenda: TServicoVendaBalcao;
+    FModoCancelarItem: Boolean;
+    FLarguraCodBarraOrig: Integer;
+    FMaxLengthCodBarraOrig: Integer;
     procedure CarregarDados;
     procedure FecharVenda1Click(Sender: TObject);
     procedure InciodoDia1Click(Sender: TObject);
@@ -295,6 +298,9 @@ type
     procedure dbRcaExit(Sender: TObject);
     procedure CancelarCupom1Click(Sender: TObject);
     procedure CancelarltimoItem1Click(Sender: TObject);
+    procedure EntrarModoCancelarItem;
+    procedure SairModoCancelarItem;
+    procedure ExecutarCancelarItemPorSeq(const ATexto: string);
     procedure AtualizarDados1Click(Sender: TObject);
     procedure Ativarcargacompleta1Click(Sender: TObject);
     procedure ReimpressodaVendaAssistida1Click(Sender: TObject);
@@ -373,6 +379,9 @@ begin
   FecharVenda2.OnClick := FecharVenda1Click;
   SpeedButton19.OnClick := FecharVenda1Click;
   SpeedButton20.OnClick := CancelarCupom1Click;
+  FModoCancelarItem := False;
+  FLarguraCodBarraOrig := edCODBARRA.Width;
+  FMaxLengthCodBarraOrig := edCODBARRA.MaxLength;
   ValidaNotasnoOracle2.OnClick := ValidaNotasnoOracle1Click;
   InciodoDia2.OnClick := InciodoDia1Click;
   FimdoDia1.OnClick := FimdoDia1Click;
@@ -469,6 +478,8 @@ procedure TFrmPrincipal.NovaVenda;
 var
   Vend: Integer;
 begin
+  if FModoCancelarItem then
+    SairModoCancelarItem;
   FItens.Clear;
   FQtde := 1;
   FHoraInicio := 0;
@@ -667,7 +678,17 @@ begin
   if Key = #13 then
   begin
     Key := #0;
-    LancarProduto(edCODBARRA.Text);
+    if FModoCancelarItem then
+      ExecutarCancelarItemPorSeq(edCODBARRA.Text)
+    else
+      LancarProduto(edCODBARRA.Text);
+    Exit;
+  end;
+  { Em "Cancelar ITEM" só dígitos (SEQ 001..999); sem * de quantidade. }
+  if FModoCancelarItem then
+  begin
+    if not CharInSet(Key, ['0'..'9', #8]) then
+      Key := #0;
     Exit;
   end;
   { "quantidade*" antes do código, como no 2030: digita 3* e depois o código de barras. }
@@ -701,21 +722,79 @@ end;
 
 procedure TFrmPrincipal.CancelarCupom1Click(Sender: TObject);
 begin
+  if FModoCancelarItem then
+    SairModoCancelarItem;
   if (FItens.Count = 0) or
      (MessageDlg('Cancelar a venda em andamento?', mtConfirmation, [mbYes, mbNo], 0) = mrYes) then
     NovaVenda;
 end;
 
-procedure TFrmPrincipal.CancelarltimoItem1Click(Sender: TObject);
+procedure TFrmPrincipal.EntrarModoCancelarItem;
 begin
+  { SpeedButton1Click do 2030: MaxLength 3 (SEQ), Width 50, Label3 e TabStop no cupom. }
+  FModoCancelarItem := True;
+  edCODBARRA.Text := '';
+  edCODBARRA.MaxLength := 3;
+  edCODBARRA.Width := 50;
+  Label3.Caption := 'Cancelar ITEM';
+  RxRichEdit1.TabStop := True;
+  FocarCampo(edCODBARRA);
+end;
+
+procedure TFrmPrincipal.SairModoCancelarItem;
+begin
+  { Esc no FormKeyDown do 2030: restaura Localização do Produto e o campo de bipagem. }
+  FModoCancelarItem := False;
+  edCODBARRA.Text := '';
+  edCODBARRA.MaxLength := FMaxLengthCodBarraOrig;
+  edCODBARRA.Width := FLarguraCodBarraOrig;
+  Label3.Caption := 'Localização do Produto ( P )';
+  RxRichEdit1.TabStop := False;
+  FQtde := 1;
+  AtualizarCupom;
+  FocarCampo(edCODBARRA);
+end;
+
+procedure TFrmPrincipal.ExecutarCancelarItemPorSeq(const ATexto: string);
+var
+  Seq: Integer;
+begin
+  { prc_LOCALIZAPRODUTO com vbCANCEL: busca SAIDAI por SEQ; aqui o SEQ é a posição em FItens. }
+  if not TryStrToInt(Trim(ATexto), Seq) or (Seq < 1) or (Seq > FItens.Count) then
+  begin
+    MessageDlg('Item não Localizado para Exclusão', mtWarning, [mbOK], 0);
+    SairModoCancelarItem;
+    Exit;
+  end;
+  FItens.Delete(Seq - 1);
+  SairModoCancelarItem;
+end;
+
+procedure TFrmPrincipal.CancelarltimoItem1Click(Sender: TObject);
+var
+  Login: TServicoLogin;
+begin
+  { SpeedButton1Click / tecla I do 2030:
+    - CANCELARITEM = 'N' → Tfrm00900.SolicitarPermissao('Cancelar item');
+    - depois entra no modo: campo vira SEQ (001..) e Label3 = 'Cancelar ITEM'. }
   if FItens.Count = 0 then
     Exit;
-  if MessageDlg(Format('Cancelar o item %s?', [FItens.Last.Produto.Descricao]), mtConfirmation,
-       [mbYes, mbNo], 0) = mrYes then
+  if FModoCancelarItem then
   begin
-    FItens.Delete(FItens.Count - 1);
-    AtualizarCupom;
+    SairModoCancelarItem;
+    Exit;
   end;
+  if FContexto.Parametros.CancelarItem <> 'S' then
+  begin
+    Login := TServicoLogin.Create(FConfig, FConexoes);
+    try
+      if not TFrmAutorizacao.SolicitarPermissao(Login, 'Cancelar item') then
+        Exit;
+    finally
+      Login.Free;
+    end;
+  end;
+  EntrarModoCancelarItem;
 end;
 
 procedure TFrmPrincipal.AtualizarDados1Click(Sender: TObject);
@@ -930,7 +1009,9 @@ begin
     '  N*     quantidade (ex.: 3* e depois o código)'#13#10 +
     '  A      abrir venda (vai para o código de barras)'#13#10 +
     '  E      cliente        R  vendedor'#13#10 +
-    '  U      cancelar venda   Esc  limpar o campo'#13#10 +
+    '  U      cancelar venda'#13#10 +
+    '  I      cancelar item (informa o nº SEQ e Enter; Esc cancela o modo)'#13#10 +
+    '  Esc    limpar o campo / sair do cancelar item'#13#10 +
     '  S      fechar a venda (pagamento)'#13#10 +
     '  F10    início do dia     F11  fim do dia'#13#10 +
     '  W      validar/enviar ao WinThor as notas do dia'#13#10 +
@@ -1014,12 +1095,17 @@ begin
       end;
     VK_ESCAPE:
       begin
-        { Esc: limpa o código digitado e volta a quantidade para 1, como no 2030. }
+        { Esc: no modo Cancelar ITEM restaura o campo (2030); senão limpa bipagem. }
         Key := 0;
-        edCODBARRA.Text := '';
-        FQtde := 1;
-        AtualizarCupom;
-        FocarCampo(edCODBARRA);
+        if FModoCancelarItem then
+          SairModoCancelarItem
+        else
+        begin
+          edCODBARRA.Text := '';
+          FQtde := 1;
+          AtualizarCupom;
+          FocarCampo(edCODBARRA);
+        end;
       end;
   end;
 end;
@@ -1034,6 +1120,7 @@ begin
     'E': FocarCampo(DBEdit5);
     'R': FocarCampo(dbRca);
     'U': CancelarCupom1Click(Self);
+    'I': CancelarltimoItem1Click(Self);
     'P': act_PesquisarProdutoExecute(Self);
     'C': PesquisarPreco;
     'F': AvisarIndisponivel('F', 'Localizar profissional');
@@ -1047,7 +1134,7 @@ begin
     'M': AvisarIndisponivel('M', 'Parâmetros');
     'S': FecharVenda1Click(Self);
     'W': ValidaNotasnoOracle1Click(Self);
-    'I', 'L', 'B', 'N': AvisarIndisponivel(UpCase(Key), 'Atalho do 2030');
+    'L', 'B', 'N': AvisarIndisponivel(UpCase(Key), 'Atalho do 2030');
   else
     Exit;
   end;

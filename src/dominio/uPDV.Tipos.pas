@@ -33,6 +33,7 @@ type
     ValidarRI: Boolean;
     PainelTouch: Boolean;
     CodContCli: Integer;  // PARAMETRO.CODCONTCLI -> NFSAID.CODCONT / NFBASE.CODCONT (101 na venda conferida)
+    CancelarItem: string; // PARAMETRO.CANCELARITEM: 'S' libera sem senha; 'N' pede frm00900 ('Cancelar item')
   end;
 
   TOperador = record

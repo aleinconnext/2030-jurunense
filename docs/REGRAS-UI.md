@@ -59,7 +59,7 @@ Também foram retirados: o botão e o menu de desenvolvedor, memos ocultos de de
 | Tela original | Unit nova | Situação na PoC |
 |---|---|---|
 | `frm00002` (Unt00002) – login | `uPDV.UI.Login` | Matrícula, senha, base; F6 Entrar, F7 Cancelar. F8 Parâmetros e F2 Conf.Senha desabilitados |
-| `frm00001` (Unt00001) – tela de venda | `uPDV.UI.Principal` | Layout completo. Lista do cupom (`RxRichEdit1`): cabeçalho Qtd/unitário/total, nome em negrito, código + qtd×preço alinhados, último item destacado. Menu: Ctrl+E, Reconectar, S e W funcionando |
+| `frm00001` (Unt00001) – tela de venda | `uPDV.UI.Principal` | Layout completo. Lista do cupom (`RxRichEdit1`): cabeçalho Qtd./R$ Total, colunas monoespaçadas. **I** cancela item (modo SEQ como no 2030; `CANCELARITEM=N` pede `frm00900`). U cancela venda. Menu: Ctrl+E, Reconectar, S e W |
 | `frm00300` (Unt00300) – fechamento da venda | `uPDV.UI.Fechamento` | Vl. Pago (P), formas F1..F10 da barra (F1-D dinheiro, F2-CHP, F3-CAR...), U cancelar. D desconto (pede `frm00900`), F frete, E despesas; B dados do cliente balcão (CODCLI 1/2/3); O observação; C pesquisa de preço. F8 Flexível e F9 TEF ainda avisam. `DBGrid1` virou `TStringGrid` (RxLib depois) e `dbchkNFPaulista` fica oculto (não se aplica ao PA) |
 | `frm00900` (Unt00900) – senha de supervisor | `uPDV.UI.Autorizacao` | Matrícula + senha (EMPREGADO local, maiúsculas); Enter valida; Esc cancela. Usada no desconto do fechamento e na sangria/suprimento quando `SENHASANGSUPR = S` |
 | `frmObservacao` (ufrmObservacao) – OBS no fechamento | `uPDV.UI.Observacao` | Memo (75 chars) + Confirmar/Cancelar; grava `NFSAID.OBS` (40). Tecla O ou botão &OBS |

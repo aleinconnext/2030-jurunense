@@ -22,7 +22,8 @@ const
   SQL_PARAMETRO =
     'SELECT CODFILIAL, NUMCX, NUMCXFISCAL, SERIE, ESTADO, EMPRESA, CPFCNPJ, IE, ' +
     '       CONTROLARABERTURACX, CONSUMIDORFINAL, CODVENDEDOR, TIPODETEF, ' +
-    '       AMBIENTE, TIPOIMPNFCE, USAVENDAASSISTIDA, VALIDARRI, PAINELTOUCH, CODCONTCLI ' +
+    '       AMBIENTE, TIPOIMPNFCE, USAVENDAASSISTIDA, VALIDARRI, PAINELTOUCH, CODCONTCLI, ' +
+    '       CANCELARITEM ' +
     '  FROM PARAMETRO';
 
 function Sim(F: TField): Boolean;
@@ -67,6 +68,9 @@ begin
     Result.CodContCli          := Q.FieldByName('CODCONTCLI').AsInteger;
     if Result.CodContCli <= 0 then
       Result.CodContCli := 101; // valor gravado pelo 2030 na venda conferida (NFSAID 128556)
+    Result.CancelarItem        := UpperCase(Trim(Q.FieldByName('CANCELARITEM').AsString));
+    if Result.CancelarItem = '' then
+      Result.CancelarItem := 'S';
   finally
     Q.Free;
   end;

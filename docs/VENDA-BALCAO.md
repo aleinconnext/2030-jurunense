@@ -6,6 +6,10 @@ validação de notas (`ValidaNFnoOracle`, tecla W). Valores conferidos numa vend
 ## Fluxo
 
 1. Tela de venda (`uPDV.UI.Principal`): itens em memória; **S** (ou botão Salvar / menu Fechar Venda) abre o fechamento.
+   **I** (Cancelar Último Item / menu): como no 2030 (`SpeedButton1Click`), se `PARAMETRO.CANCELARITEM <> 'S'`
+   pede senha de supervisor (`frm00900`, motivo `Cancelar item`); o campo de bipagem vira SEQ (3 dígitos),
+   `Label3 = Cancelar ITEM`; Enter com o nº do item remove da lista; Esc restaura `Localização do Produto ( P )`.
+   Mensagem se SEQ inválido: `Item não Localizado para Exclusão`.
 2. Fechamento (`uPDV.UI.Fechamento`, frm00300): o operador informa o valor pago e a forma (F1..F10).
    Só dinheiro (D) aceita valor maior que o restante (troco).
 3. Pago ≥ total → `TServicoVendaBalcao.Finalizar`:
