@@ -1,4 +1,4 @@
-# Regras de interface do PDV 2030 reduzido
+﻿# Regras de interface do PDV 2030 reduzido
 
 **Regra do projeto (definida em 08/12/2026):** toda tela do PDV novo reproduz a tela equivalente do
 2030 original, com a identidade visual da Jurunense. O operador que já usa o 2030 não pode estranhar
@@ -61,7 +61,11 @@ Também foram retirados: o botão e o menu de desenvolvedor, memos ocultos de de
 | `frm00002` (Unt00002) – login | `uPDV.UI.Login` | Matrícula, senha, base; F6 Entrar, F7 Cancelar. F8 Parâmetros e F2 Conf.Senha desabilitados |
 | `frm00001` (Unt00001) – tela de venda | `uPDV.UI.Principal` | Layout completo. Menu do botão direito: Ctrl+E (venda assistida), "Reconectar", S (fechar venda) e W (validar notas) funcionando |
 | `frm00300` (Unt00300) – fechamento da venda | `uPDV.UI.Fechamento` | Vl. Pago (P), formas F1..F10 da barra (F1-D dinheiro, F2-CHP, F3-CAR...), U cancelar. Desconto (D), frete (F), despesas (E), F8 Flexível e F9 TEF ainda avisam "não disponível". `DBGrid1` virou `TStringGrid` (RxLib depois) e `dbchkNFPaulista` fica oculto (não se aplica ao PA) |
-| `fVendaAssistida` | `uPDV.UI.VendaAssistida` | Localizar (L), Finalizar (F), Cancelar (U). Outros botões desabilitados |
+| `fVendaAssistida` | `uPDV.UI.VendaAssistida` | Localizar (L), Finalizar (F), Cancelar (U), Itens do pedido (I), Forma de pagamento do pedido (O), Dados do consumidor (B), Pesquisa de preço (C), R/Esc fecham. Validar RI (V), Modificar pedido (M), Lote (T), Touch (H) e MyShop (Y) ainda desabilitados |
+| `frmItensPedido` (ufrmItensPedido) – I Itens do pedido | `uPDV.UI.ItensPedido` | Só consulta: filial, tipo de entrega, filial de retirada, produto, preço, quantidade e data de entrega do pedido (SELECT do .dfm original); Esc fecha |
+| `frmFormaPagtoPedido` (ufrmFormaPagtoPedido) – O Forma de pagamento do pedido | `uPDV.UI.FormaPagtoPedido` | Só consulta: PCPRESTPEDIDO + PCCOB (cobrança, parcelas, vencimento, valor); Esc fecha |
+| `frmClienteBALCAO` (ufrmClienteBALCAO) – B Dados Cliente Consumidor Final | `uPDV.UI.ClienteBalcao` | Só cliente 1, 2 ou 3. Razão social e CPF/CNPJ obrigatórios (dígito conferido), grava PCVENDACONSUM do TV7 (e do TV8 se já existir); Enter passa de campo. O PCVENDACONSUM local (destinatário da NFC-e) entra com a NFC-e |
+| `frmReimpressaoVendaAssistida` – menu "Reimpressão da Venda Assistida" | `uPDV.UI.ReimpressaoVA` | Número do pedido + Enter confere o pedido (TV7/TV1, posição F ou M) com as mensagens do 2030; C pesquisa preço; Esc fecha. A reimpressão em si (cupom RI, relatório TV8, comprovante de pagamento) depende da NFC-e e da impressora e ainda só avisa |
 | `frm00102` (Unt00102) – P Localizar Produto | `uPDV.UI.LocalizarProduto` | Descrição (`edDESCRICAO`) ou código (`Edit1`) + Enter pesquisa; Enter na grade devolve o código de barras ao campo da venda; Esc fecha. O `TFnpNumericEdit` da região virou `TEdit` numérico. O form herdava de `ThrdBase` e virou `TForm` com a fonte da base |
 | `frm00100` (Unt00100) – C pesquisa de preço | `uPDV.UI.PesquisaPreco` | Código + Enter mostra descrição, embalagem, unidade, qt. por caixa e preço, com a foto do produto ou o logo da loja; Esc fecha. O DFM vem de `2030-eng-reversa\fontes` (não existe em `Rotina2030_v36-main`) |
 | `frmItemPedido` (ufrmItemPedido) – F7 Produtos Confirmados | `uPDV.UI.ProdutosConfirmados` | Só consulta: itens da venda atual do último para o primeiro (Item, Cód. barra, Cód. prod., Descrição, Embalagem, QT, PVENDA); Esc ou R fecha |

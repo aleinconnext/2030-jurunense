@@ -44,4 +44,4 @@ PIS 1,65% / COFINS 7,6% sobre (valor − ICMS).
 - **F10 Início do Dia**: no caixa NFC-e (TIPOIMP `E`) o 2030 não faz leitura X nem abre ECF; só grava
   `DATAHORA_PRIMEIRODOCUMENTO_ECF` em PARAMETRO e em PCFILIAL (quando nula ou de outro dia). Recusa operador com código 0.
 - **Suprimento / fundo de troco** é a tecla O (TfrmSuprimento), etapa 7: PCDETALHECUPOM tipo `U` local e,
-  no WinThor, PCVALECX + PCESTCR + PCMOVCR.
+  no WinThor, PCVALECX + PCESTCR + PCMOVCR (enviados no F5, `uPDV.Repo.Exportacao`).

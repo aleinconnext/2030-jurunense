@@ -6,8 +6,10 @@
   TDateEdit -> TDateTimePicker; TcxButton -> TBitBtn; TPesquisarEditButton -> rótulo + código + "..." +
   descrição, nas mesmas posições.
 
-  Teclas (as mesmas do 2030): L Localizar, F Finalizar venda, U Cancelar venda, Esc fecha; as demais
-  letras e F1..F11 (formas de pagamento) avisam que a função ainda não está disponível.
+  Teclas (as mesmas do 2030): L Localizar, F Finalizar venda, U Cancelar venda, I Itens do pedido
+  (frmItensPedido), O Forma de pagamento do pedido (frmFormaPagtoPedido), B Dados do consumidor final
+  (frmClienteBALCAO), C Pesquisa de preço (frm00100), R e Esc fecham; as demais letras e F1..F11 (formas de
+  pagamento) avisam que a função ainda não está disponível.
   PoC (etapa 6): o recebimento é a cobrança do próprio pedido; pagamento TEF/dinheiro e NFC-e entram
   nas etapas 4 e 5. Botões das demais funções do 2030 ficam visíveis e desabilitados. }
 
@@ -16,7 +18,8 @@ interface
 uses
   Winapi.Windows, System.SysUtils, System.Classes, System.UITypes, Vcl.Graphics, Vcl.Controls, Vcl.Forms,
   Vcl.Dialogs, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Buttons, Vcl.ComCtrls, Vcl.Grids, Vcl.Menus,
-  uPDV.Tipos, uPDV.Config, uPDV.Conexoes, uPDV.Repo.Operador, uPDV.Servico.VendaAssistida, uPDV.UI.Tema;
+  uPDV.Tipos, uPDV.Config, uPDV.Conexoes, uPDV.Repo.Operador, uPDV.Repo.Produtos, uPDV.Repo.PedidoVA,
+  uPDV.Servico.VendaAssistida, uPDV.UI.Tema;
 
 type
   TFrmVendaAssistida = class(TForm)
@@ -83,6 +86,13 @@ type
     FContexto: TContextoPDV;
     FServico: TServicoVendaAssistida;
     FPedidos: TPedidosVAResumo;
+    FRepoPedido: TRepoPedidoVA;
+    FProdutos: TRepoProdutos;
+    function ExigirPedido(out APedido: TPedidoVAResumo): Boolean;
+    procedure btnVisualizarItensClick(Sender: TObject);
+    procedure btnFormaPagtoPedidoClick(Sender: TObject);
+    procedure sbDadosClienteBalcaoClick(Sender: TObject);
+    procedure PesquisarPreco;
     procedure Preparar;
     procedure Localizar;
     procedure MostrarPedido;
@@ -110,6 +120,9 @@ implementation
 
 {$R *.dfm}
 
+uses
+  uPDV.UI.ItensPedido, uPDV.UI.FormaPagtoPedido, uPDV.UI.ClienteBalcao, uPDV.UI.PesquisaPreco;
+
 function FormatarValor(AValor: Currency): string;
 begin
   Result := FormatFloat(',0.00', AValor);
@@ -133,6 +146,8 @@ begin
     F.FConexoes := AConexoes;
     F.FContexto := AContexto;
     F.FServico := TServicoVendaAssistida.Create(AConexoes);
+    F.FRepoPedido := TRepoPedidoVA.Create(AConexoes);
+    F.FProdutos := TRepoProdutos.Create(AConexoes);
     F.Preparar;
     F.Localizar;
     F.ShowModal;
@@ -144,6 +159,8 @@ end;
 destructor TFrmVendaAssistida.Destroy;
 begin
   FServico.Free;
+  FRepoPedido.Free;
+  FProdutos.Free;
   inherited;
 end;
 
@@ -159,6 +176,9 @@ begin
   btnMaximizar.OnClick := btnMaximizarClick;
   dbGridPedido.OnSelectCell := dbGridPedidoSelectCell;
   edtCliente.OnExit := edtClienteExit;
+  btnVisualizarItens.OnClick := btnVisualizarItensClick;
+  btnFormaPagtoPedido.OnClick := btnFormaPagtoPedidoClick;
+  sbDadosClienteBalcao.OnClick := sbDadosClienteBalcaoClick;
 
   { Colunas visíveis do dbGridPedido e do DBGrid1 (recebimentos) do 2030, com os títulos dos campos. }
   TDesenhoGrade.Configurar(dbGridPedido, [
@@ -186,12 +206,9 @@ begin
 
   { Funções do 2030 fora do escopo da PoC: ficam no lugar, desabilitadas. }
   btnVALIDAR_RI.Enabled := False;
-  btnFormaPagtoPedido.Enabled := False;
   btnAlterarLote.Enabled := False;
-  btnVisualizarItens.Enabled := False;
   btnAcionarTelaTouch.Enabled := False;
   btnMODIFICARPEDIDO.Enabled := False;
-  sbDadosClienteBalcao.Enabled := False;
   btnPesqCliente.Enabled := False;
   DesabilitarItensSemAcao(PopupMenu1);
   edtNumFicha.Visible := lblNumFicha.Visible;
@@ -434,18 +451,74 @@ begin
       if sbCANCELAR.Enabled then
         sbCANCELARClick(Self);
     'V': AvisarIndisponivel('V', 'Validar retirada imediata');
-    'O': AvisarIndisponivel('O', 'Consulta forma de pagamento do pedido');
+    'O': btnFormaPagtoPedidoClick(Self);
     'T': AvisarIndisponivel('T', 'Alterar informações do lote');
-    'I': AvisarIndisponivel('I', 'Visualizar itens do pedido');
+    'I': btnVisualizarItensClick(Self);
     'H': AvisarIndisponivel('H', 'Acionar painel touch');
     'M': AvisarIndisponivel('M', 'Inserir / modificar itens');
     'Y': AvisarIndisponivel('Y', 'Finalizar pedido MyShop');
-    'C': AvisarIndisponivel('C', 'Pesquisar preço');
-    'B': AvisarIndisponivel('B', 'Dados do cliente balcão');
+    'C': PesquisarPreco;
+    'B': sbDadosClienteBalcaoClick(Self);
+    'R': Close;
   else
     Exit;
   end;
   Key := #0;
+end;
+
+function TFrmVendaAssistida.ExigirPedido(out APedido: TPedidoVAResumo): Boolean;
+begin
+  Result := PedidoSelecionado(APedido);
+  if not Result then
+  begin
+    MensagemInforma('Nenhum pedido selecionado.');
+    Beep;
+  end;
+end;
+
+procedure TFrmVendaAssistida.btnVisualizarItensClick(Sender: TObject);
+var
+  P: TPedidoVAResumo;
+begin
+  { I - btnVisualizarItensClick (0x2B9380C): abre o frmItensPedido do pedido selecionado. }
+  if ExigirPedido(P) then
+    TFrmItensPedido.Executar(FRepoPedido, P.NumPed);
+end;
+
+procedure TFrmVendaAssistida.btnFormaPagtoPedidoClick(Sender: TObject);
+var
+  P: TPedidoVAResumo;
+begin
+  { O - btnFormaPagtoPedidoClick (0x2B83444): TfrmFormaPagtoPedido.Exibir com o pedido selecionado. }
+  if ExigirPedido(P) then
+    TFrmFormaPagtoPedido.Exibir(FRepoPedido, P.NumPed);
+end;
+
+procedure TFrmVendaAssistida.sbDadosClienteBalcaoClick(Sender: TObject);
+var
+  P: TPedidoVAResumo;
+begin
+  { B - sbDadosClienteBalcaoClick (0x2B52610): frmClienteBALCAO.InformarCPF_VA do pedido selecionado. }
+  if not ExigirPedido(P) then
+    Exit;
+  try
+    if TFrmClienteBalcao.InformarCPF_VA(FRepoPedido, P.NumPed, P.CodCli, P.VlAtend) then
+      Mensagem(Format('Dados do consumidor gravados no pedido %d.', [P.NumPed]));
+  except
+    on E: Exception do
+      MessageDlg(E.Message, mtError, [mbOK], 0);
+  end;
+end;
+
+procedure TFrmVendaAssistida.PesquisarPreco;
+begin
+  { C - FormKeyPress do 2030: PARAMETRO.PERMITIPESQUISAPRECO = 'N' bloqueia; senão abre o frm00100. }
+  if FProdutos.ParametrosPesquisa.PermitePesquisaPreco = 'N' then
+  begin
+    MensagemInforma('Não é permitido pesquisar preço.');
+    Exit;
+  end;
+  TFrmPesquisaPreco.Executar(FProdutos, FContexto.Parametros.CodFilial);
 end;
 
 procedure TFrmVendaAssistida.BtnLocalizarClick(Sender: TObject);

@@ -18,6 +18,9 @@ uses
   uPDV.Repo.Produtos in 'repositorios\uPDV.Repo.Produtos.pas',
   uPDV.Repo.VendaLocal in 'repositorios\uPDV.Repo.VendaLocal.pas',
   uPDV.Repo.VendaWinThor in 'repositorios\uPDV.Repo.VendaWinThor.pas',
+  uPDV.Repo.Importacao in 'repositorios\uPDV.Repo.Importacao.pas',
+  uPDV.Repo.Exportacao in 'repositorios\uPDV.Repo.Exportacao.pas',
+  uPDV.Repo.PedidoVA in 'repositorios\uPDV.Repo.PedidoVA.pas',
   uPDV.Servico.Login in 'servicos\uPDV.Servico.Login.pas',
   uPDV.Servico.VendaAssistida in 'servicos\uPDV.Servico.VendaAssistida.pas',
   uPDV.Servico.VendaBalcao in 'servicos\uPDV.Servico.VendaBalcao.pas',
@@ -32,7 +35,12 @@ uses
   uPDV.UI.ValorCaixa in 'ui\uPDV.UI.ValorCaixa.pas',
   uPDV.UI.Sangria in 'ui\uPDV.UI.Sangria.pas' {FrmSangria},
   uPDV.UI.Suprimento in 'ui\uPDV.UI.Suprimento.pas' {FrmSuprimento},
-  uPDV.UI.CaixaSuspenso in 'ui\uPDV.UI.CaixaSuspenso.pas' {FrmCaixaSuspenso};
+  uPDV.UI.CaixaSuspenso in 'ui\uPDV.UI.CaixaSuspenso.pas' {FrmCaixaSuspenso},
+  uPDV.UI.Importacao in 'ui\uPDV.UI.Importacao.pas' {FrmImportacao},
+  uPDV.UI.ItensPedido in 'ui\uPDV.UI.ItensPedido.pas' {FrmItensPedido},
+  uPDV.UI.FormaPagtoPedido in 'ui\uPDV.UI.FormaPagtoPedido.pas' {FrmFormaPagtoPedido},
+  uPDV.UI.ClienteBalcao in 'ui\uPDV.UI.ClienteBalcao.pas' {FrmClienteBalcao},
+  uPDV.UI.ReimpressaoVA in 'ui\uPDV.UI.ReimpressaoVA.pas' {FrmReimpressaoVA};
 
 var
   Config: TPDVConfig;
