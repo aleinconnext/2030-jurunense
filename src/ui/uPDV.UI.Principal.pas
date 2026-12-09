@@ -528,8 +528,10 @@ begin
     Exit;
   if not FCadastros.BuscarProduto(ACodigo, FContexto.Parametros.CodFilial, FNumRegiao, Item.Produto) then
   begin
-    MessageDlg(Format('Produto %s não encontrado no banco local (filial %s, região %d).',
-      [Trim(ACodigo), FContexto.Parametros.CodFilial, FNumRegiao]), mtWarning, [mbOK], 0);
+    MessageDlg(Format('Produto %s não encontrado (filial %s, região %d).'#13#10'%s',
+      [Trim(ACodigo), FContexto.Parametros.CodFilial, FNumRegiao,
+       FCadastros.MotivoProdutoNaoEncontrado(ACodigo, FContexto.Parametros.CodFilial, FNumRegiao)]),
+      mtWarning, [mbOK], 0);
     edCODBARRA.SelectAll;
     Exit;
   end;
@@ -559,19 +561,16 @@ end;
 
 procedure TFrmPrincipal.edCODBARRAKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
 begin
+  { Enter: só no KeyPress (#13). KeyDown+KeyPress juntos duplicavam o lançamento / o aviso. }
   if Key = VK_RETURN then
-  begin
     Key := 0;
-    LancarProduto(edCODBARRA.Text);
-  end;
 end;
 
 procedure TFrmPrincipal.edCODBARRAKeyPress(Sender: TObject; var Key: Char);
 var
   Q: Double;
 begin
-  { Enter também no KeyPress: leitores e alguns caminhos de teclado só entregam #13 aqui
-    (OnKeyDown já trata VK_RETURN). }
+  { Enter no KeyPress: teclado e leitores (WM_CHAR #13) passam por aqui. }
   if Key = #13 then
   begin
     Key := #0;

@@ -764,7 +764,7 @@ var
   Ok: Boolean;
   Conhecido: string;
   Q: TFDQuery;
-  UltCli, UltProd, UltPreco, Dt: TDateTime;
+  UltCli: TDateTime;
 
   function Data(Fld: TField): TDateTime;
   begin
@@ -776,17 +776,16 @@ var
 
 begin
   { Extensão Jurunense: no mesmo dia o F5 não reativa sozinho; o operador escolhe o que forçar.
-    Flags com data usam ULTIMAATU* (igual ao início do dia) — incremental, não dump completo. }
+    Cliente: incremental (ULTIMAATUCLI). Produto/preço: carga completa (DTINI nulo) — o Firebird
+    costuma ficar com TABPR/EMBALAGEM atrasados e o período do dia não preenche o buraco. }
   if Length(AFlags) = 0 then
     Exit;
 
   Q := FConexoes.NovaQueryLocal;
   try
-    Q.SQL.Text := 'SELECT ULTIMAATUCLI, ULTIMAATUPROD, ULTIMAATUPRECO FROM PARAMETRO';
+    Q.SQL.Text := 'SELECT ULTIMAATUCLI FROM PARAMETRO';
     Q.Open;
     UltCli := Data(Q.Fields[0]);
-    UltProd := Data(Q.Fields[1]);
-    UltPreco := Data(Q.Fields[2]);
   finally
     Q.Free;
   end;
@@ -802,16 +801,10 @@ begin
       end;
     if not Ok then
       raise EPDVErro.CreateFmt('Flag de carga desconhecido: %s', [F]);
-    Dt := 0;
-    if SameText(F, 'ATUALIZACLIENTE') then
-      Dt := UltCli
-    else if SameText(F, 'ATUALIZAPRODUTO') then
-      Dt := UltProd
-    else if SameText(F, 'ATUALIZAPRECOEMBALAGEM') or SameText(F, 'ATUALIZAPRECOREGIAO') then
-      Dt := UltPreco;
-    if Dt > 0 then
-      ConfirmaAtualizacao(F, 'S', Dt, True)
+    if SameText(F, 'ATUALIZACLIENTE') and (UltCli > 0) then
+      ConfirmaAtualizacao(F, 'S', UltCli, True)
     else
+      { Produto, preço e demais: 'S' sem data = carga completa daquele cadastro. }
       ConfirmaAtualizacao(F, 'S');
   end;
 end;

@@ -62,9 +62,9 @@ DTINI até hoje.
   abre a carga (como no 2030). No fim, recarrega planos, cliente e status.
   **Extensão Jurunense:** no mesmo dia, se não houver flag `ATUALIZA* = 'S'`, o F5 pergunta se deseja
   forçar uma nova carga e abre `uPDV.UI.EscolherCarga` (só clientes, clientes+produtos, preços,
-  empregados, planos/formas, fiscal ou completa). Os flags escolhidos vão com 'S'; nos 4 flags
-  com data, o período é desde `ULTIMAATU*` até hoje (`AtivarCargaSelecionada`, incremental —
-  evita dump completo de centenas de milhares de clientes no meio do dia).
+  empregados, planos/formas, fiscal ou completa). Os flags escolhidos vão com 'S':
+  **cliente** incremental desde `ULTIMAATUCLI`; **produto/preço** com datas nulas (carga completa
+  da TABPR/EMBALAGEM — o Firebird local costuma ficar sem preço/tributação e o bip falha).
 - **Forçar carga** (menu Utilitários, antes "Ativar carga completa"): mesma tela de escolha; com venda
   aberta recusa com a mensagem do 2030; off-line avisa "Rotina está trabalhando offline!".
 - **ConfirmaAtualizacao(flag, valor, dtinício)** (literais e disassembly de 0x2A52318):

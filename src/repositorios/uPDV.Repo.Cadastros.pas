@@ -49,6 +49,9 @@ type
     { Busca pelo código de barras (numérico); se não achar e o texto for um número curto, tenta pelo código do produto. }
     function BuscarProduto(const ACodigo, ACodFilial: string; ANumRegiao: Integer;
       out AProduto: TProdutoVenda): Boolean;
+    { Quando BuscarProduto=False: explica se o código existe mas falta estoque/TABPR/tributação. }
+    function MotivoProdutoNaoEncontrado(const ACodigo, ACodFilial: string;
+      ANumRegiao: Integer): string;
     function ListarPlanos: TPlanosPagto;
     function BuscarCliente(ACodCli: Integer; out ACliente: TClienteVenda): Boolean;
     function NomeVendedor(ACodVend: Integer): string;
@@ -231,6 +234,94 @@ begin
     Result := not Q.IsEmpty;
     if Result then
       AProduto := LerProduto(Q);
+  finally
+    Q.Free;
+  end;
+end;
+
+function TRepoCadastros.MotivoProdutoNaoEncontrado(const ACodigo, ACodFilial: string;
+  ANumRegiao: Integer): string;
+var
+  Q: TFDQuery;
+  CodBarra: Int64;
+  CodProd: Integer;
+  TemEmb, TemEst, TemTab, TemTrib: Boolean;
+  CodSt: Integer;
+begin
+  Result := '';
+  if not TryStrToInt64(Trim(ACodigo), CodBarra) then
+  begin
+    Result := 'Código inválido (use só números).';
+    Exit;
+  end;
+  Q := FConexoes.NovaQueryLocal;
+  try
+    Q.SQL.Text :=
+      'SELECT FIRST 1 E.CODPROD FROM EMBALAGEM E ' +
+      ' WHERE E.CODBARRA = :CODIGO AND COALESCE(E.EXCLUIDO, ''N'') <> ''S''';
+    Q.ParamByName('CODIGO').AsFloat := CodBarra;
+    Q.Open;
+    TemEmb := not Q.IsEmpty;
+    if TemEmb then
+      CodProd := Q.FieldByName('CODPROD').AsInteger
+    else if (Length(Trim(ACodigo)) <= 8) and TryStrToInt(Trim(ACodigo), CodProd) then
+    begin
+      Q.Close;
+      Q.SQL.Text :=
+        'SELECT FIRST 1 CODPROD FROM PRODUTO WHERE CODPROD = :CODIGO AND DTEXCLUSAO IS NULL';
+      Q.ParamByName('CODIGO').AsInteger := CodProd;
+      Q.Open;
+      TemEmb := not Q.IsEmpty;
+    end
+    else
+      CodProd := 0;
+    if not TemEmb then
+    begin
+      Result := 'Código inexistente no banco local (EMBALAGEM/PRODUTO).';
+      Exit;
+    end;
+
+    Q.Close;
+    Q.SQL.Text :=
+      'SELECT COUNT(*) FROM ESTOQUE WHERE CODPROD = :CODPROD AND CODFILIAL = :CODFILIAL';
+    Q.ParamByName('CODPROD').AsInteger := CodProd;
+    Q.ParamByName('CODFILIAL').AsString := ACodFilial;
+    Q.Open;
+    TemEst := Q.Fields[0].AsInteger > 0;
+
+    Q.Close;
+    Q.SQL.Text :=
+      'SELECT FIRST 1 CODST FROM TABPR WHERE CODPROD = :CODPROD AND NUMREGIAO = :NUMREGIAO';
+    Q.ParamByName('CODPROD').AsInteger := CodProd;
+    Q.ParamByName('NUMREGIAO').AsInteger := ANumRegiao;
+    Q.Open;
+    TemTab := not Q.IsEmpty;
+    CodSt := 0;
+    if TemTab then
+      CodSt := Q.FieldByName('CODST').AsInteger;
+
+    TemTrib := False;
+    if TemTab then
+    begin
+      Q.Close;
+      Q.SQL.Text := 'SELECT COUNT(*) FROM TRIBUTACAO WHERE CODTRIBUT = :CODST';
+      Q.ParamByName('CODST').AsInteger := CodSt;
+      Q.Open;
+      TemTrib := Q.Fields[0].AsInteger > 0;
+    end;
+
+    if not TemEst then
+      Result := Format('Produto %d sem estoque na filial %s.', [CodProd, ACodFilial])
+    else if not TemTab then
+      Result := Format(
+        'Produto %d sem preço/tributação na região %d (TABPR). Force F5 com Produtos (carga completa da TABPR).',
+        [CodProd, ANumRegiao])
+    else if not TemTrib then
+      Result := Format('Produto %d: CODST %d sem cadastro em TRIBUTACAO. Force F5 com Layout/tributação.',
+        [CodProd, CodSt])
+    else
+      Result := Format('Produto %d encontrado nas tabelas, mas a busca completa falhou (filial %s, região %d).',
+        [CodProd, ACodFilial, ANumRegiao]);
   finally
     Q.Free;
   end;

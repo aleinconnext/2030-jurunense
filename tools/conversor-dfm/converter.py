@@ -222,6 +222,9 @@ def aj_principal(r):
     foto.setp('Center', 'True')
     foto.setp('Hint', "'Logo da loja: coloque Logo.png, Logo.jpg ou Logo.bmp na pasta do PDV2030.exe.'")
     foto.props.append(('Picture.Data', linhas))
+    # TDBEdit -> TEdit: descrição/preço/embalagem são só exibição (bipagem é no edCODBARRA)
+    for nome in ('dbDescProduto', 'dbpvenda', 'dbembalagem'):
+        achar(r, nome).setp('ReadOnly', 'True')
     print('png bytes', n, n2)
 
 def aj_va(r):

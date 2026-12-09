@@ -46,8 +46,8 @@
     Height = 32
     AutoSize = False
     Caption = 
-      'No mesmo dia o F5 n'#227'o reativa a carga sozinho. Escolha os grupos' +
-      ' (desde a '#250'ltima atualiza'#231#227'o) ou use um atalho.'
+      'No mesmo dia o F5 n'#227'o reativa a carga sozinho. Cliente = incremen' +
+      'tal; produtos/pre'#231'os = carga completa (preenche TABPR).'
     Font.Charset = ANSI_CHARSET
     Font.Color = clWhite
     Font.Height = -11
