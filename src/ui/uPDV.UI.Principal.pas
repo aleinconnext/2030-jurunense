@@ -492,11 +492,10 @@ end;
 
 procedure TFrmPrincipal.AtualizarCupom;
 const
-  { PlainText + Courier New: colunas fixas por caractere.
-    Qtd à ESQUERDA na faixa do meio (não à direita — senão preço longo
-    empurra o início e a coluna “quebra”). Total à direita. }
+  { PlainText + Courier New. Referência: descrição; depois
+    seq+EAN | qtd x unitário (à direita na faixa) | R$ total (à direita). }
   W_COD = 17;  { "001 7897547272129" }
-  W_QTD = 22;  { "1 un x R$ 1.364,90" }
+  W_QTD = 22;  { "    1 un x R$ 1.364,90" }
   W_TOT = 12;  { "R$ 12.345,67" }
   W_LINHA = W_COD + 1 + W_QTD + 1 + W_TOT; { 53 }
 var
@@ -526,7 +525,7 @@ var
       Result := ' ' + Result;
   end;
 
-  { Valor monetário com largura fixa (alinha a vírgula decimal). }
+  { "R$ " + número com largura fixa → vírgula decimal alinhada na coluna. }
   function Dinheiro(const V: Currency; ALargNum: Integer): string;
   begin
     Result := 'R$ ' + Dir(FormatFloat(',0.00', V), ALargNum);
@@ -534,7 +533,7 @@ var
 
   function Colunas(const ACod, AQtd, ATot: string): string;
   begin
-    Result := Esq(ACod, W_COD) + ' ' + Esq(AQtd, W_QTD) + ' ' + Dir(ATot, W_TOT);
+    Result := Esq(ACod, W_COD) + ' ' + Dir(AQtd, W_QTD) + ' ' + Dir(ATot, W_TOT);
   end;
 
 begin
@@ -558,7 +557,6 @@ begin
     end
     else
     begin
-      { Cabeçalho no estilo da referência: título + Qtd. + R$ Total }
       RxRichEdit1.Lines.Add(
         Esq('ITENS DO CUPOM', W_COD) + ' ' +
         Dir('Qtd.', W_QTD) + ' ' +
@@ -581,18 +579,16 @@ begin
           Unid := Copy(Unid, 1, 3);
         Total := Total + Item.Total;
 
-        { Marca de seleção com largura fixa (2 chars) — não desloca colunas. }
         if I = FItens.Count - 1 then
           Marca := '> '
         else
           Marca := '  ';
 
-        { Linha 1: descrição }
         RxRichEdit1.Lines.Add(Marca + Desc);
 
-        { Linha 2: seq+EAN | qtd x unitário (esq.) | total (dir.) }
-        QtdTxt := FormatFloat('0.###', Item.Qtde) + ' ' + Esq(Unid, 3) +
-          'x ' + Dinheiro(Item.Produto.PVenda, 8);
+        { Largura fixa 22: "    1 un x R$    82,90" — "x" e vírgulas na mesma coluna. }
+        QtdTxt := Dir(FormatFloat('0.###', Item.Qtde), 5) + ' ' +
+          Esq(Unid, 3) + 'x ' + Dinheiro(Item.Produto.PVenda, 8);
         TotTxt := Dinheiro(Item.Total, 9);
         RxRichEdit1.Lines.Add(Colunas(
           Format('%.3d %-13s', [N, Cod]),
