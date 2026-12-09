@@ -569,6 +569,14 @@ procedure TFrmPrincipal.edCODBARRAKeyPress(Sender: TObject; var Key: Char);
 var
   Q: Double;
 begin
+  { Enter também no KeyPress: leitores e alguns caminhos de teclado só entregam #13 aqui
+    (OnKeyDown já trata VK_RETURN). }
+  if Key = #13 then
+  begin
+    Key := #0;
+    LancarProduto(edCODBARRA.Text);
+    Exit;
+  end;
   { "quantidade*" antes do código, como no 2030: digita 3* e depois o código de barras. }
   if Key = '*' then
   begin

@@ -43,6 +43,8 @@ type
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure edDESCRICAOKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure Edit1KeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure edDESCRICAOKeyPress(Sender: TObject; var Key: Char);
+    procedure Edit1KeyPress(Sender: TObject; var Key: Char);
     procedure DBGrid1KeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure BtnMinimizarClick(Sender: TObject);
     procedure btnFecharClick(Sender: TObject);
@@ -85,6 +87,8 @@ begin
   OnKeyDown := FormKeyDown;
   edDESCRICAO.OnKeyDown := edDESCRICAOKeyDown;
   Edit1.OnKeyDown := Edit1KeyDown;
+  edDESCRICAO.OnKeyPress := edDESCRICAOKeyPress;
+  Edit1.OnKeyPress := Edit1KeyPress;
   DBGrid1.OnKeyDown := DBGrid1KeyDown;
   BtnMinimizar.OnClick := BtnMinimizarClick;
   btnFechar.OnClick := btnFecharClick;
@@ -133,6 +137,25 @@ begin
   if Key = VK_RETURN then
   begin
     Key := 0;
+    Pesquisar;
+  end;
+end;
+
+{ KeyPress #13: mesmo motivo do edCODBARRA na Principal — Enter via WM_CHAR. }
+procedure TFrmLocalizarProduto.edDESCRICAOKeyPress(Sender: TObject; var Key: Char);
+begin
+  if Key = #13 then
+  begin
+    Key := #0;
+    Pesquisar;
+  end;
+end;
+
+procedure TFrmLocalizarProduto.Edit1KeyPress(Sender: TObject; var Key: Char);
+begin
+  if Key = #13 then
+  begin
+    Key := #0;
     Pesquisar;
   end;
 end;

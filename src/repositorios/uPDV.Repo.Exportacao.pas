@@ -37,6 +37,7 @@ type
     FConciliarAutomatico: Boolean;
     procedure LerParametros;
     function ProximoNumTrans: Int64;
+    function ProximoNumVale: Int64;
     procedure LancarCaixaBanco(ATipo: Char; const ACodCob: string; ANumTrans: Int64; ACodFunc: Integer;
       ANumVale: Int64; ACodBanco: Integer; AValor: Currency; const AHistorico: string);
     procedure MarcarImportado(Q: TFDQuery; const ADe, APara: string);
@@ -206,6 +207,39 @@ begin
   end;
 end;
 
+function TRepoExportacao.ProximoNumVale: Int64;
+{ O 2030 usa só PCVALECX_SEQ.NEXTVAL. No BDTESTE a sequence atrasa do MAX(NUMVALE) após restore
+  e o INSERT em PCVALECX_PK quebra com ORA-00001. Consome NEXTVAL até ficar acima do MAX (sem DDL). }
+var
+  Q: TFDQuery;
+  MaxExistente: Int64;
+  Tentativas: Integer;
+const
+  MaxTentativas = 10000;
+begin
+  Q := FConexoes.NovaQueryWinThor;
+  try
+    Q.SQL.Text := 'SELECT NVL(MAX(NUMVALE), 0) FROM PCVALECX';
+    Q.Open;
+    MaxExistente := Q.Fields[0].AsLargeInt;
+    Q.Close;
+
+    Q.SQL.Text := 'SELECT PCVALECX_SEQ.NEXTVAL FROM DUAL';
+    Tentativas := 0;
+    repeat
+      Inc(Tentativas);
+      if Tentativas > MaxTentativas then
+        raise EPDVErro.Create(
+          'PCVALECX_SEQ está muito atrás de PCVALECX. Peça ao DBA para alinhar a sequence.');
+      Q.Open;
+      Result := Q.Fields[0].AsLargeInt;
+      Q.Close;
+    until Result > MaxExistente;
+  finally
+    Q.Free;
+  end;
+end;
+
 procedure TRepoExportacao.LancarCaixaBanco(ATipo: Char; const ACodCob: string; ANumTrans: Int64;
   ACodFunc: Integer; ANumVale: Int64; ACodBanco: Integer; AValor: Currency; const AHistorico: string);
 var
@@ -362,10 +396,7 @@ begin
       try
         FConexoes.WinThor.StartTransaction;
         try
-          QO.SQL.Text := 'SELECT PCVALECX_SEQ.NEXTVAL FROM DUAL';
-          QO.Open;
-          NumVale := QO.Fields[0].AsLargeInt;
-          QO.Close;
+          NumVale := ProximoNumVale;
 
           QO.SQL.Text := SQL_ORA_PCVALECX;
           QO.ParamByName('NUMVALE').AsLargeInt := NumVale;

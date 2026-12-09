@@ -58,9 +58,9 @@ artefatos bloqueantes.
 | 1.2 | F10 Início do Dia | DATAHORA_PRIMEIRODOCUMENTO_ECF (PARAMETRO + PCFILIAL) | OK — `09/12/2026 12:23:00` em PARAMETRO |
 | 1.3 | Venda balcão → S → dinheiro | Firebird: NFSAID, SAIDAI, NFBASE, CRECEBER, PCMEIOSPAGTO | OK — nota **128557**, R$ 39,90 (AGUARRAS), CODCOB D, PCMEIOSPAGTO `Cupom Fiscal` |
 | 1.4 | Com WinThor no ar | Oracle + JAVALIDOU | OK após W — NUMTRANSVENDA **28340963**, NUMPED 1036773; PCPEDC/I, PCMOV, PCPREST, PCNFBASE, PCNFSAID |
-| 1.5 | Off-line → venda → W | Reenvio | Pendente |
-| 1.6 | J/O → F5 | PCVALECX / meios | Pendente |
-| 1.7 | Ctrl+E VA: L → F | TV8 / procedure | Pendente |
+| 1.5 | Off-line → venda → W | Reenvio | OK — nota **128558** off-line (JAVALIDOU null) → W → NUMTRANSVENDA **28340964**, PCNFSAID/PCMOV/PCPREST |
+| 1.6 | J/O → F5 | PCVALECX / meios | OK parcial — sangria R$ 10 + suprimento R$ 5 → PCVALECX **141455** (A) / **141456** (U); F5 carga ainda rodando (Cobrança) |
+| 1.7 | Ctrl+E VA: L → F | TV8 / procedure | Pendente (UI bloqueada pelo F5 longo) |
 | 1.8 | Estoque | PCEST.QTESTGER / QTVENDDIA | OK — CODPROD 28: QTVENDDIA=1; baixa via UPDATE do gravaonline (sem PKG_ESTOQUE) |
 
 **Saída da fase:** checklist preenchido + bugs priorizados. Sem isso, NFC-e/TEF e piloto são prematuros.
@@ -69,8 +69,10 @@ artefatos bloqueantes.
 
 1. **Bug código (corrigido):** `PCNFSAID.VERSAOROTINA` VARCHAR2(20) — padrão antigo com 21 chars → ORA-12899. Padrão `PDV2030-JURUNENSE0.3` + `Copy(..., 1, 20)` no INSERT.
 2. **Bug código (corrigido):** `DFSEQ_PCMOVCOMPLE` atrás do MAX → ORA-00001 em PCMOV_UK/PCMOVCOMPLE_PK. `ProximoNumTransItem` agora avança NEXTVAL até ficar acima do MAX (sem ALTER SEQUENCE).
-3. **Ambiente BDTESTE (não é código):** gatilhos inválidos `TR_FUSIONTRAK_*`, `TRG_NOTIFICA_PAINEL_NFE_100` → ORA-04098. Desabilitados no TESTE; ver `docs/VENDA-BALCAO.md`.
-4. **Comportamento OK:** venda local + **W** reenvio; JAVALIDOU=S após correções de ambiente + código.
+3. **Bug código (corrigido):** `PCVALECX_SEQ` atrás do MAX(NUMVALE) → ORA-00001 em `PCVALECX_PK` no F5. `ProximoNumVale` no export alinhado ao mesmo padrão (sem DDL).
+4. **Ambiente BDTESTE (não é código):** gatilhos inválidos `TR_FUSIONTRAK_*`, `TRG_NOTIFICA_PAINEL_NFE_100` → ORA-04098. Desabilitados no TESTE; ver `docs/VENDA-BALCAO.md`.
+5. **Comportamento OK:** venda local off-line + **W** reenvio; sangria/suprimento → PCVALECX no WinThor.
+6. **Observação:** após export OK, `PCDETALHECUPOM.IMPORTADO` às vezes permanece `N` enquanto o F5/carga segura o Firebird — conferir após a carga; próximo F5 não deve reenviar se já existir NUMVALE (risco de duplicar se a flag não virar `S`).
 
 ---
 
