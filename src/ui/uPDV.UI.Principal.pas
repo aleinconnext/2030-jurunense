@@ -285,6 +285,9 @@ type
     procedure AtualizarStatus;
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure FormKeyPress(Sender: TObject; var Key: Char);
+    procedure AvisarIndisponivel(const ATecla, AFuncao: string);
+    procedure MostrarAtalhos;
+    procedure FocarCampo(ACampo: TWinControl);
     procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
     procedure BtnMinimizarClick(Sender: TObject);
     procedure btnMaximizarClick(Sender: TObject);
@@ -329,7 +332,6 @@ begin
   Panel3.OnClick := sbSTATUS_CONNECTClick;
   sbSTATUS_CONNECT.OnClick := sbSTATUS_CONNECTClick;
   VendaAssistida2.OnClick := VendaAssistida1Click;
-  VendaAssistida2.Visible := FContexto.Parametros.UsaVendaAssistida;
   ReconectarnoOracle2.OnClick := ReconectarnoOracle1Click;
   CancelarCupom2.OnClick := CancelarCupom1Click;
   CancelarltimoItem2.OnClick := CancelarltimoItem1Click;
@@ -598,33 +600,130 @@ begin
     Panel3.Color := JURU_VERMELHO;
 end;
 
+procedure TFrmPrincipal.AvisarIndisponivel(const ATecla, AFuncao: string);
+begin
+  MessageDlg(Format('%s - %s'#13#10'Função do 2030 ainda não disponível nesta versão do PDV.',
+    [ATecla, AFuncao]), mtInformation, [mbOK], 0);
+end;
+
+procedure TFrmPrincipal.MostrarAtalhos;
+begin
+  MessageDlg(
+    'Teclas de atalho (as mesmas do 2030)'#13#10#13#10 +
+    'Venda'#13#10 +
+    '  Enter  lança o produto do código de barras / código'#13#10 +
+    '  N*     quantidade (ex.: 3* e depois o código)'#13#10 +
+    '  A      abrir venda (vai para o código de barras)'#13#10 +
+    '  E      cliente        R  vendedor'#13#10 +
+    '  U      cancelar venda   Esc  limpar o campo'#13#10 +
+    '  F5     atualizar dados'#13#10 +
+    '  Ctrl+E consultar pedido de venda assistida'#13#10#13#10 +
+    'Ainda não disponíveis nesta versão'#13#10 +
+    '  P localizar produto, C pesquisar preço, F profissional, D desconto,'#13#10 +
+    '  T suspender, G gaveta, J sangria, O suprimento, Q/H cheque,'#13#10 +
+    '  M parâmetros, W validar notas, F4 controle NFC-e, F7 produtos confirmados,'#13#10 +
+    '  F10 início do dia, Ctrl+O orçamento, Ctrl+F12 consultar pedidos, Ctrl+X leitura X'#13#10#13#10 +
+    'Botão direito do mouse: menu principal.',
+    mtInformation, [mbOK], 0);
+end;
+
+procedure TFrmPrincipal.FocarCampo(ACampo: TWinControl);
+begin
+  if ACampo.CanFocus then
+    ACampo.SetFocus;
+end;
+
 procedure TFrmPrincipal.FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
 begin
-  { Ctrl+E é o atalho do item "Consultar Pedido de Venda Assistida" no 2030. O menu já trata o atalho;
-    isto cobre o caso de o foco estar num controle que não repassa o atalho ao menu. }
-  if (Key = Ord('E')) and (Shift = [ssCtrl]) and VendaAssistida2.Visible then
+  { Atalhos de OnKeyDown do frm00001 do 2030 (Ctrl+letra e F-keys). }
+  if Shift = [ssCtrl] then
   begin
-    Key := 0;
-    VendaAssistida1Click(Self);
-  end
-  else if Key = VK_F5 then
-  begin
-    Key := 0;
-    AtualizarDados1Click(Self);
+    case Key of
+      Ord('E'):
+        begin
+          Key := 0;
+          VendaAssistida1Click(Self);
+        end;
+      Ord('O'):
+        begin
+          Key := 0;
+          AvisarIndisponivel('Ctrl+O', 'Consultar orçamento');
+        end;
+      Ord('X'):
+        begin
+          Key := 0;
+          AvisarIndisponivel('Ctrl+X', 'Leitura X');
+        end;
+      VK_F12:
+        begin
+          Key := 0;
+          AvisarIndisponivel('Ctrl+F12', 'Consultar pedido de venda normal');
+        end;
+    end;
+    Exit;
+  end;
+  if Shift <> [] then
+    Exit;
+  case Key of
+    VK_F5:
+      begin
+        Key := 0;
+        AtualizarDados1Click(Self);
+      end;
+    VK_F4:
+      begin
+        Key := 0;
+        AvisarIndisponivel('F4', 'Controle NFC-e');
+      end;
+    VK_F7:
+      begin
+        Key := 0;
+        AvisarIndisponivel('F7', 'Produtos confirmados');
+      end;
+    VK_F10:
+      begin
+        Key := 0;
+        AvisarIndisponivel('F10', 'Início do dia');
+      end;
+    VK_ESCAPE:
+      begin
+        { Esc: limpa o código digitado e volta a quantidade para 1, como no 2030. }
+        Key := 0;
+        edCODBARRA.Text := '';
+        FQtde := 1;
+        AtualizarCupom;
+        FocarCampo(edCODBARRA);
+      end;
   end;
 end;
 
 procedure TFrmPrincipal.FormKeyPress(Sender: TObject; var Key: Char);
-var
-  P: TPoint;
 begin
-  { "Pressione V para visualizar as teclas de atalho": abre o menu principal, como no 2030. }
-  if CharInSet(Key, ['v', 'V']) and not (ActiveControl is TCustomEdit) then
-  begin
-    Key := #0;
-    P := ClientToScreen(Point(Label6.Left, Label6.Top + Label6.Height));
-    poupMainMenu.Popup(P.X, P.Y);
+  { Atalhos por letra do frm00001 do 2030. Os campos da tela são numéricos, então toda letra é atalho,
+    em qualquer campo (o 2030 também tratava no OnKeyPress do form, com KeyPreview). }
+  case UpCase(Key) of
+    'V': MostrarAtalhos;
+    'A': FocarCampo(edCODBARRA);
+    'E': FocarCampo(DBEdit5);
+    'R': FocarCampo(dbRca);
+    'U': CancelarCupom1Click(Self);
+    'P': AvisarIndisponivel('P', 'Localizar produto');
+    'C': AvisarIndisponivel('C', 'Pesquisar preço');
+    'F': AvisarIndisponivel('F', 'Localizar profissional');
+    'D': AvisarIndisponivel('D', 'Desconto');
+    'T': AvisarIndisponivel('T', 'Suspender venda');
+    'G': AvisarIndisponivel('G', 'Abrir gaveta');
+    'J': AvisarIndisponivel('J', 'Sangria');
+    'O': AvisarIndisponivel('O', 'Suprimento');
+    'Q': AvisarIndisponivel('Q', 'Emitir cheque');
+    'H': AvisarIndisponivel('H', 'Consulta cheque');
+    'M': AvisarIndisponivel('M', 'Parâmetros');
+    'W': AvisarIndisponivel('W', 'Validar notas no WinThor');
+    'I', 'S', 'L', 'B', 'N': AvisarIndisponivel(UpCase(Key), 'Atalho do 2030');
+  else
+    Exit;
   end;
+  Key := #0;
 end;
 
 procedure TFrmPrincipal.FormCloseQuery(Sender: TObject; var CanClose: Boolean);
@@ -679,6 +778,12 @@ procedure TFrmPrincipal.VendaAssistida1Click(Sender: TObject);
 begin
   if FAbrindoVA then
     Exit;
+  if not FContexto.Parametros.UsaVendaAssistida then
+  begin
+    MessageDlg('A venda assistida está desligada no parâmetro do caixa (PARAMETRO.USAVENDAASSISTIDA).',
+      mtInformation, [mbOK], 0);
+    Exit;
+  end;
   FAbrindoVA := True;
   try
     TFrmVendaAssistida.Executar(FConfig, FConexoes, FContexto);

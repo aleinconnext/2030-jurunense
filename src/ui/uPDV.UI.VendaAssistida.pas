@@ -6,7 +6,8 @@
   TDateEdit -> TDateTimePicker; TcxButton -> TBitBtn; TPesquisarEditButton -> rótulo + código + "..." +
   descrição, nas mesmas posições.
 
-  Teclas (as mesmas do 2030): L Localizar, F Finalizar venda, U Cancelar venda, Esc fecha.
+  Teclas (as mesmas do 2030): L Localizar, F Finalizar venda, U Cancelar venda, Esc fecha; as demais
+  letras e F1..F11 (formas de pagamento) avisam que a função ainda não está disponível.
   PoC (etapa 6): o recebimento é a cobrança do próprio pedido; pagamento TEF/dinheiro e NFC-e entram
   nas etapas 4 e 5. Botões das demais funções do 2030 ficam visíveis e desabilitados. }
 
@@ -91,6 +92,7 @@ type
     function PedidoSelecionado(out APedido: TPedidoVAResumo): Boolean;
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure FormKeyPress(Sender: TObject; var Key: Char);
+    procedure AvisarIndisponivel(const ATecla, AFuncao: string);
     procedure BtnLocalizarClick(Sender: TObject);
     procedure sbFINALIZARClick(Sender: TObject);
     procedure sbCANCELARClick(Sender: TObject);
@@ -379,7 +381,19 @@ begin
 end;
 
 procedure TFrmVendaAssistida.FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+const
+  FORMAS: array[VK_F1..VK_F11] of string = ('F1-D (dinheiro)', 'F2-CHP (cheque pré)', 'F3-CAR (cartão)',
+    'F4-CHV (cheque à vista)', 'F5-TK (ticket)', 'F6-BK', 'F7-NP (nota promissória)', 'F8-Flexível',
+    'F9-TEF', 'F10-CRED (crédito)', 'F11-Forma pagto pedido');
 begin
+  if (Key = VK_F5) and (Shift = [ssCtrl]) then
+  begin
+    Key := 0;
+    AvisarIndisponivel('Ctrl+F5', 'Atualizar cobranças');
+    Exit;
+  end;
+  if Shift <> [] then
+    Exit;
   case Key of
     VK_ESCAPE:
       begin
@@ -392,31 +406,46 @@ begin
         Key := 0;
         Localizar;
       end;
+    VK_F1..VK_F11:
+      begin
+        { Formas de pagamento da barra de status do 2030: entram na etapa de pagamento (TEF/dinheiro). }
+        AvisarIndisponivel(FORMAS[Key], 'Recebimento');
+        Key := 0;
+      end;
   end;
+end;
+
+procedure TFrmVendaAssistida.AvisarIndisponivel(const ATecla, AFuncao: string);
+begin
+  MessageDlg(Format('%s - %s'#13#10'Função do 2030 ainda não disponível nesta versão do PDV.',
+    [ATecla, AFuncao]), mtInformation, [mbOK], 0);
 end;
 
 procedure TFrmVendaAssistida.FormKeyPress(Sender: TObject; var Key: Char);
 begin
-  { Atalhos por letra do 2030 (legendas "L-Localizar", "F- Finalizar Venda", "U- Cancelar Venda"). }
+  { Atalhos por letra do 2030 (legendas dos botões: "L-Localizar", "F- Finalizar Venda", "U- Cancelar Venda",
+    "V- Validar Retirada Imediata" etc.). Os campos da tela são numéricos, então toda letra é atalho. }
   case UpCase(Key) of
-    'L':
-      begin
-        Key := #0;
-        Localizar;
-      end;
+    'L': Localizar;
     'F':
-      begin
-        Key := #0;
-        if sbFINALIZAR.Enabled then
-          Finalizar;
-      end;
+      if sbFINALIZAR.Enabled then
+        Finalizar;
     'U':
-      begin
-        Key := #0;
-        if sbCANCELAR.Enabled then
-          sbCANCELARClick(Self);
-      end;
+      if sbCANCELAR.Enabled then
+        sbCANCELARClick(Self);
+    'V': AvisarIndisponivel('V', 'Validar retirada imediata');
+    'O': AvisarIndisponivel('O', 'Consulta forma de pagamento do pedido');
+    'T': AvisarIndisponivel('T', 'Alterar informações do lote');
+    'I': AvisarIndisponivel('I', 'Visualizar itens do pedido');
+    'H': AvisarIndisponivel('H', 'Acionar painel touch');
+    'M': AvisarIndisponivel('M', 'Inserir / modificar itens');
+    'Y': AvisarIndisponivel('Y', 'Finalizar pedido MyShop');
+    'C': AvisarIndisponivel('C', 'Pesquisar preço');
+    'B': AvisarIndisponivel('B', 'Dados do cliente balcão');
+  else
+    Exit;
   end;
+  Key := #0;
 end;
 
 procedure TFrmVendaAssistida.BtnLocalizarClick(Sender: TObject);
