@@ -90,6 +90,7 @@ Observações de engenharia reversa:
   Redução Z, PAF-ECF) **não se aplicam** — ficam de fora.
 
 Documentação do próprio repo (leia antes de codar na área):
+- `docs/PLANEJAMENTO.md` — roadmap etapa por etapa (próxima fase, bloqueios, checklist do teste).
 - `docs/ARQUITETURA.md` — camadas, como abrir e compilar.
 - `docs/REGRAS-UI.md` — regra das telas, mapeamento de componentes, lista de telas prontas.
 - `docs/VENDA-BALCAO.md` — gravação local da venda (NFSAID/SAIDAI/NFBASE/CRECEBER), envio ao WinThor

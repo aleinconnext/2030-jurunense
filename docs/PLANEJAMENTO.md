@@ -1,0 +1,157 @@
+# Planejamento — PDV 2030 Jurunense
+
+Roadmap etapa por etapa até o piloto em caixa de homologação. Atualizar este arquivo a cada fase
+concluída (e o resumo em `AGENTS.md` §6–§7).
+
+**Meta final:** um dia de piloto num caixa de homologação comparando com o WinThor, com venda de
+balcão (NFC-e 65) e venda assistida (TV7→TV8) estáveis.
+
+**Referência de telas e métodos:** sempre `docs/Rotina2030_v36-main` (complemento em
+`2030-eng-reversa\fontes` / `.asm.txt` só se o corpo no v36 for stub).
+
+**Regras de avanço:** cada etapa = código (se houver) + compilação limpa + commit/PR; escrita em
+Firebird/Oracle e execução do `.exe` só com autorização explícita; NFC-e e TEF não avançam sem os
+artefatos bloqueantes.
+
+---
+
+## Como estamos agora (09/12/2026)
+
+| Área | Situação |
+|------|----------|
+| Login, venda balcão, fechamento (dinheiro + F1–F10), D/F/E, supervisor, B/O/C, PCMEIOSPAGTO | Código pronto; **não testado de verdade** |
+| F10/F11, sangria/suprimento, caixa suspenso, F5 (carga + exportação), W | Código pronto; **não testado de verdade** |
+| Venda assistida (L/F/U/I/O/B/C + reimpressão conferência) | Código pronto; **não testado de verdade** |
+| NFC-e / TEF | Bloqueados (certificado+CSC / ambiente SiTef) |
+| PR aberto | https://github.com/aleinconnext/2030-jurunense/pull/3 (fechamento + PCMEIOSPAGTO + ref. v36) |
+
+---
+
+## Fases
+
+### Fase 0 — Fechar o que já está na mesa (código)
+
+| # | Item | Critério de pronto | Depende de |
+|---|------|--------------------|------------|
+| 0.1 | Merge do PR 3 (fechamento completo parcial + PCMEIOSPAGTO + regra v36) | PR revisado e na `main` | Você |
+| 0.2 | (Opcional) restos do fechamento sem NFC-e/TEF: políticas PCSIS4161 se houver parâmetros locais; senha na reimpressão VA | Compila limpo; mensagens iguais ao v36 | 0.1 |
+
+**Não bloqueia** a Fase 1. Pode rodar em paralelo com o teste se preferir.
+
+---
+
+### Fase 1 — Primeiro teste real em homologação ⚠️ precisa autorização
+
+**Objetivo:** provar que a venda em dinheiro e o envio ao WinThor batem com o 2030, sem NFC-e ainda.
+
+**Antes:**
+1. Autorização explícita sua (escrita no Firebird/Oracle + rodar `PDV2030.exe`).
+2. Cópia de segurança: `database/TSD_DADOS.GDB` → `TSD_DADOS.GDB.bak-<data>`.
+3. Decidir PCDETALHECUPOM antigo (~7.886 linhas): recomendado exportar **só do dia** no F5.
+4. Oracle = **BDTESTE** / owner **TESTE**.
+
+**Roteiro:**
+
+| Passo | Ação | Conferir |
+|-------|------|----------|
+| 1.1 | Login operador real | PARAMETRO.CODFUNC/DTINICIO; PCCAIXA.CODFUNCCX |
+| 1.2 | F10 Início do Dia | DATAHORA_PRIMEIRODOCUMENTO_ECF (PARAMETRO + PCFILIAL) |
+| 1.3 | Venda balcão → S → dinheiro | Firebird: NFSAID, SAIDAI, NFBASE, CRECEBER, PCDETALHECUPOM, PCMEIOSPAGTO |
+| 1.4 | Com WinThor no ar | Oracle: PCPEDC, PCPEDI, PCMOV, PCNFSAID, PCPREST, PCEST, PCNFBASE; NFSAID.JAVALIDOU |
+| 1.5 | Desligar rede / forçar off-line → venda → W | Reenvio ou marcação correta |
+| 1.6 | J sangria / O suprimento → F5 | PCVALECX, PCESTCR, PCMOVCR; PCMEIOSPAGTO `Comprovante Nao Fiscal` |
+| 1.7 | Ctrl+E venda assistida: L → F | TV8 / P_FATURA_AUTOSERVICO_VA; PCCARREG |
+| 1.8 | Estoque | `PCEST.QTESTGER` baixou sozinho? (2030 não chama PKG_ESTOQUE) |
+
+**Saída da fase:** checklist preenchido + bugs priorizados. Sem isso, NFC-e/TEF e piloto são prematuros.
+
+---
+
+### Fase 2 — Correções do teste + F5 que falta
+
+| # | Item | Critério de pronto | Bloqueio |
+|---|------|--------------------|----------|
+| 2.1 | Corrigir bugs encontrados na Fase 1 (um PR por tema) | Compila limpo; reteste do fluxo quebrado | Fase 1 |
+| 2.2 | F5 restante: PCFILIAL→PARAMETRO, PCCest, DOTZ/POS, PCLIMCREDCOB, PCESTCRCOMPENSACAO | Flags ATUALIZA* cobertas ou documentadas como fora | — |
+| 2.3 | Venda assistida: V validar RI, M modificar, T lote (só o que o v36 exige no fluxo Jurunense) | Telas do v36; funções fora de escopo desabilitadas no lugar | — |
+
+H touch / Y MyShop: só se a loja usar; senão permanecem desabilitados.
+
+---
+
+### Fase 3 — NFC-e (modelo 65) 🔒 bloqueado até insumos
+
+**Insumos seus:** certificado A1 de homologação SEFAZ-PA + CSC + ambiente (homologação).
+
+| # | Item | Critério de pronto |
+|---|------|--------------------|
+| 3.1 | Config ACBrNFe no .ini (sem versionar certificado) | Emite em homologação |
+| 3.2 | Emissão no fechamento + DANFE + contingência | CHAVENFE / protocolo em NFSAID e PCNFSAID |
+| 3.3 | PCVENDACONSUM local (destinatário); F4 Controle NFC-e; cancelamento | Telas do v36 (`ufrmControleNFCE`, etc.) |
+| 3.4 | Impressão comprovantes (sangria/suprimento/reimpressão VA) | Igual mensagens/fluxo do v36 |
+
+---
+
+### Fase 4 — TEF SiTef 🔒 bloqueado até ambiente
+
+**Insumos seus:** IP SiTef de testes, empresa, terminal, pinpad.
+
+| # | Item | Critério de pronto |
+|---|------|--------------------|
+| 4.1 | F9 no fechamento + `uFrmCliSiTefInterativo` / meios de pagamento | Autorização + CRECEBER/PCMEIOSPAGTO |
+| 4.2 | Cancelamento TEF + administrativo | Fluxo do v36 |
+
+---
+
+### Fase 5 — Piloto e endurecimento
+
+| # | Item | Critério de pronto |
+|---|------|--------------------|
+| 5.1 | Troca de grades por RxLib (TRxDBGrid), se instalada no Delphi 11 | Todas as telas com grade |
+| 5.2 | Um dia de piloto em caixa de homologação vs WinThor | Relatório de divergências |
+| 5.3 | Validação jurídica TOTVS (não bloqueia piloto técnico) | Pendência registrada |
+
+---
+
+## Ordem recomendada (resumo)
+
+```
+0. Merge PR 3
+      ↓
+1. Teste real homologação (com sua autorização)  ← ESTAMOS AQUI
+      ↓
+2. Bugs do teste + F5 restante + VA essencial
+      ↓
+3. NFC-e (quando A1 + CSC)
+      ↓
+4. TEF SiTef (quando ambiente de testes)
+      ↓
+5. RxLib (opcional) → piloto 1 dia → (TOTVS em paralelo)
+```
+
+---
+
+## Decisões abertas (impedem ou alteram etapas)
+
+| Decisão | Impacto | Status |
+|---------|---------|--------|
+| Exportar só PCDETALHECUPOM do dia no F5? | Evita duplicar sangrias no BDTESTE | Aguardando você |
+| Autorização do 1º teste (escrita + .exe) | Libera Fase 1 | Aguardando você |
+| ~22,7 mil produtos sem região/tributação: mostrar com aviso? | UX da bipagem | Aguardando você |
+| NUMPEDECF na VA / commit antes da procedure | Ajuste fino Fase 1.7 | Confirmar no 1º teste |
+| Certificado A1 + CSC homologação PA | Libera Fase 3 | Você fornece |
+| Ambiente SiTef de testes | Libera Fase 4 | Você fornece |
+
+---
+
+## Fora de escopo (permanecem no lugar, desabilitados)
+
+Cheque (Q/H), orçamento (Ctrl+O), pedido normal (Ctrl+F12), Menu Fiscal / PAF-ECF, Leitura X e demais ECF.
+
+---
+
+## Histórico de atualização
+
+| Data | O quê |
+|------|--------|
+| 09/12/2026 | Plano criado. Fases 0–5. Próximo foco: Fase 1 (teste) após autorização; PR 3 em aberto. |
