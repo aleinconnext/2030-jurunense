@@ -28,6 +28,8 @@ type
     procedure InserirNFBase(const AContexto: TContextoPDV; const AVenda: TVendaBalcao; ANumNota: Integer);
     procedure InserirPagamentos(const AContexto: TContextoPDV; const AVenda: TVendaBalcao;
       ANumNota: Integer; AData: TDateTime);
+    procedure AcumularMeiosPagto(AQ: TFDQuery; const AContexto: TContextoPDV;
+      const ACodCob: string; AValor: Currency; AData: TDateTime; const ATipoDoc: string);
     procedure GuardarUltimaNota(ANumNota: Integer);
   public
     constructor Create(AConexoes: TConexoes);
@@ -56,7 +58,7 @@ const
     '  CONTADORCUPOMFISCAL, GERARDADOSNFPAULISTA, NUMECF, VLTABELAORCA, VLTRIBUTOS, VLCUSTOREP, ' +
     '  TIPOEMISSAO, CODPROFISSIONAL, CODUSUR2, CODUSUR3, CODUSUR4, VLTRIBUTOSEST, VLTRIBUTOSMUNIC, ' +
     '  VLDESCONTOBRINDE, AMBIENTE, COMISSAO2, COMISSAO3, COMISSAO4, NUMSERIEEQUIP, POSICAO, ' +
-    '  IDENTIFICARCLIENTENFCE, VERSAOROTINA, HORAINICIO, HORAFIM, VLDINHEIRO, VLCARTAO) ' +
+    '  IDENTIFICARCLIENTENFCE, VERSAOROTINA, HORAINICIO, HORAFIM, VLDINHEIRO, VLCARTAO, OBS) ' +
     'VALUES (:NUMNOTA, :SERIE, :ESPECIE, :DTSAIDA, :CODFISCAL, :CODCONT, :CODFILIAL, :CODCLI, :NUMCX, ' +
     '  :CODFUNC, :CONDVENDA, :CODPLPAG, :CODCOB, :NUMCUPOM, :VLCUSTOFIN, :VLCUSTOREAL, :VLFRETE, :VLDESCONTO, ' +
     '  :TOTPESO, :NUMITENS, :VLTABELA, :VLTOTAL, 0, :VLOUTRAS, :CODVEND, :TOTVOLUME, 0, 0, ' +
@@ -64,7 +66,19 @@ const
     '  0, ''N'', :NUMECF, :VLTABELAORCA, :VLTRIBUTOS, 0, ' +
     '  ''1'', 0, 0, 0, 0, 0, 0, ' +
     '  0, :AMBIENTE, 0, 0, 0, :NUMSERIEEQUIP, :POSICAO, ' +
-    '  ''N'', :VERSAOROTINA, :HORAINICIO, :HORAFIM, :VLDINHEIRO, :VLCARTAO)';
+    '  ''N'', :VERSAOROTINA, :HORAINICIO, :HORAFIM, :VLDINHEIRO, :VLCARTAO, :OBS)';
+
+  { GRAVARMEIOSPAGTO do 2030 (antes do CRECEBER). No binário com TIPOIMP E/A/M a rotina sai sem gravar;
+    aqui gravamos sempre para o F5 exportar (decisão do AGENTS.md item 3). }
+  SQL_UPD_MEIOSPAGTO =
+    'UPDATE PCMEIOSPAGTO SET VALOR = VALOR + :VALOR ' +
+    ' WHERE CODFILIAL = :CODFILIAL AND NUMCAIXA = :NUMCAIXA AND NUMCAIXAFISCAL = :NUMCAIXAFISCAL ' +
+    '   AND CODCOB = :CODCOB AND DATA = :DATA AND TIPODOC = :TIPODOC';
+  SQL_INS_MEIOSPAGTO =
+    'INSERT INTO PCMEIOSPAGTO (CODFILIAL, NUMCAIXA, NUMCAIXAFISCAL, CODCOB, DATA, TIPODOC, VALOR) ' +
+    'VALUES (:CODFILIAL, :NUMCAIXA, :NUMCAIXAFISCAL, :CODCOB, :DATA, :TIPODOC, :VALOR)';
+
+  TIPODOC_CUPOM = 'Cupom Fiscal';
 
   SQL_INS_SAIDAI =
     'INSERT INTO SAIDAI (NUMNOTA, CODPROD, SEQ, QT, CUSTOCONT, CUSTOREAL, CUSTOFIN, PTABELA, PVENDA, PERICM, ' +
@@ -234,9 +248,36 @@ begin
     Q.ParamByName('HORAFIM').AsString := FormatDateTime('hh:nn:ss', AData);
     Q.ParamByName('VLDINHEIRO').AsFloat := VlDinheiro;
     Q.ParamByName('VLCARTAO').AsFloat := VlCartao;
+    Q.ParamByName('OBS').AsString := Copy(Trim(AVenda.Obs), 1, 40);
     Q.ExecSQL;
   finally
     Q.Free;
+  end;
+end;
+
+procedure TRepoVendaLocal.AcumularMeiosPagto(AQ: TFDQuery; const AContexto: TContextoPDV;
+  const ACodCob: string; AValor: Currency; AData: TDateTime; const ATipoDoc: string);
+begin
+  AQ.SQL.Text := SQL_UPD_MEIOSPAGTO;
+  AQ.ParamByName('VALOR').AsFloat := AValor;
+  AQ.ParamByName('CODFILIAL').AsString := AContexto.Parametros.CodFilial;
+  AQ.ParamByName('NUMCAIXA').AsInteger := AContexto.Parametros.NumCx;
+  AQ.ParamByName('NUMCAIXAFISCAL').AsInteger := AContexto.Parametros.NumCxFiscal;
+  AQ.ParamByName('CODCOB').AsString := ACodCob;
+  AQ.ParamByName('DATA').AsDateTime := DateOf(AData);
+  AQ.ParamByName('TIPODOC').AsString := ATipoDoc;
+  AQ.ExecSQL;
+  if AQ.RowsAffected = 0 then
+  begin
+    AQ.SQL.Text := SQL_INS_MEIOSPAGTO;
+    AQ.ParamByName('CODFILIAL').AsString := AContexto.Parametros.CodFilial;
+    AQ.ParamByName('NUMCAIXA').AsInteger := AContexto.Parametros.NumCx;
+    AQ.ParamByName('NUMCAIXAFISCAL').AsInteger := AContexto.Parametros.NumCxFiscal;
+    AQ.ParamByName('CODCOB').AsString := ACodCob;
+    AQ.ParamByName('DATA').AsDateTime := DateOf(AData);
+    AQ.ParamByName('TIPODOC').AsString := ATipoDoc;
+    AQ.ParamByName('VALOR').AsFloat := AValor;
+    AQ.ExecSQL;
   end;
 end;
 
@@ -375,6 +416,9 @@ begin
       end;
       Q.ParamByName('VLTROCO').AsFloat := Pg.Troco;
       Q.ExecSQL;
+
+      { GRAVARMEIOSPAGTO antes do detalhe, como o prc_CRECEBER do 2030. }
+      AcumularMeiosPagto(Q, AContexto, Pg.CodCob, Pg.Valor, AData, TIPODOC_CUPOM);
 
       Q.SQL.Text := SQL_INS_DETALHECUPOM;
       Q.ParamByName('CODFILIAL').AsString := AContexto.Parametros.CodFilial;

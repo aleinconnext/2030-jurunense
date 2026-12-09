@@ -994,8 +994,8 @@ begin
   end;
   Login := TServicoLogin.Create(FConfig, FConexoes);
   try
-    if not TFrmFechamento.Executar(FServicoVenda, FCadastros, Login, FContexto, Venda, FCliente.Cliente,
-      ValorObriga, Res) then
+    if not TFrmFechamento.Executar(FServicoVenda, FCadastros, FProdutos, Login, FContexto, Venda,
+      FCliente.Cliente, ValorObriga, Res) then
     begin
       FocarCampo(edCODBARRA);
       Exit;

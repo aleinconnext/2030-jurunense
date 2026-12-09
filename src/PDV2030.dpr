@@ -41,7 +41,8 @@ uses
   uPDV.UI.FormaPagtoPedido in 'ui\uPDV.UI.FormaPagtoPedido.pas' {FrmFormaPagtoPedido},
   uPDV.UI.ClienteBalcao in 'ui\uPDV.UI.ClienteBalcao.pas' {FrmClienteBalcao},
   uPDV.UI.ReimpressaoVA in 'ui\uPDV.UI.ReimpressaoVA.pas' {FrmReimpressaoVA},
-  uPDV.UI.Autorizacao in 'ui\uPDV.UI.Autorizacao.pas' {FrmAutorizacao};
+  uPDV.UI.Autorizacao in 'ui\uPDV.UI.Autorizacao.pas' {FrmAutorizacao},
+  uPDV.UI.Observacao in 'ui\uPDV.UI.Observacao.pas' {FrmObservacao};
 
 var
   Config: TPDVConfig;

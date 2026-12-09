@@ -336,10 +336,16 @@ def aj_autorizacao(r):
     if emp.get('PopupMenu') is not None:
         emp.delp('PopupMenu')
 
+def aj_observacao(r):
+    # frmObservacao: Memo MaxLength 75 no DFM; gravação em NFSAID.OBS (40)
+    pass
+
 if __name__ == '__main__':
     out = sys.argv[1]
     processar(FONTES + 'Unt00900.dfm', 'FrmAutorizacao', 'TFrmAutorizacao', ['ActionList_Local'],
               aj_autorizacao, out + '/uPDV.UI.Autorizacao')
+    processar('ufrmObservacao.dfm', 'FrmObservacao', 'TFrmObservacao', [],
+              aj_observacao, out + '/uPDV.UI.Observacao')
     processar('ufrmItensPedido.dfm', 'FrmItensPedido', 'TFrmItensPedido', [],
               aj_itens_pedido, out + '/uPDV.UI.ItensPedido')
     processar('ufrmFormaPagtoPedido.dfm', 'FrmFormaPagtoPedido', 'TFrmFormaPagtoPedido', [],

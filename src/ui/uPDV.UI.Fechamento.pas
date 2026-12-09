@@ -11,10 +11,12 @@
     - D desconto / F frete / E despesas: edits do rodapé; desconto pede senha de supervisor (frm00900).
       Não altera depois que há pagamento informado.
     - B dados do cliente balcão (CODCLI 1/2/3) via frmClienteBALCAO (em memória até a NFC-e).
+    - O / &OBS observação (frmObservacao → NFSAID.OBS); C pesquisa de preço (frm00100), bloqueada por
+      PARAMETRO.PERMITIPESQUISAPRECO = N.
     - Cada pagamento entra na grade (Cobrança, Valor, Vencimento). Quando o pago cobre o total, a venda
       é finalizada: grava no banco local e envia ao WinThor (TServicoVendaBalcao).
     - U (ou o botão Cancelar / Esc) volta para a venda sem gravar.
-  Ainda não disponíveis (avisam): F8-Flexível, F9-TEF, O observação, C pesquisa de preço. }
+  Ainda não disponíveis (avisam): F8-Flexível, F9-TEF. }
 
 interface
 
@@ -22,8 +24,8 @@ uses
   Winapi.Windows, Winapi.Messages, System.SysUtils, System.Classes, System.Math, System.UITypes,
   Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Buttons,
   Vcl.ComCtrls, Vcl.Grids,
-  uPDV.Tipos, uPDV.Venda, uPDV.Repo.Cadastros, uPDV.Servico.Login, uPDV.Servico.VendaBalcao,
-  uPDV.UI.Tema;
+  uPDV.Tipos, uPDV.Venda, uPDV.Repo.Cadastros, uPDV.Repo.Produtos, uPDV.Servico.Login,
+  uPDV.Servico.VendaBalcao, uPDV.UI.Tema;
 
 type
   TFrmFechamento = class(TForm)
@@ -90,6 +92,7 @@ type
     FContexto: TContextoPDV;
     FServico: TServicoVendaBalcao;
     FCadastros: TRepoCadastros;
+    FProdutos: TRepoProdutos;
     FLogin: TServicoLogin;
     FVenda: TVendaBalcao;
     FCobrancaAtual: TCobranca;
@@ -116,6 +119,8 @@ type
     procedure EditarFrete;
     procedure EditarDespesas;
     procedure DadosClienteBalcao;
+    procedure EditarObservacao;
+    procedure PesquisarPreco;
     function ConfirmarDesconto(AValor: Currency; APerc: Double): Boolean;
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure FormKeyPress(Sender: TObject; var Key: Char);
@@ -129,11 +134,12 @@ type
     procedure spCancelarClick(Sender: TObject);
     procedure BtnMinimizarClick(Sender: TObject);
     procedure sbDadosBalcaoClick(Sender: TObject);
+    procedure sbObservacaoClick(Sender: TObject);
   public
     { Abre o fechamento. Devolve True quando a venda foi finalizada (gravada); o resultado vem em AResultado. }
     class function Executar(AServico: TServicoVendaBalcao; ACadastros: TRepoCadastros;
-      ALogin: TServicoLogin; const AContexto: TContextoPDV; const AVenda: TVendaBalcao;
-      const ANomeCliente: string; AValorObrigaCpf: Currency;
+      AProdutos: TRepoProdutos; ALogin: TServicoLogin; const AContexto: TContextoPDV;
+      const AVenda: TVendaBalcao; const ANomeCliente: string; AValorObrigaCpf: Currency;
       out AResultado: TResultadoVendaBalcao): Boolean;
   end;
 
@@ -142,7 +148,7 @@ implementation
 {$R *.dfm}
 
 uses
-  uPDV.UI.Autorizacao, uPDV.UI.ClienteBalcao;
+  uPDV.UI.Autorizacao, uPDV.UI.ClienteBalcao, uPDV.UI.Observacao, uPDV.UI.PesquisaPreco;
 
 { Ordem das teclas F da StatusBar1 do frm00300 (F1-D ... F10-CRED). }
 function CodCobDoPainel(const ATexto: string): string;
@@ -157,8 +163,8 @@ begin
 end;
 
 class function TFrmFechamento.Executar(AServico: TServicoVendaBalcao; ACadastros: TRepoCadastros;
-  ALogin: TServicoLogin; const AContexto: TContextoPDV; const AVenda: TVendaBalcao;
-  const ANomeCliente: string; AValorObrigaCpf: Currency;
+  AProdutos: TRepoProdutos; ALogin: TServicoLogin; const AContexto: TContextoPDV;
+  const AVenda: TVendaBalcao; const ANomeCliente: string; AValorObrigaCpf: Currency;
   out AResultado: TResultadoVendaBalcao): Boolean;
 var
   F: TFrmFechamento;
@@ -167,6 +173,7 @@ begin
   try
     F.FServico := AServico;
     F.FCadastros := ACadastros;
+    F.FProdutos := AProdutos;
     F.FLogin := ALogin;
     F.FContexto := AContexto;
     F.FVenda := AVenda;
@@ -191,6 +198,7 @@ begin
   btnFechar.OnClick := spCancelarClick;
   BtnMinimizar.OnClick := BtnMinimizarClick;
   sbDadosBalcao.OnClick := sbDadosBalcaoClick;
+  sbObservacao.OnClick := sbObservacaoClick;
 
   { Subtotal e total: só leitura. Rodapé (D/F/E) editável nos exits. }
   edVLPAGAR.ReadOnly := True;
@@ -515,6 +523,25 @@ begin
   end;
 end;
 
+procedure TFrmFechamento.EditarObservacao;
+var
+  Texto: string;
+begin
+  Texto := FVenda.Obs;
+  if TFrmObservacao.Executar(Texto) then
+    FVenda.Obs := Texto;
+end;
+
+procedure TFrmFechamento.PesquisarPreco;
+begin
+  if FProdutos.ParametrosPesquisa.PermitePesquisaPreco = 'N' then
+  begin
+    MensagemInforma('Não é permitido pesquisar preço.');
+    Exit;
+  end;
+  TFrmPesquisaPreco.Executar(FProdutos, FContexto.Parametros.CodFilial);
+end;
+
 procedure TFrmFechamento.DBEdit1Exit(Sender: TObject);
 var
   Valor, Perc: Currency;
@@ -676,16 +703,18 @@ begin
         '  F        frete'#13#10 +
         '  E        despesas adicionais'#13#10 +
         '  B        dados do cliente balcão (CODCLI 1/2/3)'#13#10 +
+        '  O        observação da nota'#13#10 +
+        '  C        pesquisar preço'#13#10 +
         '  Ctrl+F5  voltar para a cobrança da venda'#13#10 +
         '  U / Esc  cancelar o fechamento e voltar para a venda'#13#10#13#10 +
-        'Ainda não disponíveis: O observação, C pesquisar preço, F8-Flexível, F9-TEF.',
+        'Ainda não disponíveis: F8-Flexível, F9-TEF.',
         mtInformation, [mbOK], 0);
     'D': EditarDesconto;
     'F': EditarFrete;
     'E': EditarDespesas;
     'B': DadosClienteBalcao;
-    'O': Avisar('O', 'Observação');
-    'C': Avisar('C', 'Pesquisar preço');
+    'O': EditarObservacao;
+    'C': PesquisarPreco;
   else
     Exit;
   end;
@@ -705,6 +734,11 @@ end;
 procedure TFrmFechamento.sbDadosBalcaoClick(Sender: TObject);
 begin
   DadosClienteBalcao;
+end;
+
+procedure TFrmFechamento.sbObservacaoClick(Sender: TObject);
+begin
+  EditarObservacao;
 end;
 
 end.

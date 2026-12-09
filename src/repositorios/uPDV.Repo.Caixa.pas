@@ -450,6 +450,35 @@ begin
       Q.ParamByName('CODBANCO').AsInteger := ACodBanco;
       Q.ParamByName('CODFUNC').AsInteger := AContexto.Operador.CodFunc;
       Q.ExecSQL;
+
+      { GRAVARMEIOSPAGTO da sangria/suprimento: CODCOB D, TIPODOC 'Comprovante Nao Fiscal'. }
+      Q.SQL.Text :=
+        'UPDATE PCMEIOSPAGTO SET VALOR = VALOR + :VALOR ' +
+        ' WHERE CODFILIAL = :CODFILIAL AND NUMCAIXA = :NUMCAIXA AND NUMCAIXAFISCAL = :NUMCAIXAFISCAL ' +
+        '   AND CODCOB = :CODCOB AND DATA = :DATA AND TIPODOC = :TIPODOC';
+      Q.ParamByName('VALOR').AsCurrency := AValor;
+      Q.ParamByName('CODFILIAL').AsString := AContexto.Parametros.CodFilial;
+      Q.ParamByName('NUMCAIXA').AsInteger := AContexto.Parametros.NumCx;
+      Q.ParamByName('NUMCAIXAFISCAL').AsInteger := AContexto.Parametros.NumCxFiscal;
+      Q.ParamByName('CODCOB').AsString := 'D';
+      Q.ParamByName('DATA').AsDate := Date;
+      Q.ParamByName('TIPODOC').AsString := 'Comprovante Nao Fiscal';
+      Q.ExecSQL;
+      if Q.RowsAffected = 0 then
+      begin
+        Q.SQL.Text :=
+          'INSERT INTO PCMEIOSPAGTO (CODFILIAL, NUMCAIXA, NUMCAIXAFISCAL, CODCOB, DATA, TIPODOC, VALOR) ' +
+          'VALUES (:CODFILIAL, :NUMCAIXA, :NUMCAIXAFISCAL, :CODCOB, :DATA, :TIPODOC, :VALOR)';
+        Q.ParamByName('CODFILIAL').AsString := AContexto.Parametros.CodFilial;
+        Q.ParamByName('NUMCAIXA').AsInteger := AContexto.Parametros.NumCx;
+        Q.ParamByName('NUMCAIXAFISCAL').AsInteger := AContexto.Parametros.NumCxFiscal;
+        Q.ParamByName('CODCOB').AsString := 'D';
+        Q.ParamByName('DATA').AsDate := Date;
+        Q.ParamByName('TIPODOC').AsString := 'Comprovante Nao Fiscal';
+        Q.ParamByName('VALOR').AsCurrency := AValor;
+        Q.ExecSQL;
+      end;
+
       FConexoes.Local.Commit;
     except
       if FConexoes.Local.InTransaction then

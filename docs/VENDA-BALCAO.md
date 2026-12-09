@@ -35,12 +35,17 @@ PIS 1,65% / COFINS 7,6% sobre (valor − ICMS).
   e `SAIDAI.VLOUTRAS`. Total a pagar = itens + frete + despesas − desconto.
 - **B** dados do consumidor final (CODCLI 1/2/3): tela `frmClienteBALCAO` em memória; gravação local em
   `PCVENDACONSUM` entra com a NFC-e.
+- **O** observação (`frmObservacao` → `NFSAID.OBS`, até 40 chars).
+- **C** pesquisa de preço (`frm00100`), bloqueada se `PERMITIPESQUISAPRECO = N`.
+- **PCMEIOSPAGTO** local: a cada pagamento, UPDATE/INSERT com `TIPODOC = 'Cupom Fiscal'` (o F5 exporta).
+  No 2030 original com `TIPOIMP` E/A/M a rotina `GRAVARMEIOSPAGTO` não grava; no PDV Jurunense gravamos
+  sempre para o F5 (item 3 do AGENTS.md).
 - Políticas completas (PCSIS4161, promocional, desconto a prazo) e `ConfirmaDinheiro` ficam para depois.
 
 ## Ainda não feito / a conferir
 
 - NFC-e (falta certificado A1 e CSC): CHAVENFE e campos da SEFAZ ficam nulos.
-- TEF SiTef, cheque, observação (O), pesquisa de preço (C) no fechamento; vencimentos customizados.
+- TEF SiTef, cheque; vencimentos customizados.
 - Baixa de estoque (QTESTGER): o 2030 não chama PKG_ESTOQUE; conferir no 1º teste de homologação se o
   WinThor baixa sozinho (PCMOV/PCNFSAID com PCT_ESTOQUE='S').
 - Programa gravado nas notas: `[WinThor] VersaoRotina` do .ini (padrão `PDV2030-JURUNENSE 0.3`).

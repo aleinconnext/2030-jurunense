@@ -112,6 +112,7 @@ type
     VlFrete: Currency;
     VlDespesas: Currency;
     CodFuncLibDesc: Integer; // matrícula do supervisor que liberou o desconto (0 = sem)
+    Obs: string;             // NFSAID.OBS (até 40 na gravação; tela aceita 75)
     Consumidor: TConsumidorBalcao;
     function SubtotalItens: Currency;
     function Total: Currency;

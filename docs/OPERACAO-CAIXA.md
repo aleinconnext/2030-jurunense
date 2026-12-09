@@ -53,6 +53,8 @@ acesso a banco em `uPDV.Repo.Caixa`.
 - Bancos: `PCBANCO`, só o `PARAMETRO.CODBANCO` quando ele é diferente de 0, e só os bancos do operador em
   `PCBANCOCAIXA` quando `PARAMETRO.VALIDAR131 = 'S'`. O primeiro da lista já vem selecionado (na loja: 800).
 - Valor começa em 0,00; Enter passa para o próximo campo; Esc ou Cancelar fecha sem gravar.
+- Além do `PCDETALHECUPOM`, acumula `PCMEIOSPAGTO` local (`CODCOB = 'D'`, `TIPODOC = 'Comprovante Nao Fiscal'`)
+  para o F5 exportar ao WinThor.
 - Imprimir:
   - sem banco: "Nenhum banco foi selecionado. Verifique a importação ou o banco selecionado nos parametros.";
   - valor menor ou igual a zero: não faz nada (como no 2030);

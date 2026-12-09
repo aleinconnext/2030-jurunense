@@ -91,8 +91,9 @@ DTINI até hoje.
 - **PCDETALHECUPOM** (rotina em 0x2D552F8): linhas do dia com `EXPORTOU` nulo são inseridas no PCDETALHECUPOM
   do WinThor (se ainda não existirem) e marcadas `EXPORTOU = 'S'` no Firebird.
 - **PCMEIOSPAGTO** (0x2D54B48): totais do dia; existe no Oracle → `UPDATE SET VALOR = :VALOR`, senão INSERT.
-  O PDV reduzido ainda não alimenta o PCMEIOSPAGTO local (o GRAVARMEIOSPAGTO do 2030 é do fechamento da venda
-  com ECF/relatório de meios de pagamento), então hoje essa parte não envia nada.
+  O fechamento da venda acumula no Firebird (`TIPODOC = 'Cupom Fiscal'`) e a sangria/suprimento usa
+  `TIPODOC = 'Comprovante Nao Fiscal'` / `CODCOB = 'D'`. No 2030 com `TIPOIMP` E/A/M o `GRAVARMEIOSPAGTO`
+  não grava; aqui gravamos para o F5 exportar.
 
 ## Inferências (não estão literalmente no binário)
 
