@@ -52,18 +52,25 @@ artefatos bloqueantes.
 
 **Roteiro:**
 
-| Passo | Ação | Conferir |
-|-------|------|----------|
-| 1.1 | Login operador real | PARAMETRO.CODFUNC/DTINICIO; PCCAIXA.CODFUNCCX |
-| 1.2 | F10 Início do Dia | DATAHORA_PRIMEIRODOCUMENTO_ECF (PARAMETRO + PCFILIAL) |
-| 1.3 | Venda balcão → S → dinheiro | Firebird: NFSAID, SAIDAI, NFBASE, CRECEBER, PCDETALHECUPOM, PCMEIOSPAGTO |
-| 1.4 | Com WinThor no ar | Oracle: PCPEDC, PCPEDI, PCMOV, PCNFSAID, PCPREST, PCEST, PCNFBASE; NFSAID.JAVALIDOU |
-| 1.5 | Desligar rede / forçar off-line → venda → W | Reenvio ou marcação correta |
-| 1.6 | J sangria / O suprimento → F5 | PCVALECX, PCESTCR, PCMOVCR; PCMEIOSPAGTO `Comprovante Nao Fiscal` |
-| 1.7 | Ctrl+E venda assistida: L → F | TV8 / P_FATURA_AUTOSERVICO_VA; PCCARREG |
-| 1.8 | Estoque | `PCEST.QTESTGER` baixou sozinho? (2030 não chama PKG_ESTOQUE) |
+| Passo | Ação | Conferir | Resultado (09/12/2026) |
+|-------|------|----------|------------------------|
+| 1.1 | Login operador real | PARAMETRO.CODFUNC/DTINICIO; PCCAIXA.CODFUNCCX | OK — usuário 50, caixa 802, POSICAO A, DTINICIO 12:22 |
+| 1.2 | F10 Início do Dia | DATAHORA_PRIMEIRODOCUMENTO_ECF (PARAMETRO + PCFILIAL) | OK — `09/12/2026 12:23:00` em PARAMETRO |
+| 1.3 | Venda balcão → S → dinheiro | Firebird: NFSAID, SAIDAI, NFBASE, CRECEBER, PCMEIOSPAGTO | OK — nota **128557**, R$ 39,90 (AGUARRAS), CODCOB D, PCMEIOSPAGTO `Cupom Fiscal` |
+| 1.4 | Com WinThor no ar | Oracle + JAVALIDOU | OK após W — NUMTRANSVENDA **28340963**, NUMPED 1036773; PCPEDC/I, PCMOV, PCPREST, PCNFBASE, PCNFSAID |
+| 1.5 | Off-line → venda → W | Reenvio | Pendente |
+| 1.6 | J/O → F5 | PCVALECX / meios | Pendente |
+| 1.7 | Ctrl+E VA: L → F | TV8 / procedure | Pendente |
+| 1.8 | Estoque | PCEST.QTESTGER / QTVENDDIA | OK — CODPROD 28: QTVENDDIA=1; baixa via UPDATE do gravaonline (sem PKG_ESTOQUE) |
 
 **Saída da fase:** checklist preenchido + bugs priorizados. Sem isso, NFC-e/TEF e piloto são prematuros.
+
+### Achados do teste 09/12/2026 (priorizados)
+
+1. **Bug código (corrigido):** `PCNFSAID.VERSAOROTINA` VARCHAR2(20) — padrão `PDV2030-JURUNENSE 0.3` (21) estourava ORA-12899. Truncar em 20 no insert; padrão → `PDV2030-JURUNENSE0.3`.
+2. **Ambiente BDTESTE:** `DFSEQ_PCMOVCOMPLE` atrás de `MAX(NUMTRANSITEM)` em PCMOV/PCMOVCOMPLE → ORA-00001. Sequence avançada na homologação.
+3. **Ambiente BDTESTE:** gatilhos inválidos `TR_FUSIONTRAK_PCPEDC`, `TRG_NOTIFICA_PAINEL_NFE_100` (e afins) → ORA-04098. Desabilitados no TESTE.
+4. **Comportamento OK:** 1ª gravação Oracle falhou (seq/trigger); venda ficou local; **W** reenviou com sucesso (JAVALIDOU=S).
 
 ---
 
@@ -136,7 +143,7 @@ H touch / Y MyShop: só se a loja usar; senão permanecem desabilitados.
 | Decisão | Impacto | Status |
 |---------|---------|--------|
 | Exportar só PCDETALHECUPOM do dia no F5? | Evita duplicar sangrias no BDTESTE | Aguardando você |
-| Autorização do 1º teste (escrita + .exe) | Libera Fase 1 | Aguardando você |
+| Autorização do 1º teste (escrita + .exe) | Libera Fase 1 | Concedida 09/12/2026 |
 | ~22,7 mil produtos sem região/tributação: mostrar com aviso? | UX da bipagem | Aguardando você |
 | NUMPEDECF na VA / commit antes da procedure | Ajuste fino Fase 1.7 | Confirmar no 1º teste |
 | Certificado A1 + CSC homologação PA | Libera Fase 3 | Você fornece |
@@ -155,3 +162,4 @@ Cheque (Q/H), orçamento (Ctrl+O), pedido normal (Ctrl+F12), Menu Fiscal / PAF-E
 | Data | O quê |
 |------|--------|
 | 09/12/2026 | Plano criado. Fases 0–5. Próximo foco: Fase 1 (teste) após autorização; PR 3 em aberto. |
+| 09/12/2026 | Fase 1 parcial: 1.1–1.4 e 1.8 OK (nota 128557 → WinThor 28340963). Pendente 1.5–1.7. Fix VERSAOROTINA. |

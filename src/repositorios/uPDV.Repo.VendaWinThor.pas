@@ -534,7 +534,8 @@ begin
       Q.ParamByName('VLCUSTOCONT').AsFloat := QNF.FieldByName('VLCUSTOCONT').AsFloat;
       Q.ParamByName('VLTRIBUTOS').AsFloat := QNF.FieldByName('VLTRIBUTOS').AsFloat;
       Q.ParamByName('AMBIENTE').AsString := Trim(QNF.FieldByName('AMBIENTE').AsString);
-      Q.ParamByName('VERSAOROTINA').AsString := Copy(FVersao, 1, 40);
+      { PCNFSAID.VERSAOROTINA VARCHAR2(20) — PCPEDC aceita 40. }
+      Q.ParamByName('VERSAOROTINA').AsString := Copy(FVersao, 1, 20);
       Q.ExecSQL;
 
       Q.SQL.Text := SQL_ORA_CUSTO_PCPEDC;

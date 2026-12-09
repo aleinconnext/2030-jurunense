@@ -9,7 +9,8 @@ uses
   System.SysUtils, System.IniFiles;
 
 const
-  VERSAO_ROTINA_PADRAO = 'PDV2030-JURUNENSE 0.3';
+  { PCNFSAID.VERSAOROTINA no Oracle tem 20 chars — não ultrapassar. }
+  VERSAO_ROTINA_PADRAO = 'PDV2030-JURUNENSE0.3';
 
 type
   TModoSenha = (msTextoPlano, msSemValidacao);

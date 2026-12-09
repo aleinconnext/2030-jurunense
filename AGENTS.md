@@ -18,7 +18,7 @@ o PDV/frente de caixa — para a **Jurunense** (lojas em Belém/PA). Só dois fl
 Decisões fixas do usuário (Alessandro):
 - UF **PA**. NFC-e 65 no caixa. Caixa **vende off-line** (banco Firebird local) e envia ao WinThor quando on-line.
 - TEF: **SiTef**. Componentes fiscais: **ACBr**. Acesso a dados: **FireDAC** (Firebird 2.5 local + Oracle WinThor).
-- Nome do programa gravado nas notas: `[WinThor] VersaoRotina` do .ini (padrão `PDV2030-JURUNENSE 0.3`).
+- Nome do programa gravado nas notas: `[WinThor] VersaoRotina` do .ini (padrão `PDV2030-JURUNENSE0.3`, máx. 20 chars = `PCNFSAID.VERSAOROTINA`).
 - **Sempre usar `docs/Rotina2030_v36-main` como referência** de telas e métodos (DFM, PAS, SQL, mensagens, teclas).
 
 Repositório: `aleinconnext/2030-jurunense`. PR 1 já mergeado na `main`. PR 2 (F5 + telas da venda assistida)
