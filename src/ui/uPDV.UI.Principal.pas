@@ -5,16 +5,27 @@
   (poupMainMenu). Fundo clHotLight trocado pelo azul Jurunense e logo da Jurunense no lugar do logo
   do fornecedor. Ver docs/REGRAS-UI.md.
 
-  PoC: a venda de balcão (etapa 3) ainda não está ligada; dos itens do menu, funcionam
-  "Consultar Pedido de Venda Assistida" (Ctrl+E, como no 2030) e "Reconectar no Banco de Dados Principal".
-  Os demais ficam desabilitados até a etapa correspondente. }
+  Dados da venda vêm do banco local (Firebird), como no 2030: produto por código de barras (ou código),
+  plano de pagamento, cliente, vendedor e cobrança. Funciona sem o WinThor.
+  Venda de balcão (etapa 3, em andamento): os itens ficam em memória; gravação em NFSAID/SAIDAI,
+  pagamento e NFC-e vêm nas próximas etapas.
+  Menu: "Consultar Pedido de Venda Assistida" (Ctrl+E), "Cancelar Venda", "Cancelar Último Item",
+  "Atualizar Dados" (F5) e "Reconectar". Os demais ficam desabilitados até a etapa correspondente. }
 
 interface
 
 uses
   Winapi.Windows, Winapi.Messages, System.SysUtils, System.Classes, System.Types, System.UITypes, Vcl.Graphics,
   Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Buttons, Vcl.ComCtrls, Vcl.Menus,
-  uPDV.Tipos, uPDV.Config, uPDV.Conexoes, uPDV.UI.Tema, uPDV.UI.VendaAssistida;
+  System.Generics.Collections,
+  uPDV.Tipos, uPDV.Config, uPDV.Conexoes, uPDV.Repo.Cadastros, uPDV.UI.Tema, uPDV.UI.VendaAssistida;
+
+type
+  TItemVenda = record
+    Produto: TProdutoVenda;
+    Qtde: Double;
+    Total: Currency;
+  end;
 
 type
   TFrmPrincipal = class(TForm)
@@ -250,6 +261,26 @@ type
     FConexoes: TConexoes;
     FContexto: TContextoPDV;
     FAbrindoVA: Boolean;
+    FCadastros: TRepoCadastros;
+    FPlanos: TPlanosPagto;
+    FItens: TList<TItemVenda>;
+    FQtde: Double;
+    FNumRegiao: Integer;
+    FCliente: TClienteVenda;
+    procedure CarregarDados;
+    procedure CarregarCliente(ACodCli: Integer);
+    procedure CarregarVendedor(ACodVend: Integer);
+    procedure SelecionarPlano(ACodPlPag: Integer);
+    procedure NovaVenda;
+    procedure LancarProduto(const ACodigo: string);
+    procedure AtualizarCupom;
+    procedure edCODBARRAKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure edCODBARRAKeyPress(Sender: TObject; var Key: Char);
+    procedure DBEdit5Exit(Sender: TObject);
+    procedure dbRcaExit(Sender: TObject);
+    procedure CancelarCupom1Click(Sender: TObject);
+    procedure CancelarltimoItem1Click(Sender: TObject);
+    procedure AtualizarDados1Click(Sender: TObject);
     procedure Preparar(AConfig: TPDVConfig; AConexoes: TConexoes; const AContexto: TContextoPDV);
     procedure AtualizarStatus;
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
@@ -262,6 +293,7 @@ type
     procedure VendaAssistida1Click(Sender: TObject);
     procedure ReconectarnoOracle1Click(Sender: TObject);
   public
+    destructor Destroy; override;
     { Cria a tela como formulário principal da aplicação (Application.Run fica no .dpr). }
     class procedure Criar(AConfig: TPDVConfig; AConexoes: TConexoes; const AContexto: TContextoPDV);
   end;
@@ -299,12 +331,243 @@ begin
   VendaAssistida2.OnClick := VendaAssistida1Click;
   VendaAssistida2.Visible := FContexto.Parametros.UsaVendaAssistida;
   ReconectarnoOracle2.OnClick := ReconectarnoOracle1Click;
+  CancelarCupom2.OnClick := CancelarCupom1Click;
+  CancelarltimoItem2.OnClick := CancelarltimoItem1Click;
+  AtualizarDados2.OnClick := AtualizarDados1Click;
+  edCODBARRA.OnKeyDown := edCODBARRAKeyDown;
+  edCODBARRA.OnKeyPress := edCODBARRAKeyPress;
+  DBEdit5.OnExit := DBEdit5Exit;
+  dbRca.OnExit := dbRcaExit;
+  DBEdit5.NumbersOnly := True;
+  dbRca.NumbersOnly := True;
+  DBLookupComboBox1.Style := csDropDownList;
+  DBCODUSUR2.Visible := False; // no 2030 divide o lugar com o Profissional, conforme parâmetro
   DesabilitarItensSemAcao(poupMainMenu);
   DesabilitarItensSemAcao(PopupMenuFiscal);
 
   CarregarLogoLoja(imgFOTO);
   lblNomeEmpresa.Caption := Format('%s - %s', [FContexto.Parametros.CodFilial, FContexto.Parametros.Empresa]);
   Caption := 'PDV 2030 - ' + FContexto.Parametros.Empresa;
+  FCadastros := TRepoCadastros.Create(FConexoes);
+  FItens := TList<TItemVenda>.Create;
+  CarregarDados;
+  NovaVenda;
+  AtualizarStatus;
+end;
+
+destructor TFrmPrincipal.Destroy;
+begin
+  FItens.Free;
+  FCadastros.Free;
+  inherited;
+end;
+
+procedure TFrmPrincipal.CarregarDados;
+var
+  I: Integer;
+begin
+  FNumRegiao := FCadastros.RegiaoPadrao;
+  FPlanos := FCadastros.ListarPlanos;
+  DBLookupComboBox1.Items.BeginUpdate;
+  try
+    DBLookupComboBox1.Items.Clear;
+    for I := 0 to High(FPlanos) do
+      DBLookupComboBox1.Items.Add(Format('%d-%s', [FPlanos[I].CodPlPag, FPlanos[I].Descricao]));
+  finally
+    DBLookupComboBox1.Items.EndUpdate;
+  end;
+end;
+
+procedure TFrmPrincipal.SelecionarPlano(ACodPlPag: Integer);
+var
+  I: Integer;
+begin
+  for I := 0 to High(FPlanos) do
+    if FPlanos[I].CodPlPag = ACodPlPag then
+    begin
+      DBLookupComboBox1.ItemIndex := I;
+      Exit;
+    end;
+  if DBLookupComboBox1.Items.Count > 0 then
+    DBLookupComboBox1.ItemIndex := 0;
+end;
+
+procedure TFrmPrincipal.CarregarCliente(ACodCli: Integer);
+begin
+  if not FCadastros.BuscarCliente(ACodCli, FCliente) then
+  begin
+    FCliente := Default(TClienteVenda);
+    DBEdit5.Text := IntToStr(ACodCli);
+    DBEdit2.Caption := 'Cliente não encontrado no banco local';
+    edVLDISP.Text := FormatFloat(',0.00', 0);
+    DBText1.Caption := '';
+    Exit;
+  end;
+  DBEdit5.Text := IntToStr(FCliente.CodCli);
+  DBEdit2.Caption := FCliente.Cliente;
+  edVLDISP.Text := FormatFloat(',0.00', FCliente.VlDisp);
+  DBText1.Caption := FCliente.CodCob;
+  SelecionarPlano(FCliente.CodPlPag);
+  if FCliente.NumRegiao > 0 then
+    FNumRegiao := FCliente.NumRegiao;
+end;
+
+procedure TFrmPrincipal.CarregarVendedor(ACodVend: Integer);
+begin
+  dbRca.Text := IntToStr(ACodVend);
+  dbtRCA.Caption := FCadastros.NomeVendedor(ACodVend);
+end;
+
+procedure TFrmPrincipal.NovaVenda;
+var
+  Vend: Integer;
+begin
+  FItens.Clear;
+  FQtde := 1;
+  CarregarCliente(FContexto.Parametros.ConsumidorFinal);
+  Vend := FContexto.Parametros.CodVendedor;
+  if Vend <= 0 then
+    Vend := FContexto.Operador.CodVend;
+  CarregarVendedor(Vend);
+  dbDescProduto.Text := '';
+  dbembalagem.Text := '';
+  dbpvenda.Text := '';
+  edCODBARRA.Text := '';
+  AtualizarCupom;
+  if edCODBARRA.CanFocus then
+    edCODBARRA.SetFocus;
+end;
+
+procedure TFrmPrincipal.AtualizarCupom;
+var
+  Item: TItemVenda;
+  N: Integer;
+  Total: Currency;
+begin
+  lblQTDE.Caption := FormatFloat('000000', FQtde);
+  RxRichEdit1.Lines.BeginUpdate;
+  try
+    RxRichEdit1.Lines.Clear;
+    if FItens.Count = 0 then
+      RxRichEdit1.Lines.Add('CAIXA LIVRE');
+    N := 0;
+    Total := 0;
+    for Item in FItens do
+    begin
+      Inc(N);
+      RxRichEdit1.Lines.Add(Format('%.3d %s %s', [N, Item.Produto.CodBarra, Item.Produto.Descricao]));
+      RxRichEdit1.Lines.Add(Format('      %s %s x %s = %s', [FormatFloat('0.###', Item.Qtde), Item.Produto.Unidade,
+        FormatFloat(',0.00', Item.Produto.PVenda), FormatFloat(',0.00', Item.Total)]));
+      Total := Total + Item.Total;
+    end;
+  finally
+    RxRichEdit1.Lines.EndUpdate;
+  end;
+  DBEdit1.Text := IntToStr(FItens.Count);
+  DBEdit4.Text := FormatFloat(',0.00', 0);
+  DBEdit3.Text := FormatFloat(',0.00', Total);
+end;
+
+procedure TFrmPrincipal.LancarProduto(const ACodigo: string);
+var
+  Item: TItemVenda;
+begin
+  if Trim(ACodigo) = '' then
+    Exit;
+  if not FCadastros.BuscarProduto(ACodigo, FContexto.Parametros.CodFilial, FNumRegiao, Item.Produto) then
+  begin
+    MessageDlg(Format('Produto %s não encontrado no banco local (filial %s, região %d).',
+      [Trim(ACodigo), FContexto.Parametros.CodFilial, FNumRegiao]), mtWarning, [mbOK], 0);
+    edCODBARRA.SelectAll;
+    Exit;
+  end;
+  if Item.Produto.ProibidaVenda then
+  begin
+    MessageDlg('Venda proibida para este produto.', mtWarning, [mbOK], 0);
+    Exit;
+  end;
+  if (Frac(FQtde) <> 0) and not Item.Produto.AceitaFracao then
+  begin
+    MessageDlg('Este produto não aceita venda fracionada.', mtWarning, [mbOK], 0);
+    Exit;
+  end;
+  Item.Qtde := FQtde;
+  Item.Total := Round(Item.Produto.PVenda * FQtde * 100) / 100;
+  FItens.Add(Item);
+
+  dbDescProduto.Text := Item.Produto.Descricao;
+  dbembalagem.Text := Item.Produto.Embalagem;
+  dbpvenda.Text := FormatFloat(',0.00', Item.Produto.PVenda);
+  FQtde := 1;
+  edCODBARRA.Text := '';
+  AtualizarCupom;
+end;
+
+procedure TFrmPrincipal.edCODBARRAKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+begin
+  if Key = VK_RETURN then
+  begin
+    Key := 0;
+    LancarProduto(edCODBARRA.Text);
+  end;
+end;
+
+procedure TFrmPrincipal.edCODBARRAKeyPress(Sender: TObject; var Key: Char);
+var
+  Q: Double;
+begin
+  { "quantidade*" antes do código, como no 2030: digita 3* e depois o código de barras. }
+  if Key = '*' then
+  begin
+    Key := #0;
+    if TryStrToFloat(Trim(edCODBARRA.Text), Q) and (Q > 0) then
+      FQtde := Q;
+    edCODBARRA.Text := '';
+    AtualizarCupom;
+  end
+  else if not (CharInSet(Key, ['0'..'9', #8]) or (Key = FormatSettings.DecimalSeparator)) then
+    Key := #0;
+end;
+
+procedure TFrmPrincipal.DBEdit5Exit(Sender: TObject);
+var
+  Cod: Integer;
+begin
+  if TryStrToInt(Trim(DBEdit5.Text), Cod) and (Cod <> FCliente.CodCli) then
+    CarregarCliente(Cod);
+end;
+
+procedure TFrmPrincipal.dbRcaExit(Sender: TObject);
+var
+  Cod: Integer;
+begin
+  if TryStrToInt(Trim(dbRca.Text), Cod) then
+    CarregarVendedor(Cod);
+end;
+
+procedure TFrmPrincipal.CancelarCupom1Click(Sender: TObject);
+begin
+  if (FItens.Count = 0) or
+     (MessageDlg('Cancelar a venda em andamento?', mtConfirmation, [mbYes, mbNo], 0) = mrYes) then
+    NovaVenda;
+end;
+
+procedure TFrmPrincipal.CancelarltimoItem1Click(Sender: TObject);
+begin
+  if FItens.Count = 0 then
+    Exit;
+  if MessageDlg(Format('Cancelar o item %s?', [FItens.Last.Produto.Descricao]), mtConfirmation,
+       [mbYes, mbNo], 0) = mrYes then
+  begin
+    FItens.Delete(FItens.Count - 1);
+    AtualizarCupom;
+  end;
+end;
+
+procedure TFrmPrincipal.AtualizarDados1Click(Sender: TObject);
+begin
+  CarregarDados;
+  CarregarCliente(StrToIntDef(Trim(DBEdit5.Text), FContexto.Parametros.ConsumidorFinal));
   AtualizarStatus;
 end;
 
@@ -343,7 +606,7 @@ begin
   else if Key = VK_F5 then
   begin
     Key := 0;
-    AtualizarStatus;
+    AtualizarDados1Click(Self);
   end;
 end;
 

@@ -11,6 +11,7 @@ uses
   uPDV.Conexoes in 'infra\uPDV.Conexoes.pas',
   uPDV.Repo.Parametros in 'repositorios\uPDV.Repo.Parametros.pas',
   uPDV.Repo.Operador in 'repositorios\uPDV.Repo.Operador.pas',
+  uPDV.Repo.Cadastros in 'repositorios\uPDV.Repo.Cadastros.pas',
   uPDV.Repo.VendaAssistida in 'repositorios\uPDV.Repo.VendaAssistida.pas',
   uPDV.Servico.Login in 'servicos\uPDV.Servico.Login.pas',
   uPDV.Servico.VendaAssistida in 'servicos\uPDV.Servico.VendaAssistida.pas',
