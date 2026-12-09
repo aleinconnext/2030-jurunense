@@ -61,7 +61,43 @@ def png_hex(path, largura):
     hx = data.hex().upper()
     return ['Picture.Data = {'] + [hx[i:i+64] for i in range(0, len(hx), 64)][:-1] + [hx[-(len(hx) % 64 or 64):] + '}'], len(data)
 
+def wallpaper_winthor(o):
+    """TWallpaperRotinaPC (moldura padrão das rotinas WinThor: faixa de título com a legenda e o botão fechar)
+    -> TPanel com uma faixa de título em azul Jurunense (pnTituloRotina + lblTituloRotina + btnFecharRotina)."""
+    legenda = o.getv('Caption') or "''"
+    fechar = (o.getv('EnableFechar') or 'True') == 'True'
+    manter = {'Left', 'Top', 'Width', 'Height', 'Align', 'Anchors', 'TabOrder', 'HelpContext'}
+    o.props = [(k, v) for k, v in o.props if k in manter]
+    o.cls = 'TPanel'
+    for k, v in [('BevelOuter', 'bvNone'), ('Caption', "''"), ('Color', 'clBtnFace'), ('ParentBackground', 'False')]:
+        o.setp(k, v)
+    tit = Obj('object', 'pnTituloRotina', 'TPanel')
+    for k, v in [('Left', '0'), ('Top', '0'), ('Width', o.getv('Width') or '100'), ('Height', '44'),
+                 ('Align', 'alTop'), ('BevelOuter', 'bvNone'), ('Color', JURU_AZUL),
+                 ('ParentBackground', 'False'), ('TabOrder', '99')]:
+        tit.setp(k, v)
+    lbl = Obj('object', 'lblTituloRotina', 'TLabel')
+    for k, v in [('Left', '8'), ('Top', '12'), ('Width', '400'), ('Height', '19'), ('Caption', legenda),
+                 ('Font.Charset', 'DEFAULT_CHARSET'), ('Font.Color', 'clWhite'), ('Font.Height', '-16'),
+                 ('Font.Name', "'Arial'"), ('Font.Style', '[fsBold]'), ('ParentFont', 'False'),
+                 ('Transparent', 'True')]:
+        lbl.setp(k, v)
+    tit.children.append(lbl)
+    if fechar:
+        bt = Obj('object', 'btnFecharRotina', 'TSpeedButton')
+        larg = int(o.getv('Width') or '100')
+        for k, v in [('Left', str(larg - 30)), ('Top', '10'), ('Width', '23'), ('Height', '22'),
+                     ('Anchors', '[akTop, akRight]'), ('Hint', "'Fechar'"), ('Caption', "'X'"), ('Flat', 'True'),
+                     ('Font.Charset', 'DEFAULT_CHARSET'), ('Font.Color', 'clWhite'), ('Font.Height', '-16'),
+                     ('Font.Name', "'Arial'"), ('Font.Style', '[fsBold]'), ('ParentFont', 'False'),
+                     ('ParentShowHint', 'False'), ('ShowHint', 'True')]:
+            bt.setp(k, v)
+        tit.children.append(bt)
+    o.children.insert(0, tit)
+
 def limpar(o, remover_nomes, colunas, eventos):
+    if o.cls == 'TWallpaperRotinaPC':
+        wallpaper_winthor(o)
     novos = []
     for c in o.children:
         if c.name in remover_nomes or NAOVISUAL.match(c.cls):
@@ -227,8 +263,14 @@ def aj_pesquisa_preco(r):
     foto.setp('Proportional', 'True'); foto.setp('Center', 'True')
     foto.props.append(('Picture.Data', linhas))
 
+def aj_produtos_confirmados(r):
+    # frmItemPedido (F7 - Produtos Confirmados)
+    achar(r, 'DBGrid1').setp('DefaultRowHeight', '22')
+
 if __name__ == '__main__':
     out = sys.argv[1]
+    processar('ufrmItemPedido.dfm', 'FrmProdutosConfirmados', 'TFrmProdutosConfirmados', [],
+              aj_produtos_confirmados, out + '/uPDV.UI.ProdutosConfirmados')
     processar('Unt00102.dfm', 'FrmLocalizarProduto', 'TFrmLocalizarProduto', [],
               aj_localizar_produto, out + '/uPDV.UI.LocalizarProduto')
     processar(FONTES + 'Unt00100.dfm', 'FrmPesquisaPreco', 'TFrmPesquisaPreco', [],

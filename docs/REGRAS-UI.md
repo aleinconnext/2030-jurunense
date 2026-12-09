@@ -47,6 +47,7 @@ As cores ficam em `src/ui/uPDV.UI.Tema.pas`.
 | `TcxButton` (DevExpress) | `TBitBtn`; no login, `TSpeedButton` plano com a imagem da ação | Login: mesma imagem 48x48 do `cxImageList1` |
 | `TPesquisarEditButton` (WinThor) | `TLabel` + `TEdit` (código) + `TSpeedButton` "..." + `TEdit` (descrição) | Mesmas posições do componente original |
 | `TdxPNGImage` | `TPngImage` | |
+| `TWallpaperRotinaPC` (WinThor) | `TPanel` + faixa de título `pnTituloRotina` (azul Jurunense, legenda da rotina em branco e botão "X" para fechar) | Mesma posição/Align; os controles filhos ficam onde estavam |
 | Componentes de dados, relatórios, ações, timers, ECF | Removidos do .dfm | A lógica fica nos serviços/repositórios |
 
 Também foram retirados: o botão e o menu de desenvolvedor, memos ocultos de depuração e de ECF, e o
@@ -62,6 +63,7 @@ Também foram retirados: o botão e o menu de desenvolvedor, memos ocultos de de
 | `fVendaAssistida` | `uPDV.UI.VendaAssistida` | Localizar (L), Finalizar (F), Cancelar (U). Outros botões desabilitados |
 | `frm00102` (Unt00102) – P Localizar Produto | `uPDV.UI.LocalizarProduto` | Descrição (`edDESCRICAO`) ou código (`Edit1`) + Enter pesquisa; Enter na grade devolve o código de barras ao campo da venda; Esc fecha. O `TFnpNumericEdit` da região virou `TEdit` numérico. O form herdava de `ThrdBase` e virou `TForm` com a fonte da base |
 | `frm00100` (Unt00100) – C pesquisa de preço | `uPDV.UI.PesquisaPreco` | Código + Enter mostra descrição, embalagem, unidade, qt. por caixa e preço, com a foto do produto ou o logo da loja; Esc fecha. O DFM vem de `2030-eng-reversa\fontes` (não existe em `Rotina2030_v36-main`) |
+| `frmItemPedido` (ufrmItemPedido) – F7 Produtos Confirmados | `uPDV.UI.ProdutosConfirmados` | Só consulta: itens da venda atual do último para o primeiro (Item, Cód. barra, Cód. prod., Descrição, Embalagem, QT, PVENDA); Esc ou R fecha |
 
 ## Como as telas são geradas
 

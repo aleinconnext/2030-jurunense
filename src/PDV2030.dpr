@@ -27,7 +27,8 @@ uses
   uPDV.UI.VendaAssistida in 'ui\uPDV.UI.VendaAssistida.pas' {FrmVendaAssistida},
   uPDV.UI.Fechamento in 'ui\uPDV.UI.Fechamento.pas' {FrmFechamento},
   uPDV.UI.LocalizarProduto in 'ui\uPDV.UI.LocalizarProduto.pas' {FrmLocalizarProduto},
-  uPDV.UI.PesquisaPreco in 'ui\uPDV.UI.PesquisaPreco.pas' {FrmPesquisaPreco};
+  uPDV.UI.PesquisaPreco in 'ui\uPDV.UI.PesquisaPreco.pas' {FrmPesquisaPreco},
+  uPDV.UI.ProdutosConfirmados in 'ui\uPDV.UI.ProdutosConfirmados.pas' {FrmProdutosConfirmados};
 
 var
   Config: TPDVConfig;

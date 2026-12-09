@@ -11,7 +11,8 @@
   fechamento (frm00300). Lá a venda é gravada no Firebird (NFSAID, SAIDAI, NFBASE, CRECEBER) e, com o
   WinThor no ar, enviada ao Oracle como o prc_GRAVAONLINE do 2030. W valida (reenvia) as notas do dia
   que ficaram sem envio, como o ValidaNFnoOracle. NFC-e ainda não é emitida. Ver docs/VENDA-BALCAO.md.
-  P abre o Localizar Produto (frm00102) e C a pesquisa de preço (frm00100).
+  P abre o Localizar Produto (frm00102), C a pesquisa de preço (frm00100) e F7 os Produtos Confirmados
+  (frmItemPedido).
   Menu: "Consultar Pedido de Venda Assistida" (Ctrl+E), "Localizar > Produto", "Fechar Venda", "Cancelar Venda", "Cancelar
   Último Item", "Atualizar Dados" (F5), "Valida Notas no Oracle" e "Reconectar". Os demais ficam
   desabilitados até a etapa correspondente. }
@@ -24,7 +25,7 @@ uses
   System.Generics.Collections,
   uPDV.Tipos, uPDV.Venda, uPDV.Config, uPDV.Conexoes, uPDV.Repo.Cadastros, uPDV.Repo.Caixa, uPDV.Servico.VendaBalcao,
   uPDV.Repo.Produtos, uPDV.UI.Tema, uPDV.UI.VendaAssistida, uPDV.UI.Fechamento, uPDV.UI.LocalizarProduto,
-  uPDV.UI.PesquisaPreco;
+  uPDV.UI.PesquisaPreco, uPDV.UI.ProdutosConfirmados;
 
 type
   TFrmPrincipal = class(TForm)
@@ -290,6 +291,7 @@ type
     procedure AtualizarDados1Click(Sender: TObject);
     procedure act_PesquisarProdutoExecute(Sender: TObject);
     procedure PesquisarPreco;
+    procedure ProdutosConfirmados1Click(Sender: TObject);
     procedure Preparar(AConfig: TPDVConfig; AConexoes: TConexoes; const AContexto: TContextoPDV);
     procedure AtualizarStatus;
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
@@ -346,6 +348,7 @@ begin
   CancelarltimoItem2.OnClick := CancelarltimoItem1Click;
   AtualizarDados2.OnClick := AtualizarDados1Click;
   Produto1.OnClick := act_PesquisarProdutoExecute;
+  ProdutosConfirmados2.OnClick := ProdutosConfirmados1Click;
   FecharVenda2.OnClick := FecharVenda1Click;
   SpeedButton19.OnClick := FecharVenda1Click;
   SpeedButton20.OnClick := CancelarCupom1Click;
@@ -626,6 +629,13 @@ begin
   FocarCampo(edCODBARRA);
 end;
 
+procedure TFrmPrincipal.ProdutosConfirmados1Click(Sender: TObject);
+begin
+  { F7 - Tfrm00001.ProdutosConfirmados1Click: abre o frmItemPedido com os itens da venda atual. }
+  TFrmProdutosConfirmados.Executar(FItens.ToArray);
+  FocarCampo(edCODBARRA);
+end;
+
 procedure TFrmPrincipal.PesquisarPreco;
 begin
   { C - FormKeyPress do 2030: PARAMETRO.PERMITIPESQUISAPRECO = 'N' bloqueia; senão abre o frm00100. }
@@ -682,11 +692,12 @@ begin
     '  W      validar/enviar ao WinThor as notas do dia'#13#10 +
     '  F5     atualizar dados'#13#10 +
     '  P      localizar produto   C  pesquisar preço'#13#10 +
+    '  F7     produtos confirmados'#13#10 +
     '  Ctrl+E consultar pedido de venda assistida'#13#10#13#10 +
     'Ainda não disponíveis nesta versão'#13#10 +
     '  F profissional, D desconto,'#13#10 +
     '  T suspender, G gaveta, J sangria, O suprimento, Q/H cheque,'#13#10 +
-    '  M parâmetros, F4 controle NFC-e, F7 produtos confirmados,'#13#10 +
+    '  M parâmetros, F4 controle NFC-e,'#13#10 +
     '  Ctrl+O orçamento, Ctrl+F12 consultar pedidos, Ctrl+X leitura X'#13#10#13#10 +
     'Botão direito do mouse: menu principal.',
     mtInformation, [mbOK], 0);
@@ -743,7 +754,7 @@ begin
     VK_F7:
       begin
         Key := 0;
-        AvisarIndisponivel('F7', 'Produtos confirmados');
+        ProdutosConfirmados1Click(Self);
       end;
     VK_F10:
       begin
