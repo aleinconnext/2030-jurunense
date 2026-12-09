@@ -31,7 +31,7 @@ uses
   uPDV.Repo.Produtos, uPDV.UI.Tema, uPDV.UI.VendaAssistida, uPDV.UI.Fechamento, uPDV.UI.LocalizarProduto,
   uPDV.UI.PesquisaPreco, uPDV.UI.ProdutosConfirmados, uPDV.UI.ValorCaixa, uPDV.UI.Sangria, uPDV.UI.Suprimento,
   uPDV.UI.CaixaSuspenso, uPDV.Servico.Login, uPDV.Repo.Importacao, uPDV.Repo.Exportacao, uPDV.UI.Importacao,
-  uPDV.Repo.PedidoVA, uPDV.UI.ReimpressaoVA;
+  uPDV.Repo.PedidoVA, uPDV.UI.ReimpressaoVA, uPDV.UI.Autorizacao;
 
 type
   TFrmPrincipal = class(TForm)
@@ -963,6 +963,9 @@ var
   Venda: TVendaBalcao;
   Res: TResultadoVendaBalcao;
   Msg: string;
+  Login: TServicoLogin;
+  RepoPed: TRepoPedidoVA;
+  ValorObriga: Currency;
 begin
   { S / Salvar: SpeedButton19Click do 2030 -> abre o frm00300 (fechamento). }
   if FItens.Count = 0 then
@@ -983,10 +986,22 @@ begin
     Exit;
   end;
   Venda := MontarVenda;
-  if not TFrmFechamento.Executar(FServicoVenda, FCadastros, FContexto, Venda, FCliente.Cliente, Res) then
-  begin
-    FocarCampo(edCODBARRA);
-    Exit;
+  RepoPed := TRepoPedidoVA.Create(FConexoes);
+  try
+    ValorObriga := RepoPed.ValorObrigaCpfCnpj;
+  finally
+    RepoPed.Free;
+  end;
+  Login := TServicoLogin.Create(FConfig, FConexoes);
+  try
+    if not TFrmFechamento.Executar(FServicoVenda, FCadastros, Login, FContexto, Venda, FCliente.Cliente,
+      ValorObriga, Res) then
+    begin
+      FocarCampo(edCODBARRA);
+      Exit;
+    end;
+  finally
+    Login.Free;
   end;
   Msg := Format('Venda gravada. Cupom/Nota: %d', [Res.NumNota]);
   if Res.Troco > 0 then
@@ -1047,6 +1062,7 @@ procedure TFrmPrincipal.MovimentarValorCaixa(AClasse: TFrmValorCaixaClass; const
 var
   Repo: TRepoCaixa;
   P: TParametrosSangria;
+  Login: TServicoLogin;
 begin
   { J - Sangria / O - Suprimento (Tfrm00001.Sangria1Click / Suprimento1Click). }
   if FContexto.Operador.CodFunc = 0 then
@@ -1060,10 +1076,14 @@ begin
     P := Repo.ParametrosSangria;
     if P.SenhaSangSupr then
     begin
-      { No 2030 pede a senha de supervisor (ConfirmaWinThor); ainda não existe no PDV novo. }
-      MensagemInforma('A ' + ANome + ' exige senha de supervisor (PARAMETRO.SENHASANGSUPR = S), ' +
-        'que ainda não está disponível no PDV novo.');
-      Exit;
+      { Tfrm00900.SolicitarPermissao('Sangria'|'Suprimento') quando SENHASANGSUPR = S. }
+      Login := TServicoLogin.Create(FConfig, FConexoes);
+      try
+        if not TFrmAutorizacao.SolicitarPermissao(Login, ANome) then
+          Exit;
+      finally
+        Login.Free;
+      end;
     end;
     AClasse.Executar(Repo, FContexto, P);
   finally

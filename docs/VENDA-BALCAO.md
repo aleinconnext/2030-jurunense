@@ -27,10 +27,20 @@ DOCEMISSAO `CE`, SERIE = caixa fiscal, NUMCUPOM = NUMNOTA, VLCOMISSAO 1%. Tribut
 SITTRIBUT 00 → PERICM/CODECF da TRIBUTACAO, CFOP 5102; ST (60) → PERICM 0, CODECF `FF`, CFOP 5405.
 PIS 1,65% / COFINS 7,6% sobre (valor − ICMS).
 
+## Rodapé do fechamento (D / F / E)
+
+- **D** desconto (`NFSAID.VLDESCONTO` / `edPERDESC`): pede senha de supervisor (`frm00900`). Rateio
+  proporcional nos itens (`SAIDAI.VLDESCRODAPE`), como o `prc_RateioDescontoAcrescimo`.
+- **F** frete e **E** despesas adicionais (`VLFRETE` / `VLOUTRAS`): sem senha; rateio em `SAIDAI.VLFRETE`
+  e `SAIDAI.VLOUTRAS`. Total a pagar = itens + frete + despesas − desconto.
+- **B** dados do consumidor final (CODCLI 1/2/3): tela `frmClienteBALCAO` em memória; gravação local em
+  `PCVENDACONSUM` entra com a NFC-e.
+- Políticas completas (PCSIS4161, promocional, desconto a prazo) e `ConfirmaDinheiro` ficam para depois.
+
 ## Ainda não feito / a conferir
 
 - NFC-e (falta certificado A1 e CSC): CHAVENFE e campos da SEFAZ ficam nulos.
-- TEF SiTef, desconto, frete, despesas, cheque e crediário no fechamento.
+- TEF SiTef, cheque, observação (O), pesquisa de preço (C) no fechamento; vencimentos customizados.
 - Baixa de estoque (QTESTGER): o 2030 não chama PKG_ESTOQUE; conferir no 1º teste de homologação se o
   WinThor baixa sozinho (PCMOV/PCNFSAID com PCT_ESTOQUE='S').
 - Programa gravado nas notas: `[WinThor] VersaoRotina` do .ini (padrão `PDV2030-JURUNENSE 0.3`).

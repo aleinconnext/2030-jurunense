@@ -60,10 +60,14 @@ function TServicoVendaBalcao.Finalizar(const AContexto: TContextoPDV;
 var
   Envio: TEnvioNota;
   Pg: TPagamentoVenda;
+  Venda: TVendaBalcao;
 begin
   Result := Default(TResultadoVendaBalcao);
-  Result.NumNota := FLocal.Gravar(AContexto, AVenda, FVersao);
-  for Pg in AVenda.Pagamentos do
+  Venda := AVenda;
+  { prc_RateioDescontoAcrescimo do 2030: distribui rodapé nos itens antes de gravar SAIDAI. }
+  Venda.RatearRodape;
+  Result.NumNota := FLocal.Gravar(AContexto, Venda, FVersao);
+  for Pg in Venda.Pagamentos do
     Result.Troco := Result.Troco + Pg.Troco;
 
   if not FConexoes.WinThorDisponivel then

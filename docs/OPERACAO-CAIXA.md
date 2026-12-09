@@ -45,8 +45,8 @@ acesso a banco em `uPDV.Repo.Caixa`.
 
 - Operador com código 0: "Não é permitido fazer Sangria/Suprimento com este usuário. Código do Usuário igual a 0."
 - No 2030 o usuário de configuração do sistema (login ADM) também é recusado. O PDV novo não tem esse login.
-- `PARAMETRO.SENHASANGSUPR = 'S'`: o 2030 pede a senha de supervisor antes de abrir. **Ainda não existe no
-  PDV novo**: com o parâmetro ligado, a tecla mostra um aviso e não abre. Na base da loja ele está vazio.
+- `PARAMETRO.SENHASANGSUPR = 'S'`: pede a senha de supervisor (`frm00900` / `uPDV.UI.Autorizacao`,
+  matrícula + senha do EMPREGADO) antes de abrir, como o `Tfrm00900.SolicitarPermissao` do 2030.
 
 ### Na tela
 

@@ -327,8 +327,19 @@ def aj_cliente_balcao(r):
     # frmClienteBALCAO (B - dados do consumidor final)
     pass
 
+def aj_autorizacao(r):
+    # frm00900 (Unt00900): TFnpNumericEdit da matrícula -> TEdit numérico; remove PopupMenu cruzado
+    m = achar(r, 'fnMATRICULA')
+    m.setp('NumbersOnly', 'True')
+    m.setp('Alignment', 'taRightJustify')
+    emp = achar(r, 'lblNomeEmpresa')
+    if emp.get('PopupMenu') is not None:
+        emp.delp('PopupMenu')
+
 if __name__ == '__main__':
     out = sys.argv[1]
+    processar(FONTES + 'Unt00900.dfm', 'FrmAutorizacao', 'TFrmAutorizacao', ['ActionList_Local'],
+              aj_autorizacao, out + '/uPDV.UI.Autorizacao')
     processar('ufrmItensPedido.dfm', 'FrmItensPedido', 'TFrmItensPedido', [],
               aj_itens_pedido, out + '/uPDV.UI.ItensPedido')
     processar('ufrmFormaPagtoPedido.dfm', 'FrmFormaPagtoPedido', 'TFrmFormaPagtoPedido', [],

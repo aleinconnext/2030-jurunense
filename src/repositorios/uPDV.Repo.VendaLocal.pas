@@ -58,8 +58,8 @@ const
     '  VLDESCONTOBRINDE, AMBIENTE, COMISSAO2, COMISSAO3, COMISSAO4, NUMSERIEEQUIP, POSICAO, ' +
     '  IDENTIFICARCLIENTENFCE, VERSAOROTINA, HORAINICIO, HORAFIM, VLDINHEIRO, VLCARTAO) ' +
     'VALUES (:NUMNOTA, :SERIE, :ESPECIE, :DTSAIDA, :CODFISCAL, :CODCONT, :CODFILIAL, :CODCLI, :NUMCX, ' +
-    '  :CODFUNC, :CONDVENDA, :CODPLPAG, :CODCOB, :NUMCUPOM, :VLCUSTOFIN, :VLCUSTOREAL, 0, 0, ' +
-    '  :TOTPESO, :NUMITENS, :VLTABELA, :VLTOTAL, 0, 0, :CODVEND, :TOTVOLUME, 0, 0, ' +
+    '  :CODFUNC, :CONDVENDA, :CODPLPAG, :CODCOB, :NUMCUPOM, :VLCUSTOFIN, :VLCUSTOREAL, :VLFRETE, :VLDESCONTO, ' +
+    '  :TOTPESO, :NUMITENS, :VLTABELA, :VLTOTAL, 0, :VLOUTRAS, :CODVEND, :TOTVOLUME, 0, 0, ' +
     '  :VLCOMISSAO, 0, :DTENTREGA, :VLCUSTOCONT, :CODSUP, :SERIEECF, :NUMREGIAO, 0, :HORAEMISSAO, ' +
     '  0, ''N'', :NUMECF, :VLTABELAORCA, :VLTRIBUTOS, 0, ' +
     '  ''1'', 0, 0, 0, 0, 0, 0, ' +
@@ -73,14 +73,14 @@ const
     '  SITTRIBUT, CODST, PTABELAORCAEPTABELA, CODICMTAB, ITEMDECESTA, NUMLISTA, VLITEMTRIBUTOS, CUSTOREP, ' +
     '  CODECF, VLFRETE, VLOUTRAS, VLITEMTRIBUTOSEST, VLITEMTRIBUTOSMUNIC, CODCLI, NCM, PRODUTOCOMPRECOFIXO, ' +
     '  CUSTOULTENT, PERCBASERED, CODCEST, CODSITTRIBPISCOFINS, PERPIS, PERCOFINS, VLPIS, VLCOFINS, ' +
-    '  VLBASEPISCOFINS, VLDESCONTO, ESPECIE) ' +
+    '  VLBASEPISCOFINS, VLDESCONTO, VLDESCRODAPE, ESPECIE) ' +
     'VALUES (:NUMNOTA, :CODPROD, :SEQ, :QT, :CUSTOCONT, :CUSTOREAL, :CUSTOFIN, :PTABELA, :PVENDA, :PERICM, ' +
     '  :CODBARRA, 0, :PERCOM, 0, :CODFISCALITEM, :VLSUBTOT, 1, :QTUNITEMB, 0, :BASEICMS, ' +
     '  0, 0, :PVENDAORIGEM, :CUSTOCONT, :CUSTOREAL, :CUSTOFIN, ' +
     '  :SITTRIBUT, :CODST, :PTABELA, :CODICMTAB, ''N'', 0, :VLITEMTRIBUTOS, :CUSTOREP, ' +
-    '  :CODECF, 0, 0, 0, 0, :CODCLI, :NCM, ''N'', ' +
+    '  :CODECF, :VLFRETE, :VLOUTRAS, 0, 0, :CODCLI, :NCM, ''N'', ' +
     '  :CUSTOULTENT, :PERCBASERED, :CODCEST, :CODSITTRIBPISCOFINS, :PERPIS, :PERCOFINS, :VLPIS, :VLCOFINS, ' +
-    '  :VLBASEPISCOFINS, 0, :ESPECIE)';
+    '  :VLBASEPISCOFINS, 0, :VLDESCRODAPE, :ESPECIE)';
 
   { Mesmos comandos do spfecharClick (UPDATE ... VLBASE + ; INSERT; zerar alíquota 0). }
   SQL_UPD_NFBASE =
@@ -207,10 +207,13 @@ begin
     Q.ParamByName('NUMCUPOM').AsInteger := ANumNota;
     Q.ParamByName('VLCUSTOFIN').AsFloat := SimpleRoundTo(VlCustoFin, -4);
     Q.ParamByName('VLCUSTOREAL').AsFloat := SimpleRoundTo(VlCustoReal, -4);
+    Q.ParamByName('VLFRETE').AsFloat := AVenda.VlFrete;
+    Q.ParamByName('VLDESCONTO').AsFloat := AVenda.VlDesconto;
     Q.ParamByName('TOTPESO').AsFloat := SimpleRoundTo(Peso, -4);
     Q.ParamByName('NUMITENS').AsInteger := Length(AVenda.Itens);
     Q.ParamByName('VLTABELA').AsFloat := SimpleRoundTo(VlTabela, -2);
     Q.ParamByName('VLTOTAL').AsFloat := AVenda.Total;
+    Q.ParamByName('VLOUTRAS').AsFloat := AVenda.VlDespesas;
     Q.ParamByName('CODVEND').AsInteger := AVenda.CodVend;
     Q.ParamByName('TOTVOLUME').AsFloat := SimpleRoundTo(Volume, -4);
     Q.ParamByName('VLCOMISSAO').AsFloat := SimpleRoundTo(Comissao, -4);
@@ -221,7 +224,7 @@ begin
     Q.ParamByName('NUMREGIAO').AsInteger := AVenda.NumRegiao;
     Q.ParamByName('HORAEMISSAO').AsString := FormatDateTime('h:n:s', AData);
     Q.ParamByName('NUMECF').AsInteger := AContexto.Parametros.NumCxFiscal;
-    Q.ParamByName('VLTABELAORCA').AsFloat := AVenda.Total;
+    Q.ParamByName('VLTABELAORCA').AsFloat := AVenda.SubtotalItens;
     Q.ParamByName('VLTRIBUTOS').AsFloat := SimpleRoundTo(Tributos, -4);
     Q.ParamByName('AMBIENTE').AsString := Copy(AContexto.Parametros.AmbienteNFCe, 1, 1);
     Q.ParamByName('NUMSERIEEQUIP').AsString := NUMSERIEEQUIP_NOTAFISCAL;
@@ -274,6 +277,8 @@ begin
       Q.ParamByName('VLITEMTRIBUTOS').AsFloat := It.VlTributos;
       Q.ParamByName('CUSTOREP').AsFloat := It.Produto.CustoRep;
       Q.ParamByName('CODECF').AsString := Copy(It.Produto.CodEcf, 1, 4);
+      Q.ParamByName('VLFRETE').AsFloat := It.VlFrete;
+      Q.ParamByName('VLOUTRAS').AsFloat := It.VlOutras;
       Q.ParamByName('CODCLI').AsInteger := AVenda.CodCli;
       Q.ParamByName('NCM').AsString := Copy(It.Produto.Ncm, 1, 15);
       Q.ParamByName('CUSTOULTENT').AsFloat := It.Produto.CustoUltEnt;
@@ -285,6 +290,7 @@ begin
       Q.ParamByName('VLPIS').AsFloat := SimpleRoundTo(BasePC * It.Produto.PerPis / 100, -6);
       Q.ParamByName('VLCOFINS').AsFloat := SimpleRoundTo(BasePC * It.Produto.PerCofins / 100, -6);
       Q.ParamByName('VLBASEPISCOFINS').AsFloat := BasePC;
+      Q.ParamByName('VLDESCRODAPE').AsFloat := It.VlDescRodape;
       Q.ParamByName('ESPECIE').AsString := ESPECIE_NF;
       Q.ExecSQL;
     end;

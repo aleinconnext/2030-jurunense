@@ -147,9 +147,10 @@ dcc32 -B -Q -NSSystem;Xml;Data;Datasnap;Web;Soap;Vcl;Vcl.Imaging;Vcl.Touch;Vcl.S
 Pronto (compila limpo; **ainda não testado de verdade pelo usuário**):
 - Login (frm00002) com abertura do caixa (PARAMETRO CODFUNC/DTINICIO/POSICAO, PCCAIXA.CODFUNCCX); sair bloqueia com venda aberta.
 - Tela de venda (frm00001): bipar, N* quantidade, E cliente, R vendedor, U cancelar, F5, Ctrl+E venda assistida, V atalhos.
-- **S** Fechamento (frm00300): dinheiro e formas F1..F10 (F8 Flexível/F9 TEF avisam), troco; grava NFSAID/SAIDAI/NFBASE/
-  CRECEBER/PCDETALHECUPOM no Firebird e envia ao Oracle como `prc_GRAVAONLINE` (PCPEDC, PCPEDI, PCMOV, PCMOVCOMPLE,
-  PCVENDACONSUM, PCNFSAID, PCEST, PCPREST, PCNFBASE). **W** reenvia as notas do dia (ValidaNFnoOracle).
+- **S** Fechamento (frm00300): dinheiro e formas F1..F10 (F8 Flexível/F9 TEF avisam), troco; D desconto (senha
+  supervisor frm00900), F frete, E despesas com rateio nos itens; B cliente balcão (CODCLI 1/2/3, em memória);
+  grava NFSAID/SAIDAI/NFBASE/CRECEBER/PCDETALHECUPOM no Firebird e envia ao Oracle como `prc_GRAVAONLINE`.
+  **W** reenvia as notas do dia (ValidaNFnoOracle).
 - **F10** Início do Dia (NFC-e: DATAHORA_PRIMEIRODOCUMENTO_ECF em PARAMETRO e PCFILIAL). **F11** Fim do Dia igual ao 2030 (só mensagens).
 - **P** Localizar produto (frm00102), **C** Pesquisa de preço (frm00100), **F7** Produtos confirmados (só consulta).
 - **J** Sangria, **O** Suprimento (PCDETALHECUPOM 'A'/'U'), **T** Caixa suspenso (frm00800).
@@ -163,9 +164,8 @@ Pronto (compila limpo; **ainda não testado de verdade pelo usuário**):
 1. **Primeiro teste real em homologação** (precisa de autorização do usuário; fazer cópia do `TSD_DADOS.GDB` antes):
    login → F10 → venda S em dinheiro → conferir Firebird e PCNFSAID/PCMOV/PCPREST/PCEST no BDTESTE → W off-line →
    F5 → sangria/suprimento → venda assistida. Conferir se o **PCEST.QTESTGER baixa sozinho** (o 2030 não chama PKG_ESTOQUE).
-2. **Fechamento completo** (frm00300): D desconto, F frete, E despesas, cliente balcão/CPF na nota (ufrmCPFNFP),
-   confirmação do dinheiro (ufrmConfirmaDinheiro), seleção de cobrança e vencimentos; **senha de supervisor**
-   (Tfrm00900 SolicitarPermissao / ufrmValidarPermissao) — também usada na sangria/suprimento (SENHASANGSUPR) e reimpressão.
+2. ~~**Fechamento completo**~~ (parcial): D/F/E + rateio + frm00900 + B balcão + SENHASANGSUPR na sangria/suprimento.
+   Ainda falta: políticas PCSIS4161, ConfirmaDinheiro (VA), vencimentos customizados, O/C no fechamento, reimpressão com senha.
 3. A venda deve preencher **PCMEIOSPAGTO** local (hoje vazio) para o F5 exportar.
 4. **NFC-e** com ACBrNFe: emissão, DANFE, contingência, F4 Controle NFC-e (ufrmControleNFCE), cancelamento,
    PCVENDACONSUM local, impressão de comprovantes (sangria/suprimento/reimpressão). **Bloqueado**: certificado A1 e CSC

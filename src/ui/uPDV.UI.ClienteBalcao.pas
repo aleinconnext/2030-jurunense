@@ -23,7 +23,7 @@ interface
 uses
   Winapi.Windows, Winapi.Messages, System.SysUtils, System.Classes, System.UITypes, Vcl.Graphics,
   Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Buttons,
-  uPDV.Repo.PedidoVA, uPDV.UI.Tema;
+  uPDV.Venda, uPDV.Repo.PedidoVA, uPDV.UI.Tema;
 
 type
   TFrmClienteBalcao = class(TForm)
@@ -60,6 +60,8 @@ type
     FObrigarCPF: Boolean;
     FValorObriga: Currency;
     FConfirmado: Boolean;
+    FModoBalcao: Boolean;
+    FConsumidor: TConsumidorBalcao;
     procedure Preparar;
     procedure MostrarDados(const ADados: TDadosConsumidor);
     function MensagemObrigatorio: string;
@@ -69,8 +71,12 @@ type
     procedure FormShow(Sender: TObject);
     procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
   public
-    { InformarCPF_VA: devolve True se os dados foram gravados. }
+    { InformarCPF_VA: devolve True se os dados foram gravados no PCVENDACONSUM do pedido. }
     class function InformarCPF_VA(ARepo: TRepoPedidoVA; ANumPed, ACodCli: Int64; AVlAtend: Currency): Boolean;
+    { InformarCPF no fechamento do balcão (sbDadosBalcaoClick): só CODCLI 1/2/3; devolve os dados em
+      memória (PCVENDACONSUM local entra com a NFC-e). }
+    class function InformarCPF_Balcao(ACodCli: Integer; AVlAtend, AValorObriga: Currency;
+      var AConsumidor: TConsumidorBalcao): Boolean;
   end;
 
 { CPF (11) ou CNPJ (14 dígitos) com dígitos verificadores corretos. }
@@ -154,6 +160,7 @@ begin
   try
     F.FRepo := ARepo;
     F.FNumPed := ANumPed;
+    F.FModoBalcao := False;
     F.FValorObriga := ARepo.ValorObrigaCpfCnpj;
     F.FObrigarCPF := (F.FValorObriga > 0) and (F.FValorObriga <= AVlAtend);
     Dados := ARepo.LerConsumidor(ANumPed, ACodCli);
@@ -161,6 +168,49 @@ begin
     F.MostrarDados(Dados);
     F.ShowModal;
     Result := F.FConfirmado;
+  finally
+    F.Free;
+  end;
+end;
+
+class function TFrmClienteBalcao.InformarCPF_Balcao(ACodCli: Integer; AVlAtend, AValorObriga: Currency;
+  var AConsumidor: TConsumidorBalcao): Boolean;
+var
+  F: TFrmClienteBalcao;
+  Dados: TDadosConsumidor;
+begin
+  Result := False;
+  if (ACodCli < 1) or (ACodCli > 3) then
+  begin
+    MensagemInforma('Alteração dos Dados do Cliente Permitida Apenas para Cliente Consumidor Final.' +
+      '(Cod.Cliente=1, 2 e 3).');
+    Exit;
+  end;
+  F := TFrmClienteBalcao.Create(Application);
+  try
+    F.FRepo := nil;
+    F.FNumPed := 0;
+    F.FModoBalcao := True;
+    F.FValorObriga := AValorObriga;
+    F.FObrigarCPF := (F.FValorObriga > 0) and (F.FValorObriga <= AVlAtend);
+    Dados := Default(TDadosConsumidor);
+    if AConsumidor.Informado then
+    begin
+      Dados.Cliente := AConsumidor.Cliente;
+      Dados.CgcEnt := AConsumidor.CgcEnt;
+      Dados.EnderEnt := AConsumidor.EnderecoEnt;
+      Dados.BairroEnt := AConsumidor.BairroEnt;
+      Dados.MunicEnt := AConsumidor.MunicipioEnt;
+      Dados.EstEnt := AConsumidor.EstEnt;
+      Dados.IeEnt := AConsumidor.IeEnt;
+      Dados.IdEstrangeiro := AConsumidor.IdEstrangeiro;
+    end;
+    F.Preparar;
+    F.MostrarDados(Dados);
+    F.ShowModal;
+    Result := F.FConfirmado;
+    if Result then
+      AConsumidor := F.FConsumidor;
   finally
     F.Free;
   end;
@@ -259,6 +309,20 @@ begin
   Dados.IeEnt := Trim(DBEdit7.Text);
   Dados.IdEstrangeiro := Trim(DBEdit8.Text);
   Dados.CepEnt := FCepEnt;
+  if FModoBalcao then
+  begin
+    FConsumidor := Default(TConsumidorBalcao);
+    FConsumidor.Informado := True;
+    FConsumidor.Cliente := Dados.Cliente;
+    FConsumidor.CgcEnt := Dados.CgcEnt;
+    FConsumidor.EnderecoEnt := Dados.EnderEnt;
+    FConsumidor.BairroEnt := Dados.BairroEnt;
+    FConsumidor.MunicipioEnt := Dados.MunicEnt;
+    FConsumidor.EstEnt := Dados.EstEnt;
+    FConsumidor.IeEnt := Dados.IeEnt;
+    FConsumidor.IdEstrangeiro := Dados.IdEstrangeiro;
+  end
+  else
   try
     FRepo.GravarConsumidor(FNumPed, Dados);
   except
