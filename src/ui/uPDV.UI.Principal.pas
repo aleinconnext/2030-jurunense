@@ -434,8 +434,12 @@ begin
   dbpvenda.Text := '';
   edCODBARRA.Text := '';
   AtualizarCupom;
-  if edCODBARRA.CanFocus then
-    edCODBARRA.SetFocus;
+  { NovaVenda roda também em Preparar, antes de a tela aparecer: SetFocus numa janela ainda
+    invisível gera EInvalidOperation. Nesse caso só marca o controle ativo para quando ela abrir. }
+  if Showing and edCODBARRA.CanFocus then
+    edCODBARRA.SetFocus
+  else
+    ActiveControl := edCODBARRA;
 end;
 
 procedure TFrmPrincipal.AtualizarCupom;
