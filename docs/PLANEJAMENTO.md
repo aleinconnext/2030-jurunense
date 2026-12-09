@@ -88,16 +88,17 @@ H touch / Y MyShop: só se a loja usar; senão permanecem desabilitados.
 
 ---
 
-### Fase 3 — NFC-e (modelo 65) 🔒 bloqueado até insumos
+### Fase 3 — NFC-e (modelo 65) — estrutura pronta; emissão espera A1+CSC
 
 **Insumos seus:** certificado A1 de homologação SEFAZ-PA + CSC + ambiente (homologação).
+Código: `uPDV.Servico.NFCe` + `[NFCe]` no `.ini` + telas Config/Controle; com `Habilitado=N` a venda segue sem SEFAZ.
 
 | # | Item | Critério de pronto |
 |---|------|--------------------|
-| 3.1 | Config ACBrNFe no .ini (sem versionar certificado) | Emite em homologação |
-| 3.2 | Emissão no fechamento + DANFE + contingência | CHAVENFE / protocolo em NFSAID e PCNFSAID |
-| 3.3 | PCVENDACONSUM local (destinatário); F4 Controle NFC-e; cancelamento | Telas do v36 (`ufrmControleNFCE`, etc.) |
-| 3.4 | Impressão comprovantes (sangria/suprimento/reimpressão VA) | Igual mensagens/fluxo do v36 |
+| 3.1 | Config ACBrNFe no .ini (sem versionar certificado) | ✅ estrutura; emite quando A1+CSC forem preenchidos |
+| 3.2 | Emissão no fechamento + DANFE + contingência | ✅ emissão/gravação CHAVE; DANFE/contingência parcial |
+| 3.3 | PCVENDACONSUM local; F4 Controle NFC-e; cancelamento | ✅ consumidor + lista F4; cancelar/inutilizar pendente |
+| 3.4 | Impressão comprovantes (sangria/suprimento/reimpressão VA) | Pendente |
 
 ---
 

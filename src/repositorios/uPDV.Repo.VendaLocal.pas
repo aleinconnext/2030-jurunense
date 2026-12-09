@@ -38,8 +38,14 @@ type
     { Marca a nota como enviada ao WinThor (prc_GRAVAONLINE grava NFSAID.NUMTRANSVENDA; ValidaNFnoOracle grava
       JAVALIDOU = 'S'). }
     procedure MarcarEnviada(ANumNota: Integer; ANumTransVenda: Int64);
+    { Após a emissão ACBr: grava chave/protocolo/QR na NFSAID (como o 2030 após autorizar). }
+    procedure AtualizarDadosNFCe(ANumNota: Integer; const ADados: TResultadoNFCe);
+    { Destinatário da NFC-e no Firebird local (PCVENDACONSUM por NUMNOTA). }
+    procedure GravarConsumidor(ANumNota: Integer; const AConsumidor: TConsumidorBalcao);
     { Notas do período ainda não confirmadas no WinThor (base do "W - Valida Notas"). }
     function NotasPendentes(ADataIni, ADataFim: TDate): TArray<Integer>;
+    { Notas do dia sem CHAVENFCE (pendentes de emissão/reenvio SEFAZ) — base do F4. }
+    function NotasSemChaveNFCe(AData: TDate): TArray<Integer>;
   end;
 
 implementation
@@ -126,11 +132,31 @@ const
   SQL_MARCAR_ENVIADA =
     'UPDATE NFSAID SET NUMTRANSVENDA = :NUMTRANSVENDA, JAVALIDOU = ''S'' WHERE NUMNOTA = :NUMNOTA';
 
+  SQL_UPD_NFCE =
+    'UPDATE NFSAID SET CHAVENFCE = :CHAVENFCE, SITUACAONFCE = :SITUACAONFCE, ' +
+    '  PROTOCOLONFCE = :PROTOCOLONFCE, QRCODENFCE = :QRCODENFCE, TIPOEMISSAO = :TIPOEMISSAO ' +
+    ' WHERE NUMNOTA = :NUMNOTA';
+
+  SQL_INS_CONSUM =
+    'INSERT INTO PCVENDACONSUM (NUMNOTA, CLIENTE, ENDERENT, BAIRROENT, MUNICENT, CEPENT, IEENT, ' +
+    '  ESTENT, CGCENT, NUMPEDECF, EXPORTADO, IDENTIFICACAO_ESTRANGEIRO) ' +
+    'VALUES (:NUMNOTA, :CLIENTE, :ENDERENT, :BAIRROENT, :MUNICENT, :CEPENT, :IEENT, ' +
+    '  :ESTENT, :CGCENT, 0, ''N'', :IDENTIFICACAO_ESTRANGEIRO)';
+
+  SQL_DEL_CONSUM = 'DELETE FROM PCVENDACONSUM WHERE NUMNOTA = :NUMNOTA';
+
   SQL_PENDENTES =
     'SELECT NUMNOTA FROM NFSAID ' +
     ' WHERE DTSAIDA BETWEEN :DTINI AND :DTFIM ' +
     '   AND DTCANCEL IS NULL AND COALESCE(JAVALIDOU, ''N'') <> ''S'' ' +
     '   AND CONDVENDA = 1 AND ESPECIE = ''NF'' ' +
+    ' ORDER BY NUMNOTA';
+
+  SQL_SEM_CHAVE =
+    'SELECT NUMNOTA FROM NFSAID ' +
+    ' WHERE DTSAIDA BETWEEN :DTINI AND :DTFIM ' +
+    '   AND DTCANCEL IS NULL AND CONDVENDA = 1 AND ESPECIE = ''NF'' ' +
+    '   AND (CHAVENFCE IS NULL OR TRIM(CHAVENFCE) = '''') ' +
     ' ORDER BY NUMNOTA';
 
 constructor TRepoVendaLocal.Create(AConexoes: TConexoes);
@@ -501,6 +527,72 @@ begin
   end;
 end;
 
+procedure TRepoVendaLocal.AtualizarDadosNFCe(ANumNota: Integer; const ADados: TResultadoNFCe);
+var
+  Q: TFDQuery;
+begin
+  if Trim(ADados.Chave) = '' then
+    Exit;
+  Q := FConexoes.NovaQueryLocal;
+  try
+    FConexoes.Local.StartTransaction;
+    try
+      Q.SQL.Text := SQL_UPD_NFCE;
+      Q.ParamByName('CHAVENFCE').AsString := Copy(Trim(ADados.Chave), 1, 44);
+      Q.ParamByName('SITUACAONFCE').AsString := Copy(Trim(ADados.Situacao), 1, 10);
+      Q.ParamByName('PROTOCOLONFCE').AsString := Copy(Trim(ADados.Protocolo), 1, 20);
+      Q.ParamByName('QRCODENFCE').AsString := ADados.QRCode;
+      Q.ParamByName('TIPOEMISSAO').AsString := Copy(Trim(ADados.TipoEmissao), 1, 1);
+      if Q.ParamByName('TIPOEMISSAO').AsString = '' then
+        Q.ParamByName('TIPOEMISSAO').AsString := '1';
+      Q.ParamByName('NUMNOTA').AsInteger := ANumNota;
+      Q.ExecSQL;
+      FConexoes.Local.Commit;
+    except
+      FConexoes.Local.Rollback;
+      raise;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+procedure TRepoVendaLocal.GravarConsumidor(ANumNota: Integer; const AConsumidor: TConsumidorBalcao);
+var
+  Q: TFDQuery;
+begin
+  if not AConsumidor.Informado then
+    Exit;
+  Q := FConexoes.NovaQueryLocal;
+  try
+    FConexoes.Local.StartTransaction;
+    try
+      Q.SQL.Text := SQL_DEL_CONSUM;
+      Q.ParamByName('NUMNOTA').AsInteger := ANumNota;
+      Q.ExecSQL;
+      Q.SQL.Text := SQL_INS_CONSUM;
+      Q.ParamByName('NUMNOTA').AsInteger := ANumNota;
+      Q.ParamByName('CLIENTE').AsString := Copy(Trim(AConsumidor.Cliente), 1, 40);
+      Q.ParamByName('ENDERENT').AsString := Copy(Trim(AConsumidor.EnderecoEnt), 1, 40);
+      Q.ParamByName('BAIRROENT').AsString := Copy(Trim(AConsumidor.BairroEnt), 1, 40);
+      Q.ParamByName('MUNICENT').AsString := Copy(Trim(AConsumidor.MunicipioEnt), 1, 40);
+      Q.ParamByName('CEPENT').AsString := '';
+      Q.ParamByName('IEENT').AsString := Copy(Trim(AConsumidor.IeEnt), 1, 15);
+      Q.ParamByName('ESTENT').AsString := Copy(Trim(AConsumidor.EstEnt), 1, 2);
+      Q.ParamByName('CGCENT').AsString := Copy(Trim(AConsumidor.CgcEnt), 1, 18);
+      Q.ParamByName('IDENTIFICACAO_ESTRANGEIRO').AsString :=
+        Copy(Trim(AConsumidor.IdEstrangeiro), 1, 20);
+      Q.ExecSQL;
+      FConexoes.Local.Commit;
+    except
+      FConexoes.Local.Rollback;
+      raise;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
 function TRepoVendaLocal.NotasPendentes(ADataIni, ADataFim: TDate): TArray<Integer>;
 var
   Q: TFDQuery;
@@ -511,6 +603,27 @@ begin
     Q.SQL.Text := SQL_PENDENTES;
     Q.ParamByName('DTINI').AsDateTime := DateOf(ADataIni);
     Q.ParamByName('DTFIM').AsDateTime := DateOf(ADataFim) + EncodeTime(23, 59, 59, 0);
+    Q.Open;
+    while not Q.Eof do
+    begin
+      Result := Result + [Q.Fields[0].AsInteger];
+      Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TRepoVendaLocal.NotasSemChaveNFCe(AData: TDate): TArray<Integer>;
+var
+  Q: TFDQuery;
+begin
+  Result := nil;
+  Q := FConexoes.NovaQueryLocal;
+  try
+    Q.SQL.Text := SQL_SEM_CHAVE;
+    Q.ParamByName('DTINI').AsDateTime := DateOf(AData);
+    Q.ParamByName('DTFIM').AsDateTime := DateOf(AData) + EncodeTime(23, 59, 59, 0);
     Q.Open;
     while not Q.Eof do
     begin

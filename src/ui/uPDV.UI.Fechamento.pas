@@ -420,6 +420,10 @@ begin
         [FResultado.NumNota, FResultado.NumTransVenda]))
     else
       Mensagem(Format('Venda gravada no caixa. Cupom %d (off-line).', [FResultado.NumNota]));
+    if FResultado.NFCe.Autorizada then
+      Mensagem(Format('NFC-e autorizada. Chave %s', [FResultado.NFCe.Chave]))
+    else if FResultado.NFCe.TentouEmitir or (Trim(FResultado.NFCe.Mensagem) <> '') then
+      Mensagem('NFC-e: ' + FResultado.NFCe.Mensagem);
   finally
     Screen.Cursor := crDefault;
   end;

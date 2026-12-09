@@ -36,7 +36,7 @@ src/
 | 2 | Login + parâmetros | **Código pronto, não compilado/testado**. Senha: ver pendências |
 | 3 | Venda de balcão | A fazer |
 | 4 | Pagamento (dinheiro/TEF SiTef) | A fazer |
-| 5 | NFC-e mod. 65 (ACBrNFe) + contingência | A fazer |
+| 5 | NFC-e mod. 65 (ACBrNFe) + contingência | Estrutura pronta; emissão quando A1+CSC no .ini |
 | 6 | Venda assistida | **Serviço de faturamento pronto, não compilado/testado** |
 | 7 | Sangria/suprimento/fechamento | A fazer |
 

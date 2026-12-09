@@ -24,6 +24,7 @@ uses
   uPDV.Servico.Login in 'servicos\uPDV.Servico.Login.pas',
   uPDV.Servico.VendaAssistida in 'servicos\uPDV.Servico.VendaAssistida.pas',
   uPDV.Servico.VendaBalcao in 'servicos\uPDV.Servico.VendaBalcao.pas',
+  uPDV.Servico.NFCe in 'servicos\uPDV.Servico.NFCe.pas',
   uPDV.UI.Tema in 'ui\uPDV.UI.Tema.pas',
   uPDV.UI.Login in 'ui\uPDV.UI.Login.pas' {FrmLogin},
   uPDV.UI.Principal in 'ui\uPDV.UI.Principal.pas' {FrmPrincipal},
@@ -43,7 +44,9 @@ uses
   uPDV.UI.ReimpressaoVA in 'ui\uPDV.UI.ReimpressaoVA.pas' {FrmReimpressaoVA},
   uPDV.UI.Autorizacao in 'ui\uPDV.UI.Autorizacao.pas' {FrmAutorizacao},
   uPDV.UI.Observacao in 'ui\uPDV.UI.Observacao.pas' {FrmObservacao},
-  uPDV.UI.EscolherCarga in 'ui\uPDV.UI.EscolherCarga.pas' {FrmEscolherCarga};
+  uPDV.UI.EscolherCarga in 'ui\uPDV.UI.EscolherCarga.pas' {FrmEscolherCarga},
+  uPDV.UI.ConfigNFCe in 'ui\uPDV.UI.ConfigNFCe.pas',
+  uPDV.UI.ControleNFCe in 'ui\uPDV.UI.ControleNFCe.pas';
 
 var
   Config: TPDVConfig;

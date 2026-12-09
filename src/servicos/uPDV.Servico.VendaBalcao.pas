@@ -2,20 +2,21 @@
 
 { Fechamento da venda de balcão, na ordem do Tfrm00300.spfecharClick do 2030:
     1. grava no banco local (NFSAID, SAIDAI, NFBASE, CRECEBER, PCDETALHECUPOM) e faz commit;
-    2. se o WinThor estiver acessível, envia na hora (prc_GRAVAONLINE). Se falhar, a venda fica no banco
-       local e o caixa continua: "Problema de conexão, o sistema a partir de agora irá trabalhar off-line."
-       O reenvio é pelo "W - Valida Notas no WinThor" (ValidaNFnoOracle).
-  A NFC-e (etapa 4) entra entre o passo 1 e o 2, como no 2030. }
+    2. emite a NFC-e (ACBr) quando [NFCe] Habilitado=S e o certificado/CSC estiverem no .ini;
+       grava CHAVENFCE/PROTOCOLONFCE/QRCODENFCE e o PCVENDACONSUM local do destinatário;
+    3. se o WinThor estiver acessível, envia na hora (prc_GRAVAONLINE). Se falhar, a venda fica no banco
+       local e o caixa continua: o reenvio é pelo "W - Valida Notas no WinThor" (ValidaNFnoOracle). }
 
 interface
 
 uses
   System.SysUtils, uPDV.Tipos, uPDV.Venda, uPDV.Config, uPDV.Conexoes, uPDV.Repo.VendaLocal,
-  uPDV.Repo.VendaWinThor;
+  uPDV.Repo.VendaWinThor, uPDV.Servico.NFCe;
 
 type
   TServicoVendaBalcao = class
   private
+    FConfig: TPDVConfig;
     FConexoes: TConexoes;
     FLocal: TRepoVendaLocal;
     FWinThor: TRepoVendaWinThor;
@@ -36,6 +37,7 @@ implementation
 constructor TServicoVendaBalcao.Create(AConfig: TPDVConfig; AConexoes: TConexoes);
 begin
   inherited Create;
+  FConfig := AConfig;
   FConexoes := AConexoes;
   FVersao := AConfig.VersaoRotina;
   FLocal := TRepoVendaLocal.Create(AConexoes);
@@ -61,6 +63,7 @@ var
   Envio: TEnvioNota;
   Pg: TPagamentoVenda;
   Venda: TVendaBalcao;
+  NFCe: TServicoNFCe;
 begin
   Result := Default(TResultadoVendaBalcao);
   Venda := AVenda;
@@ -70,9 +73,36 @@ begin
   for Pg in Venda.Pagamentos do
     Result.Troco := Result.Troco + Pg.Troco;
 
+  if Venda.Consumidor.Informado then
+  try
+    FLocal.GravarConsumidor(Result.NumNota, Venda.Consumidor);
+  except
+    on E: Exception do
+      Result.MensagemEnvio := 'Consumidor local (PCVENDACONSUM): ' + E.Message;
+  end;
+
+  { Etapa NFC-e entre a gravação local e o envio ao WinThor. }
+  NFCe := TServicoNFCe.Create(FConfig);
+  try
+    Result.NFCe := NFCe.Emitir(AContexto, Venda, Result.NumNota);
+  finally
+    NFCe.Free;
+  end;
+  if Result.NFCe.Autorizada then
+  try
+    FLocal.AtualizarDadosNFCe(Result.NumNota, Result.NFCe);
+  except
+    on E: Exception do
+      Result.NFCe.Mensagem := Result.NFCe.Mensagem + #13#10 +
+        'Não gravou CHAVENFCE no Firebird: ' + E.Message;
+  end;
+
   if not FConexoes.WinThorDisponivel then
   begin
-    Result.MensagemEnvio := 'O sistema está trabalhando off-line. A venda ficou no caixa e será enviada ' +
+    if Result.MensagemEnvio <> '' then
+      Result.MensagemEnvio := Result.MensagemEnvio + #13#10;
+    Result.MensagemEnvio := Result.MensagemEnvio +
+      'O sistema está trabalhando off-line. A venda ficou no caixa e será enviada ' +
       'ao WinThor pelo "W - Valida Notas".';
     Exit;
   end;
@@ -83,9 +113,14 @@ begin
     Result.NumPed := Envio.NumPed;
   except
     on E: Exception do
-      Result.MensagemEnvio := 'Erro ao gravar a venda no WinThor. Cupom/Nota: ' + IntToStr(Result.NumNota) +
+    begin
+      if Result.MensagemEnvio <> '' then
+        Result.MensagemEnvio := Result.MensagemEnvio + #13#10;
+      Result.MensagemEnvio := Result.MensagemEnvio +
+        'Erro ao gravar a venda no WinThor. Cupom/Nota: ' + IntToStr(Result.NumNota) +
         #13#10'Retorno do Sistema: ' + E.Message + #13#10#13#10 +
         'A venda ficou gravada no caixa e será enviada pelo "W - Valida Notas".';
+    end;
   end;
 end;
 
@@ -97,7 +132,6 @@ var
   Envio: TEnvioNota;
 begin
   Result := Default(TResumoValidaNotas);
-  FConexoes.ConectarWinThor;
   Notas := FLocal.NotasPendentes(ADataIni, ADataFim);
   for N in Notas do
   begin
@@ -112,7 +146,7 @@ begin
       on E: Exception do
       begin
         Inc(Result.Erros);
-        Result.Mensagens := Result.Mensagens + Format('Nota %d: %s', [N, E.Message]) + #13#10;
+        Result.Mensagens := Result.Mensagens + Format('Nota %d: %s'#13#10, [N, E.Message]);
       end;
     end;
   end;

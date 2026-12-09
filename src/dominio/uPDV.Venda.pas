@@ -121,6 +121,20 @@ type
     procedure RatearRodape;
   end;
 
+  { Retorno da emissão NFC-e (ACBr) no fechamento. }
+  TResultadoNFCe = record
+    TentouEmitir: Boolean;
+    Autorizada: Boolean;
+    Contingencia: Boolean;
+    Chave: string;
+    Protocolo: string;
+    QRCode: string;
+    Situacao: string;       // NFSAID.SITUACAONFCE
+    TipoEmissao: string;    // '1' normal, '9' contingência off-line, etc.
+    XmlPath: string;
+    Mensagem: string;
+  end;
+
   TResultadoVendaBalcao = record
     NumNota: Integer;
     Troco: Currency;
@@ -128,6 +142,7 @@ type
     NumTransVenda: Int64;
     NumPed: Int64;
     MensagemEnvio: string;
+    NFCe: TResultadoNFCe;
   end;
 
   { Resultado do envio de uma nota local ao WinThor (prc_GRAVAONLINE / ValidaNFnoOracle do 2030). }

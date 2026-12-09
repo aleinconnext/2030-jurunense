@@ -51,9 +51,23 @@ PIS 1,65% / COFINS 7,6% sobre (valor − ICMS).
   sempre para o F5 (item 3 do AGENTS.md).
 - Políticas completas (PCSIS4161, promocional, desconto a prazo) e `ConfirmaDinheiro` ficam para depois.
 
+## NFC-e (modelo 65 / ACBrNFe)
+
+No fechamento, depois de gravar o Firebird e antes do envio ao WinThor:
+1. Se `[NFCe] Habilitado=S` e o A1/CSC/PathSchemas estiverem ok no `PDV2030.ini`,
+   `TServicoNFCe.Emitir` monta o XML 65, transmite e devolve chave/protocolo/QR.
+2. Com autorização, grava `NFSAID.CHAVENFCE` / `PROTOCOLONFCE` / `QRCODENFCE` / `SITUACAONFCE`.
+3. Consumidor informado com **B** grava `PCVENDACONSUM` local (por `NUMNOTA`).
+4. Sem certificado (padrão `Habilitado=N`): a venda segue só local + WinThor; a mensagem
+   de status aparece no fechamento e em Utilitários → NFC-e → Configurações / F4.
+
+Preencha no `.ini` (nunca versionar): `Certificado`, `SenhaCertificado`, `IdCSC`, `CSC`,
+`Ambiente=H`. Schemas padrão: pasta NFe do ACBr em `D:\Delphi\componentes\ACBrLib\...`.
+
 ## Ainda não feito / a conferir
 
-- NFC-e (falta certificado A1 e CSC): CHAVENFE e campos da SEFAZ ficam nulos.
+- DANFE impresso, contingência off-line completa, cancelamento/inutilização no F4 (lista
+  de pendentes já existe; ações SEFAZ faltam).
 - TEF SiTef, cheque; vencimentos customizados.
 - Baixa de estoque: no teste 09/12/2026 o gravaonline atualizou `PCEST.QTVENDDIA` (CODPROD 28);
   o 2030 não chama PKG_ESTOQUE.

@@ -23,7 +23,8 @@ const
     'SELECT CODFILIAL, NUMCX, NUMCXFISCAL, SERIE, ESTADO, EMPRESA, CPFCNPJ, IE, ' +
     '       CONTROLARABERTURACX, CONSUMIDORFINAL, CODVENDEDOR, TIPODETEF, ' +
     '       AMBIENTE, TIPOIMPNFCE, USAVENDAASSISTIDA, VALIDARRI, PAINELTOUCH, CODCONTCLI, ' +
-    '       CANCELARITEM, CANCELARVENDA, ULTIMOCUPOMTV8 ' +
+    '       CANCELARITEM, CANCELARVENDA, ULTIMOCUPOMTV8, ' +
+    '       CODIBGECIDADE, ENDERECO, NUMERO, BAIRRO, CIDADE, CEP, TELEFONE, REGIME ' +
     '  FROM PARAMETRO';
 
 function Sim(F: TField): Boolean;
@@ -77,6 +78,14 @@ begin
     Result.UltimoCupomTV8      := UpperCase(Trim(Q.FieldByName('ULTIMOCUPOMTV8').AsString));
     if Result.UltimoCupomTV8 = '' then
       Result.UltimoCupomTV8 := 'N';
+    Result.CodIbgeCidade       := Q.FieldByName('CODIBGECIDADE').AsInteger;
+    Result.Endereco            := Trim(Q.FieldByName('ENDERECO').AsString);
+    Result.Numero              := Trim(Q.FieldByName('NUMERO').AsString);
+    Result.Bairro              := Trim(Q.FieldByName('BAIRRO').AsString);
+    Result.Cidade              := Trim(Q.FieldByName('CIDADE').AsString);
+    Result.Cep                 := Trim(Q.FieldByName('CEP').AsString);
+    Result.Telefone            := Trim(Q.FieldByName('TELEFONE').AsString);
+    Result.Regime              := UpperCase(Trim(Q.FieldByName('REGIME').AsString));
   finally
     Q.Free;
   end;

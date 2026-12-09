@@ -15,6 +15,25 @@ const
 type
   TModoSenha = (msTextoPlano, msSemValidacao);
 
+  { Seção [NFCe] do .ini. Certificado/CSC nunca vão para o git — só no PDV2030.ini local. }
+  TConfigNFCe = record
+    Habilitado: Boolean;
+    Ambiente: string;          // 'H' ou 'P'; vazio = usa PARAMETRO.AMBIENTE
+    Certificado: string;       // caminho .pfx
+    SenhaCertificado: string;
+    IdCSC: string;
+    CSC: string;
+    Serie: Integer;            // 0 = usar NUMCXFISCAL
+    PathSchemas: string;
+    PathXML: string;
+    PathPDF: string;
+    SSLLib: Integer;
+    Timeout: Integer;
+    ImprimirDANFE: Boolean;
+    function ProntoParaEmitir: Boolean;
+    function ResumoStatus: string;
+  end;
+
   TPDVConfig = class
   private
     FArquivo: string;
@@ -35,6 +54,7 @@ type
     DiasPedidosVA: Integer;
     { Gravado em NFSAID/PCNFSAID/PCPEDC.VERSAOROTINA. O 2030 grava 'PCINF2030MG.BIN <versão>'. }
     VersaoRotina: string;
+    NFCe: TConfigNFCe;
 
     constructor Create(const AArquivo: string);
     class function CarregarPadrao: TPDVConfig;
@@ -43,6 +63,32 @@ type
   end;
 
 implementation
+
+function TConfigNFCe.ProntoParaEmitir: Boolean;
+begin
+  Result := Habilitado and
+    (Trim(Certificado) <> '') and FileExists(Certificado) and
+    (Trim(SenhaCertificado) <> '') and
+    (Trim(IdCSC) <> '') and (Trim(CSC) <> '') and
+    (Trim(PathSchemas) <> '') and DirectoryExists(PathSchemas);
+end;
+
+function TConfigNFCe.ResumoStatus: string;
+begin
+  if not Habilitado then
+    Exit('NFC-e desabilitada no .ini (Habilitado=N).');
+  if Trim(Certificado) = '' then
+    Exit('Informe o caminho do certificado A1 (.pfx) em [NFCe] Certificado.');
+  if not FileExists(Certificado) then
+    Exit('Certificado A1 não encontrado: ' + Certificado);
+  if Trim(SenhaCertificado) = '' then
+    Exit('Informe SenhaCertificado no .ini.');
+  if (Trim(IdCSC) = '') or (Trim(CSC) = '') then
+    Exit('Informe IdCSC e CSC (token SEFAZ-PA) no .ini.');
+  if (Trim(PathSchemas) = '') or (not DirectoryExists(PathSchemas)) then
+    Exit('PathSchemas inválido (pasta dos XSD da NFe do ACBr).');
+  Result := 'Pronto para emitir NFC-e (homologação/produção conforme Ambiente).';
+end;
 
 constructor TPDVConfig.Create(const AArquivo: string);
 begin
@@ -92,6 +138,25 @@ begin
     DiasPedidosVA := Ini.ReadInteger('PDV', 'DiasPedidosVA', 30);
     { PCPEDC aceita 40; PCNFSAID só 20 — o gravaonline corta em 20 no INSERT da nota. }
     VersaoRotina := Copy(Ini.ReadString('WinThor', 'VersaoRotina', VERSAO_ROTINA_PADRAO), 1, 40);
+
+    NFCe.Habilitado := SameText(Ini.ReadString('NFCe', 'Habilitado', 'N'), 'S');
+    NFCe.Ambiente := UpperCase(Trim(Ini.ReadString('NFCe', 'Ambiente', 'H')));
+    NFCe.Certificado := Trim(Ini.ReadString('NFCe', 'Certificado', ''));
+    NFCe.SenhaCertificado := Ini.ReadString('NFCe', 'SenhaCertificado', '');
+    NFCe.IdCSC := Trim(Ini.ReadString('NFCe', 'IdCSC', ''));
+    NFCe.CSC := Trim(Ini.ReadString('NFCe', 'CSC', ''));
+    NFCe.Serie := Ini.ReadInteger('NFCe', 'Serie', 0);
+    NFCe.PathSchemas := Trim(Ini.ReadString('NFCe', 'PathSchemas',
+      'D:\Delphi\componentes\ACBrLib\Exemplos\ACBrDFe\Schemas\NFe'));
+    NFCe.PathXML := Trim(Ini.ReadString('NFCe', 'PathXML', ''));
+    NFCe.PathPDF := Trim(Ini.ReadString('NFCe', 'PathPDF', ''));
+    NFCe.SSLLib := Ini.ReadInteger('NFCe', 'SSLLib', 4);
+    NFCe.Timeout := Ini.ReadInteger('NFCe', 'Timeout', 30000);
+    NFCe.ImprimirDANFE := SameText(Ini.ReadString('NFCe', 'ImprimirDANFE', 'N'), 'S');
+    if NFCe.PathXML = '' then
+      NFCe.PathXML := IncludeTrailingPathDelimiter(ExtractFilePath(FArquivo)) + 'nfce\xml';
+    if NFCe.PathPDF = '' then
+      NFCe.PathPDF := IncludeTrailingPathDelimiter(ExtractFilePath(FArquivo)) + 'nfce\pdf';
   finally
     Ini.Free;
   end;

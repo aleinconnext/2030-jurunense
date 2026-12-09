@@ -31,7 +31,8 @@ uses
   uPDV.Repo.Produtos, uPDV.UI.Tema, uPDV.UI.VendaAssistida, uPDV.UI.Fechamento, uPDV.UI.LocalizarProduto,
   uPDV.UI.PesquisaPreco, uPDV.UI.ProdutosConfirmados, uPDV.UI.ValorCaixa, uPDV.UI.Sangria, uPDV.UI.Suprimento,
   uPDV.UI.CaixaSuspenso, uPDV.Servico.Login, uPDV.Repo.Importacao, uPDV.Repo.Exportacao, uPDV.UI.Importacao,
-  uPDV.Repo.PedidoVA, uPDV.UI.ReimpressaoVA, uPDV.UI.Autorizacao, uPDV.UI.EscolherCarga;
+  uPDV.Repo.PedidoVA, uPDV.UI.ReimpressaoVA, uPDV.UI.Autorizacao, uPDV.UI.EscolherCarga,
+  uPDV.UI.ConfigNFCe, uPDV.UI.ControleNFCe;
 
 type
   TFrmPrincipal = class(TForm)
@@ -327,6 +328,8 @@ type
     procedure sbSTATUS_CONNECTClick(Sender: TObject);
     procedure VendaAssistida1Click(Sender: TObject);
     procedure ReconectarnoOracle1Click(Sender: TObject);
+    procedure ControleNFCe1Click(Sender: TObject);
+    procedure ConfiguracoesNFCe1Click(Sender: TObject);
   public
     destructor Destroy; override;
     { Cria a tela como formulário principal da aplicação (Application.Run fica no .dpr). }
@@ -369,6 +372,8 @@ begin
   CancelarltimoItem2.OnClick := CancelarltimoItem1Click;
   AtualizarDados2.OnClick := AtualizarDados1Click;
   Ativarcargacompleta1.OnClick := Ativarcargacompleta1Click;
+  ControleNFCe2.OnClick := ControleNFCe1Click;
+  ConfiguraesNFCe1.OnClick := ConfiguracoesNFCe1Click;
   Ativarcargacompleta1.Caption := 'Forçar carga (escolher grupos)...';
   ReimpressodaVendaAssistida2.OnClick := ReimpressodaVendaAssistida1Click;
   Produto1.OnClick := act_PesquisarProdutoExecute;
@@ -735,7 +740,8 @@ begin
 
   if FItens.Count = 0 then
   begin
-    AvisarIndisponivel('U', 'Controle NFC-e');
+    { SpeedButton20 sem venda aberta: no 2030 abre Controle NFC-e (TipoDocFiscal < 5). }
+    ControleNFCe1Click(Self);
     Exit;
   end;
 
@@ -1107,7 +1113,7 @@ begin
     VK_F4:
       begin
         Key := 0;
-        AvisarIndisponivel('F4', 'Controle NFC-e');
+        ControleNFCe1Click(Self);
       end;
     VK_F7:
       begin
@@ -1503,6 +1509,20 @@ begin
     FAbrindoVA := False;
     AtualizarStatus;
   end;
+end;
+
+procedure TFrmPrincipal.ControleNFCe1Click(Sender: TObject);
+begin
+  { F4 / SpeedButton20 sem venda / menu Controle NFC-e. }
+  TFrmControleNFCe.Executar(FConfig, FConexoes, FContexto);
+  FocarCampo(edCODBARRA);
+end;
+
+procedure TFrmPrincipal.ConfiguracoesNFCe1Click(Sender: TObject);
+begin
+  { Utilitários → NFC-e → Configurações (uFrmConfiguracaoNFCe / artigo TOTVS). }
+  TFrmConfigNFCe.Executar(FConfig);
+  FocarCampo(edCODBARRA);
 end;
 
 end.

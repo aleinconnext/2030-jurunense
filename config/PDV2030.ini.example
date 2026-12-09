@@ -30,3 +30,29 @@ DiasPedidosVA=30
 ; Identificação gravada em NFSAID/PCNFSAID/PCPEDC.VERSAOROTINA nas vendas enviadas ao WinThor.
 ; O 2030 grava 'PCINF2030MG.BIN <versão>'. PCNFSAID no Oracle limita a 20 chars.
 VersaoRotina=PDV2030-JURUNENSE0.3
+
+[NFCe]
+; Emissão NFC-e modelo 65 via ACBrNFe no fechamento da venda de balcão.
+; Com Habilitado=N (padrão) a venda grava/envia como hoje, sem chamar a SEFAZ.
+; Quando tiver o A1 e o CSC de homologação da SEFAZ-PA, preencha e mude para S.
+Habilitado=N
+; H = homologação | P = produção (se vazio, usa PARAMETRO.AMBIENTE)
+Ambiente=H
+; Caminho do certificado A1 (.pfx). Nunca versione o .pfx nem a senha.
+Certificado=
+SenhaCertificado=
+; CSC (Código de Segurança do Contribuinte) e Id do token na SEFAZ-PA
+IdCSC=
+CSC=
+; Série da NFC-e (número). Se vazio, usa NUMCXFISCAL do caixa.
+Serie=
+; Schemas XSD do ACBr (pasta NFe). Ajuste se o ACBr estiver em outro disco.
+PathSchemas=D:\Delphi\componentes\ACBrLib\Exemplos\ACBrDFe\Schemas\NFe
+; Pastas de saída (criadas se não existirem). Relativas à pasta do .exe se vazias = bin\nfce\...
+PathXML=
+PathPDF=
+; SSLLib ACBr: 1=OpenSSL | 4=WinCrypt (recomendado no Windows com A1 em arquivo)
+SSLLib=4
+Timeout=30000
+; S = tenta imprimir DANFE após autorização (requer componente/impressora; por enquanto só gera XML)
+ImprimirDANFE=N

@@ -119,10 +119,10 @@ Padrões: forms sem data-aware (preenchidos pelo código); SQL só nos repositó
 (`Conexoes.Local`/`Conexoes.WinThor` StartTransaction/Commit/Rollback); `EPDVErro` para erros de negócio;
 mensagens literais iguais às do 2030.
 
-Compilar (cmd no PC, pasta `src`):
+Compilar (cmd no PC, pasta `src`; inclui DCUs do ACBrNFe):
 ```
 call "C:\Program Files (x86)\Embarcadero\Studio\22.0\bin\rsvars.bat"
-dcc32 -B -Q -NSSystem;Xml;Data;Datasnap;Web;Soap;Vcl;Vcl.Imaging;Vcl.Touch;Vcl.Samples;Vcl.Shell;Winapi;System.Win;Data.Win;Bde -U"C:\Program Files (x86)\Embarcadero\Studio\22.0\lib\win32\release" -E..\bin -NU..\dcu PDV2030.dpr
+dcc32 -B -Q -NSSystem;Xml;Data;Datasnap;Web;Soap;Vcl;Vcl.Imaging;Vcl.Touch;Vcl.Samples;Vcl.Shell;Winapi;System.Win;Data.Win;Bde -U"C:\Program Files (x86)\Embarcadero\Studio\22.0\lib\win32\release;D:\Delphi\componentes\ACBrLib\Lib\Delphi\LibD28\Win32\Release" -E..\bin -NU..\dcu PDV2030.dpr
 ```
 
 ---
@@ -172,9 +172,9 @@ Pronto (compila limpo; **ainda não testado de verdade pelo usuário**):
    Ainda falta: políticas PCSIS4161, ConfirmaDinheiro (VA), vencimentos customizados, reimpressão com senha.
 3. ~~**PCMEIOSPAGTO** local~~: venda (`Cupom Fiscal`) e sangria/suprimento (`Comprovante Nao Fiscal`) alimentam
    a tabela; o F5 já exportava.
-4. **NFC-e** com ACBrNFe: emissão, DANFE, contingência, F4 Controle NFC-e (ufrmControleNFCE), cancelamento,
-   PCVENDACONSUM local, impressão de comprovantes (sangria/suprimento/reimpressão). **Bloqueado**: certificado A1 e CSC
-   de homologação da SEFAZ-PA (o usuário vai fornecer).
+4. **NFC-e** com ACBrNFe: estrutura no fechamento (`uPDV.Servico.NFCe`, `[NFCe]` no .ini, F4 Controle, Configurações,
+   PCVENDACONSUM local, grava `CHAVENFCE`). **Ainda falta** A1+CSC de homologação SEFAZ-PA no .ini para transmitir;
+   DANFE impresso, contingência completa, cancelar/inutilizar no F4 e comprovantes.
 5. **TEF SiTef** (F9 no fechamento, uFrmCliSiTefInterativo, ufrmMeiosPagto, cancelamento e administrativo).
    **Bloqueado**: ambiente SiTef de testes (IP, empresa, terminal).
 6. F5: parâmetros PCFILIAL→PARAMETRO, PCCest, DOTZ/POS, PCLIMCREDCOB, PCESTCRCOMPENSACAO.
