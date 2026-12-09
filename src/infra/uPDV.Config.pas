@@ -8,6 +8,9 @@ interface
 uses
   System.SysUtils, System.IniFiles;
 
+const
+  VERSAO_ROTINA_PADRAO = 'PDV2030-JURUNENSE 0.3';
+
 type
   TModoSenha = (msTextoPlano, msSemValidacao);
 
@@ -29,6 +32,8 @@ type
 
     ModoSenha: TModoSenha;
     DiasPedidosVA: Integer;
+    { Gravado em NFSAID/PCNFSAID/PCPEDC.VERSAOROTINA. O 2030 grava 'PCINF2030MG.BIN <versão>'. }
+    VersaoRotina: string;
 
     constructor Create(const AArquivo: string);
     class function CarregarPadrao: TPDVConfig;
@@ -84,6 +89,7 @@ begin
     else
       ModoSenha := msTextoPlano;
     DiasPedidosVA := Ini.ReadInteger('PDV', 'DiasPedidosVA', 30);
+    VersaoRotina := Ini.ReadString('WinThor', 'VersaoRotina', VERSAO_ROTINA_PADRAO);
   finally
     Ini.Free;
   end;

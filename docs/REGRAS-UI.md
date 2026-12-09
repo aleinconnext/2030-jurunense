@@ -57,7 +57,8 @@ Também foram retirados: o botão e o menu de desenvolvedor, memos ocultos de de
 | Tela original | Unit nova | Situação na PoC |
 |---|---|---|
 | `frm00002` (Unt00002) – login | `uPDV.UI.Login` | Matrícula, senha, base; F6 Entrar, F7 Cancelar. F8 Parâmetros e F2 Conf.Senha desabilitados |
-| `frm00001` (Unt00001) – tela de venda | `uPDV.UI.Principal` | Layout completo. Menu do botão direito: Ctrl+E (venda assistida) e "Reconectar" funcionando. Venda de balcão na etapa 3 |
+| `frm00001` (Unt00001) – tela de venda | `uPDV.UI.Principal` | Layout completo. Menu do botão direito: Ctrl+E (venda assistida), "Reconectar", S (fechar venda) e W (validar notas) funcionando |
+| `frm00300` (Unt00300) – fechamento da venda | `uPDV.UI.Fechamento` | Vl. Pago (P), formas F1..F10 da barra (F1-D dinheiro, F2-CHP, F3-CAR...), U cancelar. Desconto (D), frete (F), despesas (E), F8 Flexível e F9 TEF ainda avisam "não disponível". `DBGrid1` virou `TStringGrid` (RxLib depois) e `dbchkNFPaulista` fica oculto (não se aplica ao PA) |
 | `fVendaAssistida` | `uPDV.UI.VendaAssistida` | Localizar (L), Finalizar (F), Cancelar (U). Outros botões desabilitados |
 
 ## Como as telas são geradas

@@ -7,10 +7,13 @@
 
   Dados da venda vêm do banco local (Firebird), como no 2030: produto por código de barras (ou código),
   plano de pagamento, cliente, vendedor e cobrança. Funciona sem o WinThor.
-  Venda de balcão (etapa 3, em andamento): os itens ficam em memória; gravação em NFSAID/SAIDAI,
-  pagamento e NFC-e vêm nas próximas etapas.
-  Menu: "Consultar Pedido de Venda Assistida" (Ctrl+E), "Cancelar Venda", "Cancelar Último Item",
-  "Atualizar Dados" (F5) e "Reconectar". Os demais ficam desabilitados até a etapa correspondente. }
+  Venda de balcão: os itens ficam em memória até o fechamento (S / botão Salvar), que abre a tela de
+  fechamento (frm00300). Lá a venda é gravada no Firebird (NFSAID, SAIDAI, NFBASE, CRECEBER) e, com o
+  WinThor no ar, enviada ao Oracle como o prc_GRAVAONLINE do 2030. W valida (reenvia) as notas do dia
+  que ficaram sem envio, como o ValidaNFnoOracle. NFC-e ainda não é emitida. Ver docs/VENDA-BALCAO.md.
+  Menu: "Consultar Pedido de Venda Assistida" (Ctrl+E), "Fechar Venda", "Cancelar Venda", "Cancelar
+  Último Item", "Atualizar Dados" (F5), "Valida Notas no Oracle" e "Reconectar". Os demais ficam
+  desabilitados até a etapa correspondente. }
 
 interface
 
@@ -18,14 +21,8 @@ uses
   Winapi.Windows, Winapi.Messages, System.SysUtils, System.Classes, System.Types, System.UITypes, Vcl.Graphics,
   Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Buttons, Vcl.ComCtrls, Vcl.Menus,
   System.Generics.Collections,
-  uPDV.Tipos, uPDV.Config, uPDV.Conexoes, uPDV.Repo.Cadastros, uPDV.UI.Tema, uPDV.UI.VendaAssistida;
-
-type
-  TItemVenda = record
-    Produto: TProdutoVenda;
-    Qtde: Double;
-    Total: Currency;
-  end;
+  uPDV.Tipos, uPDV.Venda, uPDV.Config, uPDV.Conexoes, uPDV.Repo.Cadastros, uPDV.Servico.VendaBalcao,
+  uPDV.UI.Tema, uPDV.UI.VendaAssistida, uPDV.UI.Fechamento;
 
 type
   TFrmPrincipal = class(TForm)
@@ -267,7 +264,13 @@ type
     FQtde: Double;
     FNumRegiao: Integer;
     FCliente: TClienteVenda;
+    FCodVend: Integer;
+    FHoraInicio: TDateTime;
+    FServicoVenda: TServicoVendaBalcao;
     procedure CarregarDados;
+    procedure FecharVenda1Click(Sender: TObject);
+    procedure ValidaNotasnoOracle1Click(Sender: TObject);
+    function MontarVenda: TVendaBalcao;
     procedure CarregarCliente(ACodCli: Integer);
     procedure CarregarVendedor(ACodVend: Integer);
     procedure SelecionarPlano(ACodPlPag: Integer);
@@ -336,6 +339,10 @@ begin
   CancelarCupom2.OnClick := CancelarCupom1Click;
   CancelarltimoItem2.OnClick := CancelarltimoItem1Click;
   AtualizarDados2.OnClick := AtualizarDados1Click;
+  FecharVenda2.OnClick := FecharVenda1Click;
+  SpeedButton19.OnClick := FecharVenda1Click;
+  SpeedButton20.OnClick := CancelarCupom1Click;
+  ValidaNotasnoOracle2.OnClick := ValidaNotasnoOracle1Click;
   edCODBARRA.OnKeyDown := edCODBARRAKeyDown;
   edCODBARRA.OnKeyPress := edCODBARRAKeyPress;
   DBEdit5.OnExit := DBEdit5Exit;
@@ -352,6 +359,7 @@ begin
   Caption := 'PDV 2030 - ' + FContexto.Parametros.Empresa;
   FCadastros := TRepoCadastros.Create(FConexoes);
   FItens := TList<TItemVenda>.Create;
+  FServicoVenda := TServicoVendaBalcao.Create(FConfig, FConexoes);
   CarregarDados;
   NovaVenda;
   AtualizarStatus;
@@ -360,6 +368,7 @@ end;
 destructor TFrmPrincipal.Destroy;
 begin
   FItens.Free;
+  FServicoVenda.Free;
   FCadastros.Free;
   inherited;
 end;
@@ -416,6 +425,7 @@ end;
 
 procedure TFrmPrincipal.CarregarVendedor(ACodVend: Integer);
 begin
+  FCodVend := ACodVend;
   dbRca.Text := IntToStr(ACodVend);
   dbtRCA.Caption := FCadastros.NomeVendedor(ACodVend);
 end;
@@ -426,6 +436,7 @@ var
 begin
   FItens.Clear;
   FQtde := 1;
+  FHoraInicio := 0;
   CarregarCliente(FContexto.Parametros.ConsumidorFinal);
   Vend := FContexto.Parametros.CodVendedor;
   if Vend <= 0 then
@@ -498,7 +509,9 @@ begin
     Exit;
   end;
   Item.Qtde := FQtde;
-  Item.Total := Round(Item.Produto.PVenda * FQtde * 100) / 100;
+  Item.Total := ArredondaValor(Item.Produto.PVenda * FQtde);
+  if FItens.Count = 0 then
+    FHoraInicio := Now; // NFSAID.HORAINICIO: hora do primeiro item, como no 2030
   FItens.Add(Item);
 
   dbDescProduto.Text := Item.Produto.Descricao;
@@ -616,12 +629,14 @@ begin
     '  A      abrir venda (vai para o código de barras)'#13#10 +
     '  E      cliente        R  vendedor'#13#10 +
     '  U      cancelar venda   Esc  limpar o campo'#13#10 +
+    '  S      fechar a venda (pagamento)'#13#10 +
+    '  W      validar/enviar ao WinThor as notas do dia'#13#10 +
     '  F5     atualizar dados'#13#10 +
     '  Ctrl+E consultar pedido de venda assistida'#13#10#13#10 +
     'Ainda não disponíveis nesta versão'#13#10 +
     '  P localizar produto, C pesquisar preço, F profissional, D desconto,'#13#10 +
     '  T suspender, G gaveta, J sangria, O suprimento, Q/H cheque,'#13#10 +
-    '  M parâmetros, W validar notas, F4 controle NFC-e, F7 produtos confirmados,'#13#10 +
+    '  M parâmetros, F4 controle NFC-e, F7 produtos confirmados,'#13#10 +
     '  F10 início do dia, Ctrl+O orçamento, Ctrl+F12 consultar pedidos, Ctrl+X leitura X'#13#10#13#10 +
     'Botão direito do mouse: menu principal.',
     mtInformation, [mbOK], 0);
@@ -718,12 +733,107 @@ begin
     'Q': AvisarIndisponivel('Q', 'Emitir cheque');
     'H': AvisarIndisponivel('H', 'Consulta cheque');
     'M': AvisarIndisponivel('M', 'Parâmetros');
-    'W': AvisarIndisponivel('W', 'Validar notas no WinThor');
-    'I', 'S', 'L', 'B', 'N': AvisarIndisponivel(UpCase(Key), 'Atalho do 2030');
+    'S': FecharVenda1Click(Self);
+    'W': ValidaNotasnoOracle1Click(Self);
+    'I', 'L', 'B', 'N': AvisarIndisponivel(UpCase(Key), 'Atalho do 2030');
   else
     Exit;
   end;
   Key := #0;
+end;
+
+function TFrmPrincipal.MontarVenda: TVendaBalcao;
+var
+  I: Integer;
+begin
+  Result := Default(TVendaBalcao);
+  Result.CodCli := FCliente.CodCli;
+  Result.CodVend := FCodVend;
+  Result.CodSup := FCadastros.SupervisorDoVendedor(FCodVend);
+  I := DBLookupComboBox1.ItemIndex;
+  if (I >= 0) and (I <= High(FPlanos)) then
+    Result.CodPlPag := FPlanos[I].CodPlPag
+  else
+    Result.CodPlPag := FCliente.CodPlPag;
+  Result.CodCob := FCliente.CodCob;
+  if Result.CodCob = '' then
+    Result.CodCob := 'D';
+  Result.NumRegiao := FNumRegiao;
+  Result.Itens := FItens.ToArray;
+  Result.HoraInicio := FHoraInicio;
+  if Result.HoraInicio = 0 then
+    Result.HoraInicio := Now;
+end;
+
+procedure TFrmPrincipal.FecharVenda1Click(Sender: TObject);
+var
+  Venda: TVendaBalcao;
+  Res: TResultadoVendaBalcao;
+  Msg: string;
+begin
+  { S / Salvar: SpeedButton19Click do 2030 -> abre o frm00300 (fechamento). }
+  if FItens.Count = 0 then
+  begin
+    MessageDlg('Nenhum item lançado na venda.', mtInformation, [mbOK], 0);
+    Exit;
+  end;
+  if FCliente.CodCli <= 0 then
+  begin
+    MessageDlg('Informe um cliente cadastrado no banco local (E).', mtWarning, [mbOK], 0);
+    FocarCampo(DBEdit5);
+    Exit;
+  end;
+  if FCodVend <= 0 then
+  begin
+    MessageDlg('Informe o vendedor (R).', mtWarning, [mbOK], 0);
+    FocarCampo(dbRca);
+    Exit;
+  end;
+  Venda := MontarVenda;
+  if not TFrmFechamento.Executar(FServicoVenda, FCadastros, FContexto, Venda, FCliente.Cliente, Res) then
+  begin
+    FocarCampo(edCODBARRA);
+    Exit;
+  end;
+  Msg := Format('Venda gravada. Cupom/Nota: %d', [Res.NumNota]);
+  if Res.Troco > 0 then
+    Msg := Msg + #13#10#13#10 + 'TROCO: R$ ' + FormatFloat(',0.00', Res.Troco);
+  if Res.EnviadaWinThor then
+    MessageDlg(Msg, mtInformation, [mbOK], 0)
+  else
+    MessageDlg(Msg + #13#10#13#10 + Res.MensagemEnvio, mtWarning, [mbOK], 0);
+  NovaVenda;
+  AtualizarStatus;
+end;
+
+procedure TFrmPrincipal.ValidaNotasnoOracle1Click(Sender: TObject);
+var
+  R: TResumoValidaNotas;
+  Msg: string;
+begin
+  { W: ValidaNFnoOracle do 2030. Por segurança só as notas do dia (a base local pode ter vendas antigas). }
+  if not FConexoes.WinThorDisponivel then
+  begin
+    MessageDlg('WinThor fora do ar. Reconecte (botão direito > Reconectar) e tente de novo.',
+      mtWarning, [mbOK], 0);
+    Exit;
+  end;
+  Screen.Cursor := crHourGlass;
+  try
+    R := FServicoVenda.ValidarNotas(FContexto, Date, Date);
+  finally
+    Screen.Cursor := crDefault;
+  end;
+  Msg := Format('Validação de notas do dia %s'#13#10#13#10 +
+    'Verificadas: %d'#13#10'Enviadas ao WinThor: %d'#13#10'Já estavam no WinThor: %d'#13#10'Com erro: %d',
+    [FormatDateTime('dd/mm/yyyy', Date), R.Verificadas, R.Enviadas, R.JaExistiam, R.Erros]);
+  if R.Mensagens <> '' then
+    Msg := Msg + #13#10#13#10 + R.Mensagens;
+  if R.Erros > 0 then
+    MessageDlg(Msg, mtWarning, [mbOK], 0)
+  else
+    MessageDlg(Msg, mtInformation, [mbOK], 0);
+  AtualizarStatus;
 end;
 
 procedure TFrmPrincipal.FormCloseQuery(Sender: TObject; var CanClose: Boolean);

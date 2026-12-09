@@ -42,6 +42,7 @@ MAPA = {
     'TRxRichEdit':       ('TRichEdit', {'HideScrollBars', 'HideSelection', 'ReadOnly', 'ScrollBars'}, []),
     'TDBLookupComboBox': ('TComboBox', set(), [('Style', 'csDropDownList')]),
     'TDBGrid':           ('TStringGrid', set(), []),
+    'TDBCheckBox':       ('TCheckBox', {'Caption'}, []),
 }
 GRID_OPCOES = '[goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goColSizing, goRowSelect]'
 
@@ -188,8 +189,19 @@ def aj_va(r):
         ds.setp(k, v)
     r.children[i:i + 1] = [lbl, ed, bt, ds]
 
+def aj_fechamento(r):
+    # logo do fornecedor (scbxLogoPCSistemas/Image1) -> logo Jurunense; NF Paulista não se aplica ao PA (fica oculto)
+    img = achar(r, 'Image1')
+    linhas, n = png_hex(LOGO, 101)
+    img.props = [(k, v) for k, v in img.props if k not in ('Picture.Data', 'AutoSize')]
+    img.setp('Proportional', 'True'); img.setp('Center', 'True')
+    img.props.append(('Picture.Data', linhas))
+    achar(r, 'dbchkNFPaulista').setp('Visible', 'False')
+
 if __name__ == '__main__':
     out = sys.argv[1]
+    processar('Unt00300.dfm', 'FrmFechamento', 'TFrmFechamento', ['spfechar', 'Label8'],
+              aj_fechamento, out + '/uPDV.UI.Fechamento')
     processar('Unt00001.dfm', 'FrmPrincipal', 'TFrmPrincipal',
               ['btnDesenvolvedor', 'poupMenuDesenvolvimento', 'Memo1', 'MemoComandoECF', 'SpeedButton1', 'reDadosTEF'],
               aj_principal, out + '/uPDV.UI.Principal')

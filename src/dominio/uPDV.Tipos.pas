@@ -32,6 +32,7 @@ type
     UsaVendaAssistida: Boolean;
     ValidarRI: Boolean;
     PainelTouch: Boolean;
+    CodContCli: Integer;  // PARAMETRO.CODCONTCLI -> NFSAID.CODCONT / NFBASE.CODCONT (101 na venda conferida)
   end;
 
   TOperador = record

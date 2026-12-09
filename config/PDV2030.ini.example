@@ -25,3 +25,8 @@ VendorLib=C:\instantclient_19_28\oci.dll
 ModoSenha=TextoPlano
 ; Dias para trás na busca de pedidos de venda assistida pendentes
 DiasPedidosVA=30
+
+[WinThor]
+; Identificação gravada em NFSAID/PCNFSAID/PCPEDC.VERSAOROTINA nas vendas enviadas ao WinThor.
+; O 2030 grava 'PCINF2030MG.BIN <versão>'. Padrão do PDV novo: PDV2030-JURUNENSE <versão>.
+VersaoRotina=PDV2030-JURUNENSE 0.3

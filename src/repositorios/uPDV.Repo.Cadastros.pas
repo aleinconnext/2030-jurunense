@@ -9,22 +9,9 @@ interface
 
 uses
   System.SysUtils, System.DateUtils, Data.DB, FireDAC.Stan.Param, FireDAC.Comp.Client,
-  uPDV.Tipos, uPDV.Conexoes;
+  uPDV.Tipos, uPDV.Venda, uPDV.Conexoes;
 
 type
-  TProdutoVenda = record
-    CodProd: Integer;
-    Descricao: string;
-    CodBarra: string;
-    Embalagem: string;
-    Unidade: string;
-    QtUnit: Double;
-    PVenda: Currency;      // preço já considerando oferta vigente
-    EmOferta: Boolean;
-    AceitaFracao: Boolean;
-    ProibidaVenda: Boolean;
-  end;
-
   TPlanoPagto = record
     CodPlPag: Integer;
     Descricao: string;
@@ -41,8 +28,17 @@ type
     CodCob: string;
     CodVend: Integer;
     NumRegiao: Integer;
+    CodPraca: Integer;
     Bloqueado: Boolean;
   end;
+
+  TCobranca = record
+    CodCob: string;
+    Descricao: string;
+    CodCobSefaz: string;
+    Cartao: Boolean;
+  end;
+  TCobrancas = TArray<TCobranca>;
 
   TRepoCadastros = class
   private
@@ -57,6 +53,10 @@ type
     function BuscarCliente(ACodCli: Integer; out ACliente: TClienteVenda): Boolean;
     function NomeVendedor(ACodVend: Integer): string;
     function DescricaoCobranca(const ACodCob: string): string;
+    function BuscarCobranca(const ACodCob: string; out ACobranca: TCobranca): Boolean;
+    function ListarCobrancas: TCobrancas;
+    { Supervisor do vendedor (EMPREGADO.CODSUP), gravado em NFSAID.CODSUP e CRECEBER.CODSUP. }
+    function SupervisorDoVendedor(ACodVend: Integer): Integer;
     { Região de preço padrão: PARAMETRO.NUMREGIAOTRIBUTACAO; se vazio, a menor região da TABPR. }
     function RegiaoPadrao: Integer;
   end;
@@ -64,10 +64,17 @@ type
 implementation
 
 const
+  { Além do que a tela mostra, traz custos (ESTOQUE) e tributação (TABPR/TRIBUTACAO), que o 2030 grava em SAIDAI. }
   CAMPOS_PRODUTO =
     'SELECT PRODUTO.CODPROD, PRODUTO.DESCRICAO, EMBALAGEM.CODBARRA, EMBALAGEM.EMBALAGEM, ' +
     '       EMBALAGEM.UNIDADE, EMBALAGEM.QTUNIT, EMBALAGEM.PVENDA, EMBALAGEM.POFERTA, ' +
-    '       EMBALAGEM.DTOFERTAINI, EMBALAGEM.DTOFERTAFIM, PRODUTO.ACEITAVENDAFRACAO, PRODUTO.PROIBIDAVENDA ' +
+    '       EMBALAGEM.DTOFERTAINI, EMBALAGEM.DTOFERTAFIM, PRODUTO.ACEITAVENDAFRACAO, PRODUTO.PROIBIDAVENDA, ' +
+    '       ESTOQUE.CUSTOCONT, ESTOQUE.CUSTOREAL, ESTOQUE.CUSTOFIN, ESTOQUE.CUSTOREP, ESTOQUE.CUSTOULTENT, ' +
+    '       TABPR.CODST, TRIBUTACAO.SITTRIBUT, TRIBUTACAO.ALIQICMS, TRIBUTACAO.ALIQICMS1, TRIBUTACAO.ALIQICMS2, ' +
+    '       TRIBUTACAO.PERBASERED, TRIBUTACAO.CODFISCALEST, TRIBUTACAO.CODICMTAB, TRIBUTACAO.PERCTRIBUTOS, ' +
+    '       TRIBUTACAO.CODECFREDUZIDO, TRIBUTACAO.IVA, TRIBUTACAO.PAUTA, TRIBUTACAO.PERCBASEREDST, ' +
+    '       TRIBUTACAO.PERDESCCUSTO, PRODUTO.PESO, PRODUTO.VOLUME, PRODUTO.NBM, PRODUTO.CODCEST, ' +
+    '       PRODUTO.PERPIS, PRODUTO.PERCOFINS, PRODUTO.CODSITTRIBPISCOFINS, PRODUTO.PCOMREP1 ' +
     '  FROM PRODUTO, ESTOQUE, TRIBUTACAO, EMBALAGEM, TABPR ' +
     ' WHERE PRODUTO.CODPROD = ESTOQUE.CODPROD ' +
     '   AND ESTOQUE.CODFILIAL = :CODFILIAL ' +
@@ -86,7 +93,7 @@ const
     ' WHERE CODPLPAG <> -1 AND COALESCE(TIPOPRAZO, '''') <> ''G'' ORDER BY CODPLPAG';
 
   SQL_CLIENTE =
-    'SELECT CODCLI, CLIENTE, CPFCNPJ, VLDISP, CODPLPAG, CODCOB, CODVEND, NUMREGIAO, BLOQ ' +
+    'SELECT CODCLI, CLIENTE, CPFCNPJ, VLDISP, CODPLPAG, CODCOB, CODVEND, NUMREGIAO, CODPRACA, BLOQ ' +
     '  FROM CLIENTE WHERE CODCLI = :CODCLI';
 
   SQL_RCA =
@@ -94,6 +101,8 @@ const
     '   AND COALESCE(SITUACAO_RCA, ''A'') = ''A''';
 
   SQL_COBRANCA = 'SELECT DESCRICAO FROM COBRANCA WHERE CODCOB = :CODCOB';
+  SQL_COBRANCA_DADOS = 'SELECT CODCOB, DESCRICAO, CODCOBSEFAZ, CARTAO FROM COBRANCA';
+  SQL_SUPERVISOR = 'SELECT CODSUP FROM EMPREGADO WHERE CODVEND = :CODVEND AND CODVEND > 0';
 
   SQL_REGIAO_PARAM = 'SELECT NUMREGIAOTRIBUTACAO FROM PARAMETRO';
   SQL_REGIAO_TABPR = 'SELECT MIN(NUMREGIAO) FROM TABPR';
@@ -102,6 +111,49 @@ constructor TRepoCadastros.Create(AConexoes: TConexoes);
 begin
   inherited Create;
   FConexoes := AConexoes;
+end;
+
+{ Tributação do item como o 2030 grava em SAIDAI: na venda real conferida, CODST 5 (SITTRIBUT 00) gravou
+  PERICM 19, CODECF '1900' e CFOP 5102; CODST 6 (SITTRIBUT 60, ST) gravou PERICM 0, CODECF 'FF' e CFOP 5405. }
+procedure LerTributacao(Q: TFDQuery; var P: TProdutoVenda);
+var
+  Sit: string;
+begin
+  P.CodSt := Q.FieldByName('CODST').AsInteger;
+  Sit := Trim(Q.FieldByName('SITTRIBUT').AsString);
+  if Length(Sit) > 2 then
+    Sit := Copy(Sit, Length(Sit) - 1, 2);
+  P.SitTribut := Sit;
+  P.PerBaseRed := Q.FieldByName('PERBASERED').AsFloat;
+  if (Sit = '00') or (Sit = '20') or (Sit = '') then
+  begin
+    P.PerIcm := Q.FieldByName('ALIQICMS').AsFloat;
+    if P.PerIcm <= 0 then
+      P.PerIcm := Q.FieldByName('ALIQICMS1').AsFloat;
+  end
+  else
+    P.PerIcm := 0;
+  if Sit <> '20' then
+    P.PerBaseRed := 0;
+  P.CodFiscal := Q.FieldByName('CODFISCALEST').AsInteger;
+  P.CodIcmTab := Q.FieldByName('CODICMTAB').AsFloat;
+  P.PercTributos := Q.FieldByName('PERCTRIBUTOS').AsFloat;
+  if P.PercTributos <= 0 then
+    P.PercTributos := P.CodIcmTab;
+  P.CodEcf := Trim(Q.FieldByName('CODECFREDUZIDO').AsString);
+  if P.CodEcf = '' then
+  begin
+    if P.PerIcm > 0 then
+      P.CodEcf := FormatFloat('0000', P.PerIcm * 100)
+    else
+      P.CodEcf := 'FF';
+  end;
+  P.Iva := Q.FieldByName('IVA').AsFloat;
+  P.AliqIcms1 := Q.FieldByName('ALIQICMS1').AsFloat;
+  P.AliqIcms2 := Q.FieldByName('ALIQICMS2').AsFloat;
+  P.Pauta := Q.FieldByName('PAUTA').AsFloat;
+  P.PercBaseRedSt := Q.FieldByName('PERCBASEREDST').AsFloat;
+  P.PerDescCusto := Q.FieldByName('PERDESCCUSTO').AsFloat;
 end;
 
 function TRepoCadastros.LerProduto(Q: TFDQuery): TProdutoVenda;
@@ -117,8 +169,25 @@ begin
   Result.Unidade := Trim(Q.FieldByName('UNIDADE').AsString);
   Result.QtUnit := Q.FieldByName('QTUNIT').AsFloat;
   Result.PVenda := Q.FieldByName('PVENDA').AsCurrency;
+  Result.CodBarraNum := Q.FieldByName('CODBARRA').AsFloat;
+  Result.PTabela := Q.FieldByName('PVENDA').AsCurrency;
   Result.AceitaFracao := UpperCase(Trim(Q.FieldByName('ACEITAVENDAFRACAO').AsString)) = 'S';
   Result.ProibidaVenda := UpperCase(Trim(Q.FieldByName('PROIBIDAVENDA').AsString)) = 'S';
+
+  Result.CustoCont := Q.FieldByName('CUSTOCONT').AsFloat;
+  Result.CustoReal := Q.FieldByName('CUSTOREAL').AsFloat;
+  Result.CustoFin := Q.FieldByName('CUSTOFIN').AsFloat;
+  Result.CustoRep := Q.FieldByName('CUSTOREP').AsFloat;
+  Result.CustoUltEnt := Q.FieldByName('CUSTOULTENT').AsFloat;
+  LerTributacao(Q, Result);
+  Result.Peso := Q.FieldByName('PESO').AsFloat;
+  Result.Volume := Q.FieldByName('VOLUME').AsFloat;
+  Result.Ncm := Trim(Q.FieldByName('NBM').AsString);
+  Result.CodCest := Trim(Q.FieldByName('CODCEST').AsString);
+  Result.PerPis := Q.FieldByName('PERPIS').AsFloat;
+  Result.PerCofins := Q.FieldByName('PERCOFINS').AsFloat;
+  Result.CodSitTribPisCofins := Q.FieldByName('CODSITTRIBPISCOFINS').AsInteger;
+  Result.PerCom := Q.FieldByName('PCOMREP1').AsFloat;
 
   { Oferta vigente (EMBALAGEM.POFERTA entre DTOFERTAINI e DTOFERTAFIM), como no 2030. }
   POferta := Q.FieldByName('POFERTA').AsCurrency;
@@ -215,6 +284,7 @@ begin
       ACliente.CodCob := Trim(Q.FieldByName('CODCOB').AsString);
       ACliente.CodVend := Q.FieldByName('CODVEND').AsInteger;
       ACliente.NumRegiao := Q.FieldByName('NUMREGIAO').AsInteger;
+      ACliente.CodPraca := Q.FieldByName('CODPRACA').AsInteger;
       ACliente.Bloqueado := UpperCase(Trim(Q.FieldByName('BLOQ').AsString)) = 'S';
     end;
   finally
@@ -251,6 +321,68 @@ begin
     Q.Open;
     if not Q.IsEmpty then
       Result := Trim(Q.Fields[0].AsString);
+  finally
+    Q.Free;
+  end;
+end;
+
+function LerCobranca(Q: TFDQuery): TCobranca;
+begin
+  Result.CodCob := Trim(Q.FieldByName('CODCOB').AsString);
+  Result.Descricao := Trim(Q.FieldByName('DESCRICAO').AsString);
+  Result.CodCobSefaz := Trim(Q.FieldByName('CODCOBSEFAZ').AsString);
+  Result.Cartao := UpperCase(Trim(Q.FieldByName('CARTAO').AsString)) = 'S';
+end;
+
+function TRepoCadastros.BuscarCobranca(const ACodCob: string; out ACobranca: TCobranca): Boolean;
+var
+  Q: TFDQuery;
+begin
+  ACobranca := Default(TCobranca);
+  Q := FConexoes.NovaQueryLocal;
+  try
+    Q.SQL.Text := SQL_COBRANCA_DADOS + ' WHERE CODCOB = :CODCOB';
+    Q.ParamByName('CODCOB').AsString := ACodCob;
+    Q.Open;
+    Result := not Q.IsEmpty;
+    if Result then
+      ACobranca := LerCobranca(Q);
+  finally
+    Q.Free;
+  end;
+end;
+
+function TRepoCadastros.ListarCobrancas: TCobrancas;
+var
+  Q: TFDQuery;
+begin
+  Result := nil;
+  Q := FConexoes.NovaQueryLocal;
+  try
+    Q.SQL.Text := SQL_COBRANCA_DADOS + ' ORDER BY CODCOB';
+    Q.Open;
+    while not Q.Eof do
+    begin
+      Result := Result + [LerCobranca(Q)];
+      Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TRepoCadastros.SupervisorDoVendedor(ACodVend: Integer): Integer;
+var
+  Q: TFDQuery;
+begin
+  Result := 0;
+  Q := FConexoes.NovaQueryLocal;
+  try
+    Q.SQL.Text := SQL_SUPERVISOR;
+    Q.ParamByName('CODVEND').AsInteger := ACodVend;
+    Q.Open;
+    if not Q.IsEmpty then
+      Result := Q.Fields[0].AsInteger;
   finally
     Q.Free;
   end;

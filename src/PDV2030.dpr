@@ -7,18 +7,23 @@ uses
   Vcl.Forms,
   System.SysUtils,
   uPDV.Tipos in 'dominio\uPDV.Tipos.pas',
+  uPDV.Venda in 'dominio\uPDV.Venda.pas',
   uPDV.Config in 'infra\uPDV.Config.pas',
   uPDV.Conexoes in 'infra\uPDV.Conexoes.pas',
   uPDV.Repo.Parametros in 'repositorios\uPDV.Repo.Parametros.pas',
   uPDV.Repo.Operador in 'repositorios\uPDV.Repo.Operador.pas',
   uPDV.Repo.Cadastros in 'repositorios\uPDV.Repo.Cadastros.pas',
   uPDV.Repo.VendaAssistida in 'repositorios\uPDV.Repo.VendaAssistida.pas',
+  uPDV.Repo.VendaLocal in 'repositorios\uPDV.Repo.VendaLocal.pas',
+  uPDV.Repo.VendaWinThor in 'repositorios\uPDV.Repo.VendaWinThor.pas',
   uPDV.Servico.Login in 'servicos\uPDV.Servico.Login.pas',
   uPDV.Servico.VendaAssistida in 'servicos\uPDV.Servico.VendaAssistida.pas',
+  uPDV.Servico.VendaBalcao in 'servicos\uPDV.Servico.VendaBalcao.pas',
   uPDV.UI.Tema in 'ui\uPDV.UI.Tema.pas',
   uPDV.UI.Login in 'ui\uPDV.UI.Login.pas' {FrmLogin},
   uPDV.UI.Principal in 'ui\uPDV.UI.Principal.pas' {FrmPrincipal},
-  uPDV.UI.VendaAssistida in 'ui\uPDV.UI.VendaAssistida.pas' {FrmVendaAssistida};
+  uPDV.UI.VendaAssistida in 'ui\uPDV.UI.VendaAssistida.pas' {FrmVendaAssistida},
+  uPDV.UI.Fechamento in 'ui\uPDV.UI.Fechamento.pas' {FrmFechamento};
 
 var
   Config: TPDVConfig;

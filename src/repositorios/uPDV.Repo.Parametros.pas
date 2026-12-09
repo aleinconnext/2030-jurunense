@@ -22,7 +22,7 @@ const
   SQL_PARAMETRO =
     'SELECT CODFILIAL, NUMCX, NUMCXFISCAL, SERIE, ESTADO, EMPRESA, CPFCNPJ, IE, ' +
     '       CONTROLARABERTURACX, CONSUMIDORFINAL, CODVENDEDOR, TIPODETEF, ' +
-    '       AMBIENTE, TIPOIMPNFCE, USAVENDAASSISTIDA, VALIDARRI, PAINELTOUCH ' +
+    '       AMBIENTE, TIPOIMPNFCE, USAVENDAASSISTIDA, VALIDARRI, PAINELTOUCH, CODCONTCLI ' +
     '  FROM PARAMETRO';
 
 function Sim(F: TField): Boolean;
@@ -64,6 +64,9 @@ begin
     Result.UsaVendaAssistida   := Sim(Q.FieldByName('USAVENDAASSISTIDA'));
     Result.ValidarRI           := Sim(Q.FieldByName('VALIDARRI'));
     Result.PainelTouch         := Sim(Q.FieldByName('PAINELTOUCH'));
+    Result.CodContCli          := Q.FieldByName('CODCONTCLI').AsInteger;
+    if Result.CodContCli <= 0 then
+      Result.CodContCli := 101; // valor gravado pelo 2030 na venda conferida (NFSAID 128556)
   finally
     Q.Free;
   end;
