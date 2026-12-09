@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jurunense Homecenter — Design System</title>
+<link rel="icon" href="assets/jurunense-icon-01.png">
+<style>
+  :root{
+    --juru-navy:#131d52;
+    --juru-blue:#0e32c8;
+    --juru-gray:#bdbdbd;
+    --juru-red:#fe3b1f;
+    --ink:var(--juru-navy);
+    --paper:#ffffff;
+    --surface:#f5f6fa;
+    --line:#e3e5ee;
+    --radius:14px;
+    --gap:24px;
+    --font-head:'Galano Grotesque','Gotham','Montserrat','Arial',sans-serif;
+    --font-body:'Gotham','Galano Grotesque','Montserrat','Arial',sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:var(--font-body);color:var(--ink);background:var(--paper);line-height:1.6}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+  header.site{background:var(--juru-navy);color:#fff;padding:20px 0}
+  header.site .wrap{display:flex;align-items:center;gap:16px;justify-content:space-between}
+  header.site img{height:34px}
+  nav a{color:#fff;opacity:.85;text-decoration:none;margin-left:20px;font-size:14px}
+  nav a:hover{opacity:1;color:var(--juru-red)}
+  h1{font-family:var(--font-head);font-weight:700;font-size:40px;letter-spacing:-.5px}
+  h2{font-family:var(--font-head);font-weight:700;font-size:26px;margin:0 0 6px}
+  h3{font-family:var(--font-head);font-weight:700;font-size:16px;margin-bottom:8px}
+  .sub{color:#5a5f7a;font-size:15px;max-width:640px}
+  section{padding:56px 0 8px}
+  .kicker{display:inline-block;background:var(--juru-red);color:#fff;font-size:12px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;padding:4px 12px;border-radius:999px;margin-bottom:14px}
+  .grid{display:grid;gap:var(--gap)}
+  .g2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+  .g4{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+  .card{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+  .swatch{border-radius:var(--radius);overflow:hidden;border:1px solid var(--line)}
+  .swatch .chip{height:110px;display:flex;align-items:flex-end;padding:12px;color:#fff;font-weight:700;font-size:13px}
+  .swatch .meta{padding:14px 16px;font-size:13px}
+  .swatch .meta code{display:block;color:#5a5f7a;font-size:12px}
+  .logo-tile{border-radius:var(--radius);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;padding:28px;min-height:160px}
+  .logo-tile.dark{background:var(--juru-navy)}
+  .logo-tile.blue{background:var(--juru-blue)}
+  .logo-tile img{max-width:220px;max-height:90px;width:auto}
+  .tile-label{font-size:12px;color:#5a5f7a;margin-top:8px;text-align:center}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}
+  th{font-family:var(--font-head);font-size:12px;text-transform:uppercase;letter-spacing:1px;color:#5a5f7a}
+  code{font-family:ui-monospace,Menlo,monospace;font-size:13px;background:var(--surface);padding:2px 6px;border-radius:6px}
+  .tokens pre{background:var(--juru-navy);color:#dfe3f5;border-radius:var(--radius);padding:20px;font-size:13px;overflow:auto;line-height:1.7}
+  .tokens pre b{color:var(--juru-red);font-weight:600}
+  footer{background:var(--juru-navy);color:#fff;margin-top:64px;padding:28px 0;font-size:13px}
+  footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
+  .badges span{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:4px 14px;font-size:13px;margin:4px 6px 0 0}
+</style>
+</head>
+<body>
+
+<header class="site">
+  <div class="wrap">
+    <img src="assets/logo-jurunense-branco e vermelho.png" alt="Jurunense Homecenter">
+    <nav>
+      <a href="#marca">Marca</a>
+      <a href="#cores">Cores</a>
+      <a href="#tipografia">Tipografia</a>
+      <a href="#componentes">Componentes</a>
+      <a href="#tokens">Tokens</a>
+    </nav>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <section>
+    <span class="kicker">Design System</span>
+    <h1>Jurunense Homecenter</h1>
+    <p class="sub">Sistema de design genérico derivado do Manual de Identidade (agosto 2022). Define tokens, marca, cores, tipografia e componentes-base para produtos digitais e comunicação da marca.</p>
+    <div class="badges" style="margin-top:16px">
+      <span>v1.0 — nov 2026</span><span>Web + Digital</span><span>Galano Grotesque / Gotham</span>
+    </div>
+  </section>
+
+  <section id="marca">
+    <h2>1. Marca</h2>
+    <p class="sub">O símbolo é um “J” customizado com triângulo vermelho, integrado ao wordmark. Use sempre as artes-ﬁnais fornecidas; nunca reconstrua ou recoloria.</p>
+    <div class="grid g2" style="margin-top:24px">
+      <div>
+        <div class="logo-tile"><img src="assets/jurunense-marca-01.png" alt="Marca positiva"></div>
+        <p class="tile-label">Marca positiva colorida — fundos claros (preferencial)</p>
+      </div>
+      <div>
+        <div class="logo-tile dark"><img src="assets/logo-jurunense-branco e vermelho.png" alt="Marca negativa"></div>
+        <p class="tile-label">Marca negativa — fundos escuros</p>
+      </div>
+      <div>
+        <div class="logo-tile"><img src="assets/jurunense-marca-05.png" alt="Marca 1 cor azul"></div>
+        <p class="tile-label">Versão 1 cor (azul) — restrição de impressão</p>
+      </div>
+      <div>
+        <div class="logo-tile blue"><img src="assets/logo-jurunense-branco e vermelho.png" alt="Marca negativa sobre azul"></div>
+        <p class="tile-label">Negativa sobre cor da marca</p>
+      </div>
+    </div>
+    <div class="card" style="margin-top:24px">
+      <h3>Regras de uso</h3>
+      <table>
+        <tr><th>Regra</th><th>Especificação</th></tr>
+        <tr><td>Redução mínima (marca)</td><td><code>30 mm</code> ou <code>85 px</code> de largura</td></tr>
+        <tr><td>Redução mínima (ícone)</td><td><code>10 mm</code> ou <code>15 px</code></td></tr>
+        <tr><td>Área de reserva</td><td>Altura do triângulo da marca em todos os lados</td></tr>
+        <tr><td>Nunca</td><td>Alterar posição, proporção, cores ou tipologia; invadir a área de reserva</td></tr>
+      </table>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h3>Ícone (app / avatar / favicon)</h3>
+      <div class="grid g4" style="margin-top:12px">
+        <div><div class="logo-tile"><img src="assets/jurunense-icon-01.png" alt="Ícone positivo"></div><p class="tile-label">Positivo colorido</p></div>
+        <div><div class="logo-tile dark"><img src="assets/jurunense-icon-03.png" alt="Ícone negativo"></div><p class="tile-label">Negativo (fundo escuro)</p></div>
+        <div><div class="logo-tile"><img src="assets/jurunense-icon-02.png" alt="Ícone bicolor"></div><p class="tile-label">Variante azul/branco</p></div>
+        <div><div class="logo-tile"><img src="assets/JURU_AZUL.png" alt="Juru azul"></div><p class="tile-label">Submarca “Juru” — sempre acompanhada da identidade</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="cores">
+    <h2>2. Cores</h2>
+    <p class="sub">Reproduza com fidelidade máxima. Impressão: CMYK ou Pantone. Digital: RGB/HEX.</p>
+    <div class="grid g4" style="margin-top:24px">
+      <div class="swatch"><div class="chip" style="background:#131d52">Azul Marinho</div><div class="meta"><b>#131D52</b><code>RGB 19·29·82</code><code>PANTONE 274 C</code><code>CMYK 100·100·15·35</code></div></div>
+      <div class="swatch"><div class="chip" style="background:#0e32c8">Azul Jurunense</div><div class="meta"><b>#0E32C8</b><code>RGB 14·50·200</code><code>PANTONE 2736 C</code><code>CMYK 100·85·0·0</code></div></div>
+      <div class="swatch"><div class="chip" style="background:#bdbdbd;color:#131d52">Cinza</div><div class="meta"><b>#BDBDBD</b><code>RGB 189·189·189</code><code>PANTONE COOL GRAY 4 C</code><code>CMYK 25·20·20·0</code></div></div>
+      <div class="swatch"><div class="chip" style="background:#fe3b1f">Vermelho</div><div class="meta"><b>#FE3B1F</b><code>RGB 254·59·31</code><code>PANTONE BRIGHT RED C</code><code>CMYK 0·85·100·0</code></div></div>
+    </div>
+    <div class="card" style="margin-top:20px">
+      <h3>Papel funcional dos tokens de cor</h3>
+      <table>
+        <tr><th>Token</th><th>Uso recomendado</th></tr>
+        <tr><td><code>color.navy</code></td><td>Cor primária: textos, fundos escuros, header/footer</td></tr>
+        <tr><td><code>color.blue</code></td><td>Cor de ação: links, botões primários, destaques interativos</td></tr>
+        <tr><td><code>color.red</code></td><td>Acento: elementos gráficos da marca, badges de promoção, alertas de atenção</td></tr>
+        <tr><td><code>color.gray</code></td><td>Bordas, separadores, estados desabilitados, texto secundário sobre claro</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <section id="tipografia">
+    <h2>3. Tipografia</h2>
+    <p class="sub">Família oficial: <b>Galano Grotesque</b> (texto do manual indica também Gotham). Uso interno (e-mails, cartas, apresentações): <b>Arial</b>.</p>
+    <div class="grid g2" style="margin-top:24px">
+      <div class="card">
+        <h3>Escala</h3>
+        <p style="font-family:var(--font-head);font-weight:700;font-size:34px;line-height:1.2">Título — Bold</p>
+        <p style="font-family:var(--font-head);font-weight:700;font-size:17px;margin-top:10px">Subtítulo — Bold (½ do título)</p>
+        <p style="font-size:15px;margin-top:10px">Corpo de texto — Regular. Atenção ao contraste suficiente entre as partes do texto.</p>
+        <p style="font-size:13px;color:#5a5f7a;margin-top:10px">Fonte interna — Arial (e-mails, documentos, apresentações).</p>
+      </div>
+      <div class="card">
+        <h3>Regras</h3>
+        <table>
+          <tr><td>Tamanhos e pesos</td><td>No máximo 3 diferentes por composição</td></tr>
+          <tr><td>Caixa</td><td>Sentence case; caixa alta só em títulos pontuais, nunca em parágrafos inteiros</td></tr>
+          <tr><td>Fallback web</td><td><code>Montserrat</code> ou <code>Arial</code> quando Galano/Gotham não estiverem licenciadas</td></tr>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="componentes">
+    <h2>4. Componentes-base</h2>
+    <p class="sub">Padrões genéricos derivados da identidade: botões, badges, cards e formulário.</p>
+    <div class="grid g2" style="margin-top:24px">
+      <div class="card">
+        <h3>Botões</h3>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
+          <a href="#" style="background:var(--juru-blue);color:#fff;padding:12px 24px;border-radius:10px;text-decoration:none;font-weight:700;font-size:14px">Primário</a>
+          <a href="#" style="background:var(--juru-navy);color:#fff;padding:12px 24px;border-radius:10px;text-decoration:none;font-weight:700;font-size:14px">Secundário</a>
+          <a href="#" style="border:2px solid var(--juru-blue);color:var(--juru-blue);padding:10px 22px;border-radius:10px;text-decoration:none;font-weight:700;font-size:14px">Terciário</a>
+          <a href="#" style="background:var(--juru-gray);color:var(--juru-navy);padding:12px 24px;border-radius:10px;text-decoration:none;font-weight:700;font-size:14px;opacity:.6">Desabilitado</a>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Badges</h3>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <span style="background:var(--juru-red);color:#fff;border-radius:999px;padding:4px 14px;font-size:12px;font-weight:700">Oferta</span>
+          <span style="background:var(--juru-blue);color:#fff;border-radius:999px;padding:4px 14px;font-size:12px;font-weight:700">Novo</span>
+          <span style="background:var(--juru-gray);color:var(--juru-navy);border-radius:999px;padding:4px 14px;font-size:12px;font-weight:700">Neutro</span>
+          <span style="border:1px solid var(--juru-blue);color:var(--juru-blue);border-radius:999px;padding:4px 14px;font-size:12px;font-weight:700">Outline</span>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Campo de formulário</h3>
+        <label style="font-size:13px;font-weight:700;display:block;margin-bottom:6px">E-mail</label>
+        <input type="text" placeholder="seu@email.com" style="width:100%;padding:12px 14px;border:2px solid var(--line);border-radius:10px;font:inherit">
+        <p style="font-size:12px;color:#5a5f7a;margin-top:6px">Texto de apoio. Foco: borda <code>color.blue</code>.</p>
+      </div>
+      <div class="card">
+        <h3>Alerta</h3>
+        <div style="border-left:4px solid var(--juru-red);background:var(--surface);padding:12px 16px;border-radius:8px;font-size:14px">Mensagem de alerta usando o vermelho da marca como acento.</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tokens" class="tokens">
+    <h2>5. Tokens (CSS)</h2>
+    <p class="sub">Copie para o seu projeto como ponto de partida.</p>
+<pre style="margin-top:24px">:root {
+  /* Cores */
+  <b>--juru-navy</b>: #131d52;   /* PANTONE 274 C — primária  */
+  <b>--juru-blue</b>: #0e32c8;   /* PANTONE 2736 C — ação     */
+  <b>--juru-gray</b>: #bdbdbd;   /* COOL GRAY 4 C — neutro    */
+  <b>--juru-red</b>:  #fe3b1f;   /* BRIGHT RED C — acento     */
+
+  /* Tipografia */
+  <b>--font-head</b>: "Galano Grotesque", "Gotham", "Montserrat", Arial, sans-serif;
+  <b>--font-body</b>: "Gotham", "Galano Grotesque", "Montserrat", Arial, sans-serif;
+  <b>--fs-title</b>: 40px / 34px / 26px;   /* Bold        */
+  <b>--fs-sub</b>:   ½ do título;          /* Bold        */
+  <b>--fs-body</b>:  15–16px;              /* Regular     */
+
+  /* Forma e espaçamento */
+  <b>--radius</b>: 14px;          <b>--radius-sm</b>: 10px;
+  <b>--gap</b>: 24px;
+
+  /* Marca */
+  <b>--logo-min</b>: 85px;        /* largura mínima da marca   */
+  <b>--icon-min</b>: 15px;        /* largura mínima do ícone   */
+  <b>--clearspace</b>: altura do triângulo da marca;
+}</pre>
+  </section>
+
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>Jurunense Homecenter — Design System v1.0</span>
+    <span>Baseado no Manual de Identidade (OTO Studio, ago 2022) · jurunense.com.br</span>
+  </div>
+</footer>
+
+</body>
+</html>
