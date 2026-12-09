@@ -10,10 +10,12 @@ import dfmparse
 from dfmparse import Obj
 from PIL import Image
 
-# Pasta com os DFMs do 2030 original e pasta de assets do design system (variáveis de ambiente)
-ORIG = os.environ.get('ORIG_2030', r'C:\Users\alessandro\Downloads\2030-eng-reversa\docs\Rotina2030_v36-main') + os.sep
+# Referência principal: docs/Rotina2030_v36-main neste repo (override via ORIG_2030)
+_ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
+_ORIG_PADRAO = os.path.join(_ROOT, 'docs', 'Rotina2030_v36-main')
+ORIG = os.environ.get('ORIG_2030', _ORIG_PADRAO) + os.sep
 ASSETS = os.environ.get('DESIGN_SYSTEM_ASSETS', r'C:\Users\alessandro\Downloads\2030-eng-reversa\docs\design_system\assets') + os.sep
-# DFMs que só existem na reconstrução do PCINF2030.exe (pasta fontes), ex.: Unt00100, uSangria, uSuprimento
+# Fallback: DFMs que só existem em 2030-eng-reversa\fontes (ex.: Unt00100 se ausente no v36)
 FONTES = os.environ.get('FONTES_2030', r'C:\Users\alessandro\Downloads\2030-eng-reversa\fontes') + os.sep
 
 def caminho(arq):

@@ -10,9 +10,10 @@ Resumo das regras que nunca podem ser quebradas:
 - **Toda tela reproduz a tela do 2030 original** (componentes, posições, Anchors, fontes, legendas, teclas) com a identidade
   Jurunense. Gerar o `.dfm` pelo `tools/conversor-dfm/converter.py` a partir do DFM original; nunca desenhar do zero.
   Funções ainda não feitas ficam no lugar, desabilitadas. Atualizar `docs/REGRAS-UI.md`.
-- **Comportamento, SQL, mensagens e teclas vêm do código original do 2030** (`2030-eng-reversa\fontes` e
-  `docs\Rotina2030_v36-main`). Caixa é NFC-e (TIPOIMP 'E'): ramos de ECF não se aplicam.
-- Não copiar código reconstruído do 2030 para o repo; usar como especificação.
+- **Referência obrigatória para telas e métodos:** `docs/Rotina2030_v36-main` (DFM, PAS, SQL do .dfm, eventos,
+  mensagens, teclas, assinaturas). Só complementar com `2030-eng-reversa\fontes` / `.asm.txt` quando o corpo no
+  v36 for stub — sem contradizer o v36. Caixa é NFC-e (TIPOIMP 'E'): ramos de ECF não se aplicam.
+- Não copiar código reconstruído do 2030 para `src/`; usar como especificação. Não editar `docs/Rotina2030_v36-main`.
 - Bancos: só SELECT durante o desenvolvimento. Nada de escrita no Firebird/Oracle nem rodar o `PDV2030.exe` sem
   autorização explícita do usuário. Oracle = homologação BDTESTE, owner TESTE.
 - Nunca versionar `PDV2030.ini`, credenciais, certificados ou dados pessoais.

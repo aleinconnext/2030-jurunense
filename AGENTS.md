@@ -19,7 +19,7 @@ Decisões fixas do usuário (Alessandro):
 - UF **PA**. NFC-e 65 no caixa. Caixa **vende off-line** (banco Firebird local) e envia ao WinThor quando on-line.
 - TEF: **SiTef**. Componentes fiscais: **ACBr**. Acesso a dados: **FireDAC** (Firebird 2.5 local + Oracle WinThor).
 - Nome do programa gravado nas notas: `[WinThor] VersaoRotina` do .ini (padrão `PDV2030-JURUNENSE 0.3`).
-- **Sempre usar o código original do 2030 como referência** de comportamento, SQL, mensagens e teclas.
+- **Sempre usar `docs/Rotina2030_v36-main` como referência** de telas e métodos (DFM, PAS, SQL, mensagens, teclas).
 
 Repositório: `aleinconnext/2030-jurunense`. PR 1 já mergeado na `main`. PR 2 (F5 + telas da venda assistida)
 na branch `claude/project-thread-nxh57u`: https://github.com/aleinconnext/2030-jurunense/pull/2
@@ -50,7 +50,7 @@ na branch `claude/project-thread-nxh57u`: https://github.com/aleinconnext/2030-j
   Mascarar nomes/CPF em qualquer extração.
 - **Não colar no repositório código reconstruído do 2030** (engenharia reversa). Use-o como especificação e
   escreva código próprio; documente o comportamento em `docs/`.
-- Não editar nada em `2030-eng-reversa\docs\Rotina2030_v36-main` nem em `2030-eng-reversa\fontes`.
+- Não editar nada em `docs/Rotina2030_v36-main` nem em `2030-eng-reversa\fontes`.
 
 ### 2.3 Código e git
 - Fontes **UTF-8 com BOM**, fim de linha LF. Units no padrão `uPDV.<Camada>.<Nome>.pas`.
@@ -64,19 +64,22 @@ na branch `claude/project-thread-nxh57u`: https://github.com/aleinconnext/2030-j
 
 ## 3. Onde pesquisar (fontes de verdade)
 
-Tudo fica no PC do usuário (`C:\Users\alessandro\Downloads\`):
+**Referência principal (obrigatória) para construção de telas e métodos:** `docs/Rotina2030_v36-main`
+(DFMs, PAS, SQL embutido no .dfm, eventos, legendas, teclas e assinaturas). Parta sempre daí.
+
+Complementos (só quando o corpo do método no v36 for stub ou a unit não existir lá):
 
 | O quê | Onde |
 |---|---|
-| DFMs/PAS do 2030 (reconstrução "fiel" de telas e SQL; lógica muitas vezes stub) | `2030-eng-reversa\docs\Rotina2030_v36-main` |
-| **Fonte reconstruído com nomes** (lógica completa, melhor referência de comportamento) | `2030-eng-reversa\fontes` (ex.: `Unt00001.pas` venda, `Unt00300.pas` fechamento, `Unt00600`, `uSuprimento`, `uSangria`, `Unt00800`, `Unt00100/00102`) |
+| **Referência principal** — telas + métodos do 2030 | `docs/Rotina2030_v36-main` (neste repo) |
+| Complemento de lógica (nomes + corpos reconstruídos) | `2030-eng-reversa\fontes` (ex.: `Unt00001`, `Unt00300`, `uSangria`) |
 | Assembly comentado por unit | `2030-eng-reversa\fontes\analise\*.asm.txt` |
 | Binário descompactado (strings SQL reais) | `2030-eng-reversa\binario\PCINF2030_unpacked.exe` |
 | Design system Jurunense (cores, logos) | `2030-eng-reversa\docs\design_system` |
-| Extrações (DDL Firebird, colunas Oracle, gravaonline, telas-fluxo) | `2030-eng-reversa\analise-poc\` (`firebird_ddl.sql`, `oracle_colunas.csv`, `gravaonline\`, `telas-fluxo\`) |
-| Banco Firebird local de trabalho | `2030-jurunense\database\TSD_DADOS.GDB` (cópia do original; `database/` no .gitignore) |
+| Extrações (DDL Firebird, colunas Oracle, gravaonline, telas-fluxo) | `2030-eng-reversa\analise-poc\` |
+| Banco Firebird local de trabalho | `database\TSD_DADOS.GDB` (`database/` no .gitignore) |
 | Firebird 2.5 | `C:\Program Files (x86)\Firebird\Firebird_2_5` |
-| Oracle Client 64-bit (python-oracledb modo thick; verificador 10G exige thick) | `C:\Program Files\Oracle Client for Microsoft Tools` |
+| Oracle Client 64-bit (python-oracledb thick) | `C:\Program Files\Oracle Client for Microsoft Tools` |
 
 Observações de engenharia reversa:
 - Endereços `0x2D...` nos comentários de `Rotina2030_v36-main` são do BIN 36.00.05.056 (MG), que não está no PC.
@@ -125,15 +128,15 @@ dcc32 -B -Q -NSSystem;Xml;Data;Datasnap;Web;Soap;Vcl;Vcl.Imaging;Vcl.Touch;Vcl.S
 
 ## 5. Como criar uma tela nova (passo a passo)
 
-1. **Ache a tela original**: tecla/menu em `Unt00001` (FormKeyDown/FormKeyPress/menu `poupMainMenu`) → classe
-   do form → `.dfm` em `Rotina2030_v36-main` ou, se não existir, em `2030-eng-reversa\fontes`.
-2. **Leia a lógica** no `fontes\<unit>.pas` (e `.asm.txt` se preciso): SQL exato, parâmetros e de onde vêm,
-   mensagens literais, teclas, ordem de gravação/commit, o que acontece no ramo NFC-e (`TIPOIMP 'E'`).
-3. **Gere o .dfm** pelo conversor: adicione em `converter.py` uma chamada
+1. **Ache a tela em `docs/Rotina2030_v36-main`**: tecla/menu em `Unt00001` → classe do form → `.dfm` / `.pas`
+   correspondente. Só se a unit não existir no v36, use `2030-eng-reversa\fontes`.
+2. **Leia a lógica primeiro no `.pas` do v36** (eventos, SQL do .dfm, mensagens, teclas). Se o corpo for stub,
+   complete com `2030-eng-reversa\fontes\<unit>.pas` e `.asm.txt`, sem alterar o desenho/assinaturas do v36.
+   No ramo NFC-e (`TIPOIMP 'E'`), ignore ECF.
+3. **Gere o .dfm** pelo conversor a partir do DFM do v36: em `converter.py`,
    `processar('<orig>.dfm', 'Frm<Nome>', 'TFrm<Nome>', [componentes_a_remover], aj_<nome>, out + '/uPDV.UI.<Nome>')`
-   e, se preciso, uma função `aj_<nome>(r)` para ajustes (logo, ocultar controle de ECF, etc.). Variáveis:
-   `ORIG_2030`, `FONTES_2030`, `DESIGN_SYSTEM_ASSETS`. Rode `python tools\conversor-dfm\converter.py src\ui`.
-   `declaracoes.py <arquivo.json>` imprime as declarações dos campos para a classe.
+   e, se preciso, `aj_<nome>(r)`. Padrão de `ORIG_2030` = `docs/Rotina2030_v36-main`. Rode
+   `python tools\conversor-dfm\converter.py src\ui`. `declaracoes.py <arquivo.json>` lista os campos.
 4. **Escreva a unit** `src/ui/uPDV.UI.<Nome>.pas`: classe com os campos do .dfm, eventos ligados no código
    (`Preparar`), `class function Executar(...)` modal. SQL vai para um repositório; regra para um serviço.
 5. **Ligue a tecla/menu** em `uPDV.UI.Principal` (ou na tela de origem) e atualize `MostrarAtalhos`.

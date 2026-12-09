@@ -80,13 +80,13 @@ Os `.dfm` de `src/ui` saem do conversor `tools/conversor-dfm/converter.py`. Ele 
 assets do design system, troca as classes pela tabela acima, aplica as cores e embute os logos.
 
 ```
-set ORIG_2030=C:\Users\alessandro\Downloads\2030-eng-reversa\docs\Rotina2030_v36-main
+REM ORIG padrão = docs\Rotina2030_v36-main (neste repo). Só sobrescreva se precisar.
 set DESIGN_SYSTEM_ASSETS=C:\Users\alessandro\Downloads\2030-eng-reversa\docs\design_system\assets
 python tools\conversor-dfm\converter.py src\ui
 ```
 
-DFMs que só existem na reconstrução do executável (`2030-eng-reversa\fontes`, ex.: `Unt00100`, `uSangria`,
-`uSuprimento`) são lidos da pasta `FONTES_2030` (padrão `C:\Users\alessandro\Downloads\2030-eng-reversa\fontes`).
+Referência de telas e métodos: **`docs/Rotina2030_v36-main`**. DFMs ausentes no v36 (fallback
+`FONTES_2030` = `2030-eng-reversa\fontes`) só entram se não houver equivalente no v36.
 
 Ele gera também um `.json` com a lista de componentes. `declaracoes.py <arquivo.json>` imprime as
 declarações dos campos para colar na classe do form. Ajustes manuais num `.dfm` devem ir para o

@@ -3,8 +3,9 @@
 Reescrita do PDV WinThor rotina 2030 só com venda de balcão/autosserviço e venda assistida.
 Delphi 11 Alexandria (11.3 Architect), Win32, VCL + FireDAC + ACBr. Sem ODAC, Rx, Fnp, TMS, JVCL nem BDE.
 
-O código da engenharia reversa (`Rotina2030_v36-main`) **não** faz parte deste repositório. Ele foi usado
-só como referência de comportamento, tabelas e SQL.
+A referência de telas e métodos fica em `docs/Rotina2030_v36-main` (DFMs/PAS do 2030). Não se copia o
+código dela para `src/`; usa-se como especificação. Corpos stub no v36 podem ser completados com
+`2030-eng-reversa\fontes` / `.asm.txt`.
 
 ## Como abrir
 
