@@ -30,7 +30,8 @@ uses
   uPDV.Tipos, uPDV.Venda, uPDV.Config, uPDV.Conexoes, uPDV.Repo.Cadastros, uPDV.Repo.Caixa, uPDV.Servico.VendaBalcao,
   uPDV.Repo.Produtos, uPDV.UI.Tema, uPDV.UI.VendaAssistida, uPDV.UI.Fechamento, uPDV.UI.LocalizarProduto,
   uPDV.UI.PesquisaPreco, uPDV.UI.ProdutosConfirmados, uPDV.UI.ValorCaixa, uPDV.UI.Sangria, uPDV.UI.Suprimento,
-  uPDV.UI.CaixaSuspenso, uPDV.Servico.Login, uPDV.Repo.Importacao, uPDV.Repo.Exportacao, uPDV.UI.Importacao;
+  uPDV.UI.CaixaSuspenso, uPDV.Servico.Login, uPDV.Repo.Importacao, uPDV.Repo.Exportacao, uPDV.UI.Importacao,
+  uPDV.Repo.PedidoVA, uPDV.UI.ReimpressaoVA;
 
 type
   TFrmPrincipal = class(TForm)
@@ -296,6 +297,7 @@ type
     procedure CancelarltimoItem1Click(Sender: TObject);
     procedure AtualizarDados1Click(Sender: TObject);
     procedure Ativarcargacompleta1Click(Sender: TObject);
+    procedure ReimpressodaVendaAssistida1Click(Sender: TObject);
     procedure ExportarCaixa;
     procedure VerificarExistenciaCarga;
     procedure act_PesquisarProdutoExecute(Sender: TObject);
@@ -361,6 +363,7 @@ begin
   CancelarltimoItem2.OnClick := CancelarltimoItem1Click;
   AtualizarDados2.OnClick := AtualizarDados1Click;
   Ativarcargacompleta1.OnClick := Ativarcargacompleta1Click;
+  ReimpressodaVendaAssistida2.OnClick := ReimpressodaVendaAssistida1Click;
   Produto1.OnClick := act_PesquisarProdutoExecute;
   ProdutosConfirmados2.OnClick := ProdutosConfirmados1Click;
   Suspender2.OnClick := Suspender1Click;
@@ -667,6 +670,31 @@ begin
   CarregarDados;
   CarregarCliente(StrToIntDef(Trim(DBEdit5.Text), FContexto.Parametros.ConsumidorFinal));
   AtualizarStatus;
+end;
+
+procedure TFrmPrincipal.ReimpressodaVendaAssistida1Click(Sender: TObject);
+var
+  Repo: TRepoPedidoVA;
+begin
+  { Tfrm00001.ReimpressodaVendaAssistida1Click: exige o WinThor no ar e nenhuma venda aberta; depois abre o
+    frmReimpressaoVendaAssistida. A permissão de supervisor (frm00900) ainda não existe no PDV reduzido. }
+  if not FConexoes.WinThorDisponivel then
+  begin
+    MensagemInforma('Rotina está off-line. Favor reconectar ao banco de dados principal.');
+    Exit;
+  end;
+  if FItens.Count > 0 then
+  begin
+    MensagemInforma('Operação não permitida com uma venda aberta.');
+    Exit;
+  end;
+  Repo := TRepoPedidoVA.Create(FConexoes);
+  try
+    TFrmReimpressaoVA.Executar(Repo, FProdutos, FContexto.Parametros.CodFilial);
+  finally
+    Repo.Free;
+  end;
+  FocarCampo(edCODBARRA);
 end;
 
 procedure TFrmPrincipal.ExportarCaixa;
