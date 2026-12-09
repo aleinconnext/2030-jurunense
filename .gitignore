@@ -28,3 +28,4 @@ src/ui/*.json
 # Banco local do caixa e cópias de segurança (não versionar)
 database/
 *.bak-*
+__pycache__/
