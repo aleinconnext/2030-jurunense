@@ -12,7 +12,7 @@
   WinThor no ar, enviada ao Oracle como o prc_GRAVAONLINE do 2030. W valida (reenvia) as notas do dia
   que ficaram sem envio, como o ValidaNFnoOracle. NFC-e ainda não é emitida. Ver docs/VENDA-BALCAO.md.
   P abre o Localizar Produto (frm00102), C a pesquisa de preço (frm00100) e F7 os Produtos Confirmados
-  (frmItemPedido).
+  (frmItemPedido). J abre a Sangria (frmSangria) e O o Suprimento (frmSuprimento); ver docs/OPERACAO-CAIXA.md.
   Menu: "Consultar Pedido de Venda Assistida" (Ctrl+E), "Localizar > Produto", "Fechar Venda", "Cancelar Venda", "Cancelar
   Último Item", "Atualizar Dados" (F5), "Valida Notas no Oracle" e "Reconectar". Os demais ficam
   desabilitados até a etapa correspondente. }
@@ -25,7 +25,7 @@ uses
   System.Generics.Collections,
   uPDV.Tipos, uPDV.Venda, uPDV.Config, uPDV.Conexoes, uPDV.Repo.Cadastros, uPDV.Repo.Caixa, uPDV.Servico.VendaBalcao,
   uPDV.Repo.Produtos, uPDV.UI.Tema, uPDV.UI.VendaAssistida, uPDV.UI.Fechamento, uPDV.UI.LocalizarProduto,
-  uPDV.UI.PesquisaPreco, uPDV.UI.ProdutosConfirmados;
+  uPDV.UI.PesquisaPreco, uPDV.UI.ProdutosConfirmados, uPDV.UI.ValorCaixa, uPDV.UI.Sangria, uPDV.UI.Suprimento;
 
 type
   TFrmPrincipal = class(TForm)
@@ -297,6 +297,9 @@ type
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure FormKeyPress(Sender: TObject; var Key: Char);
     procedure AvisarIndisponivel(const ATecla, AFuncao: string);
+    procedure Sangria1Click(Sender: TObject);
+    procedure Suprimento1Click(Sender: TObject);
+    procedure MovimentarValorCaixa(AClasse: TFrmValorCaixaClass; const ANome: string);
     procedure MostrarAtalhos;
     procedure FocarCampo(ACampo: TWinControl);
     procedure FormCloseQuery(Sender: TObject; var CanClose: Boolean);
@@ -349,6 +352,8 @@ begin
   AtualizarDados2.OnClick := AtualizarDados1Click;
   Produto1.OnClick := act_PesquisarProdutoExecute;
   ProdutosConfirmados2.OnClick := ProdutosConfirmados1Click;
+  Sangria2.OnClick := Sangria1Click;
+  Suprimento2.OnClick := Suprimento1Click;
   FecharVenda2.OnClick := FecharVenda1Click;
   SpeedButton19.OnClick := FecharVenda1Click;
   SpeedButton20.OnClick := CancelarCupom1Click;
@@ -693,10 +698,11 @@ begin
     '  F5     atualizar dados'#13#10 +
     '  P      localizar produto   C  pesquisar preço'#13#10 +
     '  F7     produtos confirmados'#13#10 +
+    '  J      sangria       O  suprimento'#13#10 +
     '  Ctrl+E consultar pedido de venda assistida'#13#10#13#10 +
     'Ainda não disponíveis nesta versão'#13#10 +
     '  F profissional, D desconto,'#13#10 +
-    '  T suspender, G gaveta, J sangria, O suprimento, Q/H cheque,'#13#10 +
+    '  T suspender, G gaveta, Q/H cheque,'#13#10 +
     '  M parâmetros, F4 controle NFC-e,'#13#10 +
     '  Ctrl+O orçamento, Ctrl+F12 consultar pedidos, Ctrl+X leitura X'#13#10#13#10 +
     'Botão direito do mouse: menu principal.',
@@ -789,8 +795,8 @@ begin
     'D': AvisarIndisponivel('D', 'Desconto');
     'T': AvisarIndisponivel('T', 'Suspender venda');
     'G': AvisarIndisponivel('G', 'Abrir gaveta');
-    'J': AvisarIndisponivel('J', 'Sangria');
-    'O': AvisarIndisponivel('O', 'Suprimento');
+    'J': Sangria1Click(Self);
+    'O': Suprimento1Click(Self);
     'Q': AvisarIndisponivel('Q', 'Emitir cheque');
     'H': AvisarIndisponivel('H', 'Consulta cheque');
     'M': AvisarIndisponivel('M', 'Parâmetros');
@@ -909,6 +915,45 @@ begin
     MessageDlg(Msg + #13#10#13#10 + R.MensagemWinThor, mtWarning, [mbOK], 0);
   AtualizarStatus;
   FocarCampo(edCODBARRA);
+end;
+
+procedure TFrmPrincipal.MovimentarValorCaixa(AClasse: TFrmValorCaixaClass; const ANome: string);
+var
+  Repo: TRepoCaixa;
+  P: TParametrosSangria;
+begin
+  { J - Sangria / O - Suprimento (Tfrm00001.Sangria1Click / Suprimento1Click). }
+  if FContexto.Operador.CodFunc = 0 then
+  begin
+    MensagemInforma('Não é permitido fazer ' + ANome + ' com este usuário.' + #13#13 +
+      'Código do Usuário igual a 0.');
+    Exit;
+  end;
+  Repo := TRepoCaixa.Create(FConexoes);
+  try
+    P := Repo.ParametrosSangria;
+    if P.SenhaSangSupr then
+    begin
+      { No 2030 pede a senha de supervisor (ConfirmaWinThor); ainda não existe no PDV novo. }
+      MensagemInforma('A ' + ANome + ' exige senha de supervisor (PARAMETRO.SENHASANGSUPR = S), ' +
+        'que ainda não está disponível no PDV novo.');
+      Exit;
+    end;
+    AClasse.Executar(Repo, FContexto, P);
+  finally
+    Repo.Free;
+  end;
+  FocarCampo(edCODBARRA);
+end;
+
+procedure TFrmPrincipal.Sangria1Click(Sender: TObject);
+begin
+  MovimentarValorCaixa(TFrmSangria, 'Sangria');
+end;
+
+procedure TFrmPrincipal.Suprimento1Click(Sender: TObject);
+begin
+  MovimentarValorCaixa(TFrmSuprimento, 'Suprimento');
 end;
 
 procedure TFrmPrincipal.ValidaNotasnoOracle1Click(Sender: TObject);

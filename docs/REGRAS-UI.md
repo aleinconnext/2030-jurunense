@@ -64,6 +64,7 @@ Também foram retirados: o botão e o menu de desenvolvedor, memos ocultos de de
 | `frm00102` (Unt00102) – P Localizar Produto | `uPDV.UI.LocalizarProduto` | Descrição (`edDESCRICAO`) ou código (`Edit1`) + Enter pesquisa; Enter na grade devolve o código de barras ao campo da venda; Esc fecha. O `TFnpNumericEdit` da região virou `TEdit` numérico. O form herdava de `ThrdBase` e virou `TForm` com a fonte da base |
 | `frm00100` (Unt00100) – C pesquisa de preço | `uPDV.UI.PesquisaPreco` | Código + Enter mostra descrição, embalagem, unidade, qt. por caixa e preço, com a foto do produto ou o logo da loja; Esc fecha. O DFM vem de `2030-eng-reversa\fontes` (não existe em `Rotina2030_v36-main`) |
 | `frmItemPedido` (ufrmItemPedido) – F7 Produtos Confirmados | `uPDV.UI.ProdutosConfirmados` | Só consulta: itens da venda atual do último para o primeiro (Item, Cód. barra, Cód. prod., Descrição, Embalagem, QT, PVENDA); Esc ou R fecha |
+| `frmSangria` / `frmSuprimento` (ufrmSangria, ufrmSuprimento) – J Sangria / O Suprimento | `uPDV.UI.Sangria` / `uPDV.UI.Suprimento` (lógica comum em `uPDV.UI.ValorCaixa`) | Banco (`dblcBANCO`, `TComboBox`) e valor (`ceValor`, `TEdit` 0,00 à direita); Enter passa de campo, Imprimir grava, Cancelar/Esc/X fecha. As duas classes herdam de `TFrmValorCaixa` (sem .dfm), que declara os componentes; cada uma carrega o seu .dfm convertido. Ver docs/OPERACAO-CAIXA.md |
 
 ## Como as telas são geradas
 

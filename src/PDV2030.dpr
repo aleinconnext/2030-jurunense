@@ -28,7 +28,10 @@ uses
   uPDV.UI.Fechamento in 'ui\uPDV.UI.Fechamento.pas' {FrmFechamento},
   uPDV.UI.LocalizarProduto in 'ui\uPDV.UI.LocalizarProduto.pas' {FrmLocalizarProduto},
   uPDV.UI.PesquisaPreco in 'ui\uPDV.UI.PesquisaPreco.pas' {FrmPesquisaPreco},
-  uPDV.UI.ProdutosConfirmados in 'ui\uPDV.UI.ProdutosConfirmados.pas' {FrmProdutosConfirmados};
+  uPDV.UI.ProdutosConfirmados in 'ui\uPDV.UI.ProdutosConfirmados.pas' {FrmProdutosConfirmados},
+  uPDV.UI.ValorCaixa in 'ui\uPDV.UI.ValorCaixa.pas',
+  uPDV.UI.Sangria in 'ui\uPDV.UI.Sangria.pas' {FrmSangria},
+  uPDV.UI.Suprimento in 'ui\uPDV.UI.Suprimento.pas' {FrmSuprimento};
 
 var
   Config: TPDVConfig;

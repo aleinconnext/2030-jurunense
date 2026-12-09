@@ -22,7 +22,18 @@
         Firebird: SELECT DATAHORA_PRIMEIRODOCUMENTO_ECF FROM PARAMETRO; se nula ou de outro dia,
                   UPDATE PARAMETRO SET DATAHORA_PRIMEIRODOCUMENTO_ECF = :DATAHORA_PRIMEIRODOCUMENTO_ECF (Now)
         Oracle (on-line): o mesmo em PCFILIAL WHERE CODIGO = :CODIGO, com SELECT ... FOR UPDATE antes.
-  O suprimento (fundo de troco) é outra função do 2030 (tecla O, TfrmSuprimento); só abre aqui com TIPOIMP 'S'. }
+  O suprimento (fundo de troco) é outra função do 2030 (tecla O, TfrmSuprimento); só abre aqui com TIPOIMP 'S'.
+
+  Sangria (J, TfrmSangria) e Suprimento (O, TfrmSuprimento), caixa NFC-e - ver docs/OPERACAO-CAIXA.md:
+    - bancos: PCBANCO, filtrado por PARAMETRO.CODBANCO (<> 0) e, com VALIDAR131 = 'S', por PCBANCOCAIXA do operador;
+    - dinheiro em caixa (só sangria; TdmDados2030.ObterValorDinheiroCaixa): CRECEBER em dinheiro do operador no
+      dia (sem cupom reprovado) + suprimentos do dia (PCDETALHECUPOM TIPO 'U', se INCLUIRVALORSUPRPARASANG <> 'N')
+      - sangrias do dia (TIPO 'A'); a sangria não pode passar de VALORMAIORSANGRIA + esse valor;
+    - COO (fuc_BUSCAPROXNUMCOO): PARAMETRO.PROXNUMCOO, pulando número que já exista como NUMNOTA em CRECEBER
+      ou CRECEBERAUX;
+    - gravação (GRAVARDETALHECUPOM): uma linha em PCDETALHECUPOM com CODCOB 'D', TIPO 'A' (sangria) ou 'U'
+      (suprimento), IMPORTADO 'N'. O envio ao WinThor (PCVALECX/PCESTCR/PCMOVCR) é da rotina de exportação,
+      que pega as linhas com IMPORTADO 'N'. }
 
 interface
 
@@ -37,6 +48,29 @@ type
     MensagemWinThor: string;
   end;
 
+  TBancoCaixa = record
+    CodBanco: Integer;
+    Nome: string;
+  end;
+
+  { Colunas de PARAMETRO usadas pela sangria e pelo suprimento. }
+  TParametrosSangria = record
+    CodBanco: Integer;              // PARAMETRO.CODBANCO: banco fixo do caixa (0 = todos)
+    Validar131: Boolean;            // só bancos do operador (PCBANCOCAIXA)
+    IncluirSuprimento: Boolean;     // INCLUIRVALORSUPRPARASANG <> 'N'
+    ValorMaiorSangria: Currency;    // tolerância acima do dinheiro em caixa
+    Emitir2Via: Boolean;            // EMITIR2VIASSANGRIA = 'S'
+    SenhaSangSupr: Boolean;         // SENHASANGSUPR = 'S': pede senha de supervisor
+  end;
+
+  TMovimentoCaixa = record
+    Tipo: string;                   // 'A' sangria, 'U' suprimento
+    CodBanco: Integer;
+    Valor: Currency;
+    COO: Integer;
+    DataHora: TDateTime;
+  end;
+
   TRepoCaixa = class
   private
     FConexoes: TConexoes;
@@ -47,6 +81,12 @@ type
     procedure AbrirSessao(const AContexto: TContextoPDV);
     procedure FecharSessao(const AContexto: TContextoPDV);
     function RegistrarInicioDia(const AContexto: TContextoPDV): TResultadoInicioDia;
+
+    function ParametrosSangria: TParametrosSangria;
+    function ListarBancos(const AParam: TParametrosSangria; ACodFunc: Integer): TArray<TBancoCaixa>;
+    function ValorDinheiroCaixa(ACodFunc: Integer; AIncluirSuprimento: Boolean): Currency;
+    function RegistrarMovimento(const AContexto: TContextoPDV; const ATipo: string; ACodBanco: Integer;
+      AValor: Currency): TMovimentoCaixa;
   end;
 
 implementation
@@ -226,6 +266,180 @@ begin
       FConexoes.Local.Commit;
     except
       FConexoes.Local.Rollback;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TRepoCaixa.ParametrosSangria: TParametrosSangria;
+var
+  Q: TFDQuery;
+begin
+  Result := Default(TParametrosSangria);
+  Q := FConexoes.NovaQueryLocal;
+  try
+    Q.SQL.Text := 'SELECT CODBANCO, VALIDAR131, INCLUIRVALORSUPRPARASANG, VALORMAIORSANGRIA, ' +
+      'EMITIR2VIASSANGRIA, SENHASANGSUPR FROM PARAMETRO';
+    Q.Open;
+    if Q.IsEmpty then
+      Exit;
+    Result.CodBanco := Q.FieldByName('CODBANCO').AsInteger;
+    Result.Validar131 := Trim(Q.FieldByName('VALIDAR131').AsString) = 'S';
+    Result.IncluirSuprimento := Trim(Q.FieldByName('INCLUIRVALORSUPRPARASANG').AsString) <> 'N';
+    Result.ValorMaiorSangria := Q.FieldByName('VALORMAIORSANGRIA').AsCurrency;
+    Result.Emitir2Via := Trim(Q.FieldByName('EMITIR2VIASSANGRIA').AsString) = 'S';
+    Result.SenhaSangSupr := Trim(Q.FieldByName('SENHASANGSUPR').AsString) = 'S';
+  finally
+    Q.Free;
+  end;
+end;
+
+function TRepoCaixa.ListarBancos(const AParam: TParametrosSangria; ACodFunc: Integer): TArray<TBancoCaixa>;
+var
+  Q: TFDQuery;
+  L: Integer;
+begin
+  Result := nil;
+  Q := FConexoes.NovaQueryLocal;
+  try
+    Q.SQL.Add('SELECT CODBANCO, NOME ');
+    Q.SQL.Add('  FROM PCBANCO ');
+    Q.SQL.Add(' WHERE 1 = 1 ');
+    if AParam.CodBanco <> 0 then
+      Q.SQL.Add('   AND CODBANCO = :CODBANCO ');
+    if AParam.Validar131 then
+    begin
+      Q.SQL.Add('   AND CODBANCO IN (SELECT CODIGON ');
+      Q.SQL.Add('                      FROM PCBANCOCAIXA ');
+      Q.SQL.Add('                     WHERE CODFUNC = :CODFUNC)');
+    end;
+    Q.SQL.Add('ORDER BY NOME ');
+    if AParam.CodBanco <> 0 then
+      Q.ParamByName('CODBANCO').AsInteger := AParam.CodBanco;
+    if AParam.Validar131 then
+      Q.ParamByName('CODFUNC').AsInteger := ACodFunc;
+    Q.Open;
+    while not Q.Eof do
+    begin
+      L := Length(Result);
+      SetLength(Result, L + 1);
+      Result[L].CodBanco := Q.FieldByName('CODBANCO').AsInteger;
+      Result[L].Nome := Trim(Q.FieldByName('NOME').AsString);
+      Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TRepoCaixa.ValorDinheiroCaixa(ACodFunc: Integer; AIncluirSuprimento: Boolean): Currency;
+
+  function Somar(Q: TFDQuery): Currency;
+  begin
+    Q.ParamByName('CODFUNC').AsInteger := ACodFunc;
+    Q.Open;
+    Result := Q.FieldByName('VALOR').AsCurrency;
+    Q.Close;
+  end;
+
+var
+  Q: TFDQuery;
+  CReceber, Suprimento, Sangria: Currency;
+begin
+  Suprimento := 0;
+  Q := FConexoes.NovaQueryLocal;
+  try
+    Q.SQL.Text :=
+      'SELECT SUM(VALOR) VALOR ' +
+      '  FROM CRECEBER ' +
+      ' WHERE ((DTEMISSAO = CURRENT_DATE) OR (DTPAGO = CURRENT_DATE)) ' +
+      '   AND CODCOB = ''D'' ' +
+      '   AND DTCANCEL IS NULL ' +
+      '   AND CODFUNC = :CODFUNC ' +
+      '   AND NOT EXISTS (SELECT 1 FROM NFSAID ' +           // ignora cupom reprovado
+      '                    WHERE NFSAID.NUMNOTA = CRECEBER.NUMNOTA ' +
+      '                      AND NFSAID.POSICAO = ''P'')';
+    CReceber := Somar(Q);
+    if AIncluirSuprimento then
+    begin
+      Q.SQL.Text :=
+        'SELECT SUM(VALORPAGO) VALOR FROM PCDETALHECUPOM ' +
+        ' WHERE DATA = CURRENT_DATE AND CODCOB = ''D'' AND TIPO = ''U'' AND CODFUNC = :CODFUNC';
+      Suprimento := Somar(Q);
+    end;
+    Q.SQL.Text :=
+      'SELECT SUM(VALORPAGO) VALOR FROM PCDETALHECUPOM ' +
+      ' WHERE DATA = CURRENT_DATE AND CODCOB = ''D'' AND TIPO = ''A'' AND CODFUNC = :CODFUNC';
+    Sangria := Somar(Q);
+  finally
+    Q.Free;
+  end;
+  Result := CReceber + Suprimento - Sangria;
+end;
+
+function TRepoCaixa.RegistrarMovimento(const AContexto: TContextoPDV; const ATipo: string; ACodBanco: Integer;
+  AValor: Currency): TMovimentoCaixa;
+const
+  MAX_TENTATIVAS = 1000;
+var
+  Q: TFDQuery;
+  Tentativas: Integer;
+  Livre: Boolean;
+begin
+  Result := Default(TMovimentoCaixa);
+  Result.Tipo := ATipo;
+  Result.CodBanco := ACodBanco;
+  Result.Valor := AValor;
+  Result.DataHora := Now;
+  Q := FConexoes.NovaQueryLocal;
+  try
+    FConexoes.Local.StartTransaction;
+    try
+      { COO: PARAMETRO.PROXNUMCOO (o número lido é usado e o parâmetro avança), pulando o que já for nota. }
+      Tentativas := 0;
+      repeat
+        Inc(Tentativas);
+        Q.SQL.Text := 'UPDATE PARAMETRO SET PROXNUMCOO = COALESCE(PROXNUMCOO, 0) + 1';
+        Q.ExecSQL;
+        Q.SQL.Text := 'SELECT PROXNUMCOO FROM PARAMETRO';
+        Q.Open;
+        Result.COO := Q.Fields[0].AsInteger - 1;
+        Q.Close;
+        if Result.COO <= 0 then
+          raise EPDVErro.Create('Não é possível obter o próximo número de COO.'#13#10 +
+            'Favor verificar o parâmetro "Próximo número COO" (PARAMETRO.PROXNUMCOO).');
+        Q.SQL.Text :=
+          'SELECT (SELECT COUNT(*) FROM CRECEBER WHERE NUMNOTA = :COO) + ' +
+          '       (SELECT COUNT(*) FROM CRECEBERAUX WHERE NUMNOTA = :COO) FROM RDB$DATABASE';
+        Q.ParamByName('COO').AsInteger := Result.COO;
+        Q.Open;
+        Livre := Q.Fields[0].AsInteger = 0;
+        Q.Close;
+      until Livre or (Tentativas >= MAX_TENTATIVAS);
+      if not Livre then
+        raise EPDVErro.Create('Não foi encontrado um número de COO livre (PARAMETRO.PROXNUMCOO).');
+
+      Q.SQL.Text :=
+        'INSERT INTO PCDETALHECUPOM (CODFILIAL, NUMCAIXA, NUMCAIXAFISCAL, COO, CCF, GNF, CODCOB, VALORPAGO, ' +
+        '  VALORESTORNO, INDICADORESTORNO, TIPO, DATA, CODBANCO, IMPORTADO, CODFUNC) ' +
+        'VALUES (:CODFILIAL, :NUMCAIXA, :NUMCAIXAFISCAL, :COO, 0, 0, ''D'', :VALORPAGO, ' +
+        '  0, ''N'', :TIPO, :DATA, :CODBANCO, ''N'', :CODFUNC)';
+      Q.ParamByName('CODFILIAL').AsString := AContexto.Parametros.CodFilial;
+      Q.ParamByName('NUMCAIXA').AsInteger := AContexto.Parametros.NumCx;
+      Q.ParamByName('NUMCAIXAFISCAL').AsInteger := AContexto.Parametros.NumCxFiscal;
+      Q.ParamByName('COO').AsInteger := Result.COO;
+      Q.ParamByName('VALORPAGO').AsCurrency := AValor;
+      Q.ParamByName('TIPO').AsString := ATipo;
+      Q.ParamByName('DATA').AsDate := Date;
+      Q.ParamByName('CODBANCO').AsInteger := ACodBanco;
+      Q.ParamByName('CODFUNC').AsInteger := AContexto.Operador.CodFunc;
+      Q.ExecSQL;
+      FConexoes.Local.Commit;
+    except
+      if FConexoes.Local.InTransaction then
+        FConexoes.Local.Rollback;
+      raise;
     end;
   finally
     Q.Free;

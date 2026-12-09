@@ -263,12 +263,20 @@ def aj_pesquisa_preco(r):
     foto.setp('Proportional', 'True'); foto.setp('Center', 'True')
     foto.props.append(('Picture.Data', linhas))
 
+def aj_sangria_suprimento(r):
+    # frmSangria (J) / frmSuprimento (O): ceValor como o TCurrencyEdit (0,00 alinhado a direita)
+    achar(r, 'ceValor').setp('Text', "'0,00'")
+
 def aj_produtos_confirmados(r):
     # frmItemPedido (F7 - Produtos Confirmados)
     achar(r, 'DBGrid1').setp('DefaultRowHeight', '22')
 
 if __name__ == '__main__':
     out = sys.argv[1]
+    processar('ufrmSangria.dfm', 'FrmSangria', 'TFrmSangria', [],
+              aj_sangria_suprimento, out + '/uPDV.UI.Sangria')
+    processar('ufrmSuprimento.dfm', 'FrmSuprimento', 'TFrmSuprimento', [],
+              aj_sangria_suprimento, out + '/uPDV.UI.Suprimento')
     processar('ufrmItemPedido.dfm', 'FrmProdutosConfirmados', 'TFrmProdutosConfirmados', [],
               aj_produtos_confirmados, out + '/uPDV.UI.ProdutosConfirmados')
     processar('Unt00102.dfm', 'FrmLocalizarProduto', 'TFrmLocalizarProduto', [],
