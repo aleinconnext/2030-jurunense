@@ -67,10 +67,10 @@ artefatos bloqueantes.
 
 ### Achados do teste 09/12/2026 (priorizados)
 
-1. **Bug código (corrigido):** `PCNFSAID.VERSAOROTINA` VARCHAR2(20) — padrão `PDV2030-JURUNENSE 0.3` (21) estourava ORA-12899. Truncar em 20 no insert; padrão → `PDV2030-JURUNENSE0.3`.
-2. **Ambiente BDTESTE:** `DFSEQ_PCMOVCOMPLE` atrás de `MAX(NUMTRANSITEM)` em PCMOV/PCMOVCOMPLE → ORA-00001. Sequence avançada na homologação.
-3. **Ambiente BDTESTE:** gatilhos inválidos `TR_FUSIONTRAK_PCPEDC`, `TRG_NOTIFICA_PAINEL_NFE_100` (e afins) → ORA-04098. Desabilitados no TESTE.
-4. **Comportamento OK:** 1ª gravação Oracle falhou (seq/trigger); venda ficou local; **W** reenviou com sucesso (JAVALIDOU=S).
+1. **Bug código (corrigido):** `PCNFSAID.VERSAOROTINA` VARCHAR2(20) — padrão antigo com 21 chars → ORA-12899. Padrão `PDV2030-JURUNENSE0.3` + `Copy(..., 1, 20)` no INSERT.
+2. **Bug código (corrigido):** `DFSEQ_PCMOVCOMPLE` atrás do MAX → ORA-00001 em PCMOV_UK/PCMOVCOMPLE_PK. `ProximoNumTransItem` agora avança NEXTVAL até ficar acima do MAX (sem ALTER SEQUENCE).
+3. **Ambiente BDTESTE (não é código):** gatilhos inválidos `TR_FUSIONTRAK_*`, `TRG_NOTIFICA_PAINEL_NFE_100` → ORA-04098. Desabilitados no TESTE; ver `docs/VENDA-BALCAO.md`.
+4. **Comportamento OK:** venda local + **W** reenvio; JAVALIDOU=S após correções de ambiente + código.
 
 ---
 
@@ -78,7 +78,7 @@ artefatos bloqueantes.
 
 | # | Item | Critério de pronto | Bloqueio |
 |---|------|--------------------|----------|
-| 2.1 | Corrigir bugs encontrados na Fase 1 (um PR por tema) | Compila limpo; reteste do fluxo quebrado | Fase 1 |
+| 2.1 | Corrigir bugs encontrados na Fase 1 (um PR por tema) | Compila limpo; reteste do fluxo quebrado | ~~Fase 1~~ VERSAOROTINA + NUMTRANSITEM feitos |
 | 2.2 | F5 restante: PCFILIAL→PARAMETRO, PCCest, DOTZ/POS, PCLIMCREDCOB, PCESTCRCOMPENSACAO | Flags ATUALIZA* cobertas ou documentadas como fora | — |
 | 2.3 | Venda assistida: V validar RI, M modificar, T lote (só o que o v36 exige no fluxo Jurunense) | Telas do v36; funções fora de escopo desabilitadas no lugar | — |
 

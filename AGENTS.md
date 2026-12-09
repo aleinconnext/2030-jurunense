@@ -200,3 +200,5 @@ Menu Fiscal/PAF-ECF, Leitura X e demais funções de ECF.
 - Numeração local: NUMNOTA = PARAMETRO.PROXNUMAUX (pula números existentes em NFSAID); NUMCUPOM = NUMNOTA.
 - Valores fixos da venda NFC-e: ESPECIE 'NF', CODFISCAL 512, CONDVENDA 1, SERIEECF 'X', NUMSERIEEQUIP 'NotaFiscal',
   POSICAO 'L', DOCEMISSAO 'CE'; CODST 5 → SITTRIBUT 00, CFOP 5102; ST → SITTRIBUT 60, PERICM 0, CODECF 'FF', CFOP 5405.
+- `NUMTRANSITEM` = `DFSEQ_PCMOVCOMPLE.NEXTVAL`; se a sequence estiver atrás do MAX (restore BDTESTE), o PDV
+  consome NEXTVAL até ultrapassar PCMOV/PCMOVCOMPLE (sem ALTER SEQUENCE no meio da venda).

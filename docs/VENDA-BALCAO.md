@@ -46,9 +46,14 @@ PIS 1,65% / COFINS 7,6% sobre (valor − ICMS).
 
 - NFC-e (falta certificado A1 e CSC): CHAVENFE e campos da SEFAZ ficam nulos.
 - TEF SiTef, cheque; vencimentos customizados.
-- Baixa de estoque (QTESTGER): o 2030 não chama PKG_ESTOQUE; conferir no 1º teste de homologação se o
-  WinThor baixa sozinho (PCMOV/PCNFSAID com PCT_ESTOQUE='S').
-- Programa gravado nas notas: `[WinThor] VersaoRotina` do .ini (padrão `PDV2030-JURUNENSE 0.3`).
+- Baixa de estoque: no teste 09/12/2026 o gravaonline atualizou `PCEST.QTVENDDIA` (CODPROD 28);
+  o 2030 não chama PKG_ESTOQUE.
+- Programa gravado nas notas: `[WinThor] VersaoRotina` do .ini (padrão `PDV2030-JURUNENSE0.3`,
+  máx. 20 em `PCNFSAID.VERSAOROTINA` / 40 em `PCPEDC`).
+- `NUMTRANSITEM`: se `DFSEQ_PCMOVCOMPLE` estiver atrás do MAX em PCMOV/PCMOVCOMPLE (restore do
+  BDTESTE), o PDV consome NEXTVAL até ficar livre — evita ORA-00001 sem DDL no meio da venda.
+- Gatilhos inválidos no BDTESTE (`TR_FUSIONTRAK_*`, `TRG_NOTIFICA_PAINEL_NFE_100`) geram ORA-04098;
+  desabilitar no owner TESTE antes do teste (não é bug do PDV).
 
 ## Abertura do caixa e Início do Dia (F10)
 

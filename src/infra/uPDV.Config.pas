@@ -90,7 +90,8 @@ begin
     else
       ModoSenha := msTextoPlano;
     DiasPedidosVA := Ini.ReadInteger('PDV', 'DiasPedidosVA', 30);
-    VersaoRotina := Ini.ReadString('WinThor', 'VersaoRotina', VERSAO_ROTINA_PADRAO);
+    { PCPEDC aceita 40; PCNFSAID só 20 — o gravaonline corta em 20 no INSERT da nota. }
+    VersaoRotina := Copy(Ini.ReadString('WinThor', 'VersaoRotina', VERSAO_ROTINA_PADRAO), 1, 40);
   finally
     Ini.Free;
   end;

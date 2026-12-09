@@ -74,7 +74,13 @@ const
     ' WHERE NUMNOTA = :NUMNOTA AND CODFILIAL = :CODFILIAL AND CAIXA = :CAIXA ' +
     '   AND DTSAIDA = :DTSAIDA AND DTCANCEL IS NULL';
 
+  { NEXTVAL puro do 2030. Em homologação a sequence às vezes fica atrás do MAX(NUMTRANSITEM)
+    (restore/carga) e estoura PCMOV_UK / PCMOVCOMPLE_PK — ProximoNumTransItem corrige sem DDL. }
   SQL_ORA_TRANSITEM = 'SELECT DFSEQ_PCMOVCOMPLE.NEXTVAL FROM DUAL';
+  SQL_ORA_MAX_TRANSITEM =
+    'SELECT GREATEST(' +
+    '  NVL((SELECT MAX(NUMTRANSITEM) FROM PCMOV), 0), ' +
+    '  NVL((SELECT MAX(NUMTRANSITEM) FROM PCMOVCOMPLE), 0)) FROM DUAL';
 
   SQL_ORA_PCPEDI =
     'INSERT INTO PCPEDI (NUMPED, DATA, CODCLI, CODPROD, CODUSUR, QT, PVENDA, PTABELA, NUMCAR, POSICAO, ST, ' +
@@ -238,14 +244,35 @@ begin
 end;
 
 function TRepoVendaWinThor.ProximoNumTransItem: Int64;
+{ O 2030 usa só DFSEQ_PCMOVCOMPLE.NEXTVAL. Se a sequence estiver atrás do maior NUMTRANSITEM
+  já gravado (comum após restore do BDTESTE), o INSERT em PCMOV/PCMOVCOMPLE quebra com ORA-00001.
+  Sem ALTER SEQUENCE (DDL faz commit implícito e estragaria a transação da venda): consome NEXTVAL
+  até ficar acima do MAX das duas tabelas. }
 var
   Q: TFDQuery;
+  MaxExistente: Int64;
+  Tentativas: Integer;
+const
+  MaxTentativas = 10000;
 begin
   Q := FConexoes.NovaQueryWinThor;
   try
-    Q.SQL.Text := SQL_ORA_TRANSITEM;
+    Q.SQL.Text := SQL_ORA_MAX_TRANSITEM;
     Q.Open;
-    Result := Q.Fields[0].AsLargeInt;
+    MaxExistente := Q.Fields[0].AsLargeInt;
+    Q.Close;
+
+    Q.SQL.Text := SQL_ORA_TRANSITEM;
+    Tentativas := 0;
+    repeat
+      Inc(Tentativas);
+      if Tentativas > MaxTentativas then
+        raise EPDVErro.Create(
+          'DFSEQ_PCMOVCOMPLE está muito atrás de PCMOV/PCMOVCOMPLE. Peça ao DBA para alinhar a sequence.');
+      Q.Open;
+      Result := Q.Fields[0].AsLargeInt;
+      Q.Close;
+    until Result > MaxExistente;
   finally
     Q.Free;
   end;
