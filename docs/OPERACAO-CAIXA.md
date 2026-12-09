@@ -9,6 +9,19 @@ comportamento observado no 2030 (binário e reconstrução em `2030-eng-reversa`
 Ver o cabeçalho de `src/repositorios/uPDV.Repo.Caixa.pas`: registra a hora do primeiro documento do dia em
 `PARAMETRO` (Firebird) e em `PCFILIAL` (Oracle, se no ar). Sem leitura X nem abertura de ECF.
 
+## F11 – Fim do Dia
+
+No 2030 (prc_FimDoDia) o F11 é a Redução Z do ECF com a leitura da memória fiscal, o contador NUMCRZ, a leitura
+da Redução Z pelo ACBr e os relatórios do PAF-ECF (MovimentoPorECF, "Tipo Mestre"). No caixa NFC-e nada disso
+se aplica. Decisão do projeto (09/12/2026): **igual ao 2030 atual**, as mesmas mensagens e nada é gravado:
+
+1. com venda aberta: "Não permitido com uma venda aberta.";
+2. com `PARAMETRO.TIPO = 'OFF'` não faz nada;
+3. pergunta Sim/Não: "Atenção: a emissão da Redução Z impossibilitará a execução de vendas através da
+   impressora fiscal no dia de hoje.";
+4. com Sim: "Redução Z do movimento do dia anterior emitida. Após a emissão da redução Z no ECF clique no
+   botão "OK" para continuar.".
+
 ## T – Suspender o caixa
 
 Tela: `frm00800` ("Caixa Suspenso") do 2030, convertida para `uPDV.UI.CaixaSuspenso`. O texto rolando

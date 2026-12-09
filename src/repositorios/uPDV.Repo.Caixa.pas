@@ -83,6 +83,7 @@ type
     function RegistrarInicioDia(const AContexto: TContextoPDV): TResultadoInicioDia;
 
     function ParametrosSangria: TParametrosSangria;
+    function TipoCaixa: string;   // PARAMETRO.TIPO ('OFF' = caixa sem ECF on-line; F11 não faz nada)
     function ListarBancos(const AParam: TParametrosSangria; ACodFunc: Integer): TArray<TBancoCaixa>;
     function ValorDinheiroCaixa(ACodFunc: Integer; AIncluirSuprimento: Boolean): Currency;
     function RegistrarMovimento(const AContexto: TContextoPDV; const ATipo: string; ACodBanco: Integer;
@@ -267,6 +268,20 @@ begin
     except
       FConexoes.Local.Rollback;
     end;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TRepoCaixa.TipoCaixa: string;
+var
+  Q: TFDQuery;
+begin
+  Q := FConexoes.NovaQueryLocal;
+  try
+    Q.SQL.Text := 'SELECT TIPO FROM PARAMETRO';
+    Q.Open;
+    Result := Trim(Q.Fields[0].AsString);
   finally
     Q.Free;
   end;

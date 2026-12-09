@@ -276,6 +276,7 @@ type
     procedure CarregarDados;
     procedure FecharVenda1Click(Sender: TObject);
     procedure InciodoDia1Click(Sender: TObject);
+    procedure FimdoDia1Click(Sender: TObject);
     procedure ValidaNotasnoOracle1Click(Sender: TObject);
     function MontarVenda: TVendaBalcao;
     procedure CarregarCliente(ACodCli: Integer);
@@ -363,6 +364,7 @@ begin
   SpeedButton20.OnClick := CancelarCupom1Click;
   ValidaNotasnoOracle2.OnClick := ValidaNotasnoOracle1Click;
   InciodoDia2.OnClick := InciodoDia1Click;
+  FimdoDia1.OnClick := FimdoDia1Click;
   edCODBARRA.OnKeyDown := edCODBARRAKeyDown;
   edCODBARRA.OnKeyPress := edCODBARRAKeyPress;
   DBEdit5.OnExit := DBEdit5Exit;
@@ -697,7 +699,7 @@ begin
     '  E      cliente        R  vendedor'#13#10 +
     '  U      cancelar venda   Esc  limpar o campo'#13#10 +
     '  S      fechar a venda (pagamento)'#13#10 +
-    '  F10    início do dia'#13#10 +
+    '  F10    início do dia     F11  fim do dia'#13#10 +
     '  W      validar/enviar ao WinThor as notas do dia'#13#10 +
     '  F5     atualizar dados'#13#10 +
     '  P      localizar produto   C  pesquisar preço'#13#10 +
@@ -771,6 +773,11 @@ begin
       begin
         Key := 0;
         InciodoDia1Click(Self);
+      end;
+    VK_F11:
+      begin
+        Key := 0;
+        FimdoDia1Click(Self);
       end;
     VK_ESCAPE:
       begin
@@ -979,6 +986,34 @@ end;
 procedure TFrmPrincipal.Suprimento1Click(Sender: TObject);
 begin
   MovimentarValorCaixa(TFrmSuprimento, 'Suprimento');
+end;
+
+procedure TFrmPrincipal.FimdoDia1Click(Sender: TObject);
+var
+  Tipo: string;
+begin
+  { F11 - Fim do Dia (Tfrm00001.FimdoDia2Click -> prc_FimDoDia(True)). No caixa NFC-e a Redução Z, a leitura
+    da memória fiscal e os relatórios do PAF-ECF não se aplicam; ficam só as mensagens que o operador vê no
+    2030, sem gravar nada (decisão do projeto: igual ao 2030 atual). Ver docs/OPERACAO-CAIXA.md. }
+  if FItens.Count > 0 then
+  begin
+    MensagemInforma('Não permitido com uma venda aberta.');
+    Exit;
+  end;
+  with TRepoCaixa.Create(FConexoes) do
+  try
+    Tipo := TipoCaixa;
+  finally
+    Free;
+  end;
+  if SameText(Tipo, 'OFF') then
+    Exit;
+  if MessageDlg('Atenção: a emissão da Redução Z impossibilitará a execução de vendas através da ' +
+    'impressora fiscal no dia de hoje.', mtConfirmation, [mbYes, mbNo], 0) <> mrYes then
+    Exit;
+  MensagemInforma('Redução Z do movimento do dia anterior emitida.' + #13 +
+    'Após a emissão da redução Z no ECF clique no botão "OK" para continuar.');
+  FocarCampo(edCODBARRA);
 end;
 
 procedure TFrmPrincipal.ValidaNotasnoOracle1Click(Sender: TObject);
