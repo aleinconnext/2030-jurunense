@@ -73,6 +73,7 @@ Também foram retirados: o botão e o menu de desenvolvedor, memos ocultos de de
 | `frmItemPedido` (ufrmItemPedido) – F7 Produtos Confirmados | `uPDV.UI.ProdutosConfirmados` | Só consulta: itens da venda atual do último para o primeiro (Item, Cód. barra, Cód. prod., Descrição, Embalagem, QT, PVENDA); Esc ou R fecha |
 | `frmSangria` / `frmSuprimento` (ufrmSangria, ufrmSuprimento) – J Sangria / O Suprimento | `uPDV.UI.Sangria` / `uPDV.UI.Suprimento` (lógica comum em `uPDV.UI.ValorCaixa`) | Banco (`dblcBANCO`, `TComboBox`) e valor (`ceValor`, `TEdit` 0,00 à direita); Enter passa de campo, Imprimir grava, Cancelar/Esc/X fecha. As duas classes herdam de `TFrmValorCaixa` (sem .dfm), que declara os componentes; cada uma carrega o seu .dfm convertido. Ver docs/OPERACAO-CAIXA.md |
 | `frm00800` (Unt00800) – T Caixa Suspenso | `uPDV.UI.CaixaSuspenso` | Bloqueia o caixa até a senha do operador (Enter em `edSENHA`); 'Senha não Confere' mantém bloqueado; não fecha de outro jeito |
+| (extensão Jurunense) – forçar carga no mesmo dia | `uPDV.UI.EscolherCarga` | F5 sem pendência ou menu Utilitários → escolher grupos (clientes, produtos, preços…; incremental desde ULTIMAATU*); F6 confirma, Esc cancela. Não existe tela equivalente no 2030 (lá só “carga completa”) |
 
 ## Como as telas são geradas
 

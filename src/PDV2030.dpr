@@ -42,7 +42,8 @@ uses
   uPDV.UI.ClienteBalcao in 'ui\uPDV.UI.ClienteBalcao.pas' {FrmClienteBalcao},
   uPDV.UI.ReimpressaoVA in 'ui\uPDV.UI.ReimpressaoVA.pas' {FrmReimpressaoVA},
   uPDV.UI.Autorizacao in 'ui\uPDV.UI.Autorizacao.pas' {FrmAutorizacao},
-  uPDV.UI.Observacao in 'ui\uPDV.UI.Observacao.pas' {FrmObservacao};
+  uPDV.UI.Observacao in 'ui\uPDV.UI.Observacao.pas' {FrmObservacao},
+  uPDV.UI.EscolherCarga in 'ui\uPDV.UI.EscolherCarga.pas' {FrmEscolherCarga};
 
 var
   Config: TPDVConfig;

@@ -60,9 +60,13 @@ DTINI até hoje.
 - **F5**: com o WinThor no ar, primeiro a exportação do caixa (abaixo); depois, sem venda aberta,
   `ExisteCargaPendente` e, se houver carga, a tela "Importação de Dados - 2001". Com venda aberta o F5 não
   abre a carga (como no 2030). No fim, recarrega planos, cliente e status.
-- **Ativar carga completa** (menu Utilitário > NFC-e): com venda aberta recusa com a mensagem do 2030
-  ("Não é possivel realizar carga com a venda aberta, cancele ou finalize a venda para realizar !"); off-line
-  avisa "Rotina está trabalhando offline!"; senão marca os 14 flags com 'S' e datas nulas e abre a tela.
+  **Extensão Jurunense:** no mesmo dia, se não houver flag `ATUALIZA* = 'S'`, o F5 pergunta se deseja
+  forçar uma nova carga e abre `uPDV.UI.EscolherCarga` (só clientes, clientes+produtos, preços,
+  empregados, planos/formas, fiscal ou completa). Os flags escolhidos vão com 'S'; nos 4 flags
+  com data, o período é desde `ULTIMAATU*` até hoje (`AtivarCargaSelecionada`, incremental —
+  evita dump completo de centenas de milhares de clientes no meio do dia).
+- **Forçar carga** (menu Utilitários, antes "Ativar carga completa"): mesma tela de escolha; com venda
+  aberta recusa com a mensagem do 2030; off-line avisa "Rotina está trabalhando offline!".
 - **ConfirmaAtualizacao(flag, valor, dtinício)** (literais e disassembly de 0x2A52318):
   `UPDATE PCCAIXA SET <flag> = '<valor>'` e, nos 4 flags com data:
   - 'S' com data: `<flag>DTINI = DECODE(<flag>DTINI, NULL, NULL, :DTINICIO)`,

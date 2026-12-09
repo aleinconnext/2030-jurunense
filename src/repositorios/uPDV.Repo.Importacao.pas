@@ -79,10 +79,14 @@ type
     function TemAtualizacaoPendente(const ACampos: string): Boolean;
     { Tfrm20001.ExisteCargaPendente (chamado pelo F5). }
     function ExisteCargaPendente: Boolean;
-    { Tfrm20001.ConfirmaAtualizacao: UPDATE PCCAIXA do flag (e datas) do caixa; com 'N', PARAMETRO.ULTIMAATU*. }
-    procedure ConfirmaAtualizacao(const ACampo, AValor: string; ADtInicio: TDateTime = 0);
+    { Tfrm20001.ConfirmaAtualizacao: UPDATE PCCAIXA do flag (e datas) do caixa; com 'N', PARAMETRO.ULTIMAATU*.
+      AForcarPeriodo=True grava DTINI/DTFIM mesmo se estavam nulos (forçar carga no mesmo dia). }
+    procedure ConfirmaAtualizacao(const ACampo, AValor: string; ADtInicio: TDateTime = 0;
+      AForcarPeriodo: Boolean = False);
     procedure AtivarCargaInicioDia;
     procedure AtivarCargaCompleta;
+    { Marca só os flags pedidos com 'S'. Flags com data usam ULTIMAATU* (carga incremental no mesmo dia). }
+    procedure AtivarCargaSelecionada(const AFlags: TArray<string>);
     { Timer1Timer do frm20001: roda as cargas pendentes. Devolve os erros (vazio = tudo certo). }
     function Importar(AProgresso: TProgressoCarga): string;
   end;
@@ -623,7 +627,8 @@ begin
   Result := TemAtualizacaoPendente(CAMPOS_PENDENTES);
 end;
 
-procedure TRepoImportacao.ConfirmaAtualizacao(const ACampo, AValor: string; ADtInicio: TDateTime);
+procedure TRepoImportacao.ConfirmaAtualizacao(const ACampo, AValor: string; ADtInicio: TDateTime;
+  AForcarPeriodo: Boolean);
 var
   Q: TFDQuery;
   I, Idx: Integer;
@@ -649,10 +654,19 @@ begin
       begin
         if ADtInicio > 0 then
         begin
-          { Carga já pendente sem data (completa) continua completa; senão o período passa a começar em
-            ADtInicio e terminar hoje. }
-          Sql.Append(Format('     , %s = DECODE(%s, NULL, NULL, :DTINICIO) ', [ColIni, ColIni]));
-          Sql.Append(Format('     , %s = DECODE(%s, NULL, NULL, TRUNC(SYSDATE)) ', [ColFim, ColFim]));
+          if AForcarPeriodo then
+          begin
+            { Forçar no mesmo dia: grava o período mesmo se DTINI/DTFIM estavam nulos (carga completa). }
+            Sql.Append(Format('     , %s = :DTINICIO ', [ColIni]));
+            Sql.Append(Format('     , %s = TRUNC(SYSDATE) ', [ColFim]));
+          end
+          else
+          begin
+            { Carga já pendente sem data (completa) continua completa; senão o período passa a começar em
+              ADtInicio e terminar hoje. }
+            Sql.Append(Format('     , %s = DECODE(%s, NULL, NULL, :DTINICIO) ', [ColIni, ColIni]));
+            Sql.Append(Format('     , %s = DECODE(%s, NULL, NULL, TRUNC(SYSDATE)) ', [ColFim, ColFim]));
+          end;
         end
         else
         begin
@@ -742,6 +756,64 @@ begin
   { Tfrm20001.AtivarCargaCargaCompleta: todos os flags 'S' e datas nulas (carga completa). }
   for F in TODOS_FLAGS do
     ConfirmaAtualizacao(F, 'S');
+end;
+
+procedure TRepoImportacao.AtivarCargaSelecionada(const AFlags: TArray<string>);
+var
+  F: string;
+  Ok: Boolean;
+  Conhecido: string;
+  Q: TFDQuery;
+  UltCli, UltProd, UltPreco, Dt: TDateTime;
+
+  function Data(Fld: TField): TDateTime;
+  begin
+    if Fld.IsNull then
+      Result := 0
+    else
+      Result := Fld.AsDateTime;
+  end;
+
+begin
+  { Extensão Jurunense: no mesmo dia o F5 não reativa sozinho; o operador escolhe o que forçar.
+    Flags com data usam ULTIMAATU* (igual ao início do dia) — incremental, não dump completo. }
+  if Length(AFlags) = 0 then
+    Exit;
+
+  Q := FConexoes.NovaQueryLocal;
+  try
+    Q.SQL.Text := 'SELECT ULTIMAATUCLI, ULTIMAATUPROD, ULTIMAATUPRECO FROM PARAMETRO';
+    Q.Open;
+    UltCli := Data(Q.Fields[0]);
+    UltProd := Data(Q.Fields[1]);
+    UltPreco := Data(Q.Fields[2]);
+  finally
+    Q.Free;
+  end;
+
+  for F in AFlags do
+  begin
+    Ok := False;
+    for Conhecido in TODOS_FLAGS do
+      if SameText(Conhecido, F) then
+      begin
+        Ok := True;
+        Break;
+      end;
+    if not Ok then
+      raise EPDVErro.CreateFmt('Flag de carga desconhecido: %s', [F]);
+    Dt := 0;
+    if SameText(F, 'ATUALIZACLIENTE') then
+      Dt := UltCli
+    else if SameText(F, 'ATUALIZAPRODUTO') then
+      Dt := UltProd
+    else if SameText(F, 'ATUALIZAPRECOEMBALAGEM') or SameText(F, 'ATUALIZAPRECOREGIAO') then
+      Dt := UltPreco;
+    if Dt > 0 then
+      ConfirmaAtualizacao(F, 'S', Dt, True)
+    else
+      ConfirmaAtualizacao(F, 'S');
+  end;
 end;
 
 procedure TRepoImportacao.LerFlags;

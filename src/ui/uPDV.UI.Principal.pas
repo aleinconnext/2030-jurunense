@@ -31,7 +31,7 @@ uses
   uPDV.Repo.Produtos, uPDV.UI.Tema, uPDV.UI.VendaAssistida, uPDV.UI.Fechamento, uPDV.UI.LocalizarProduto,
   uPDV.UI.PesquisaPreco, uPDV.UI.ProdutosConfirmados, uPDV.UI.ValorCaixa, uPDV.UI.Sangria, uPDV.UI.Suprimento,
   uPDV.UI.CaixaSuspenso, uPDV.Servico.Login, uPDV.Repo.Importacao, uPDV.Repo.Exportacao, uPDV.UI.Importacao,
-  uPDV.Repo.PedidoVA, uPDV.UI.ReimpressaoVA, uPDV.UI.Autorizacao;
+  uPDV.Repo.PedidoVA, uPDV.UI.ReimpressaoVA, uPDV.UI.Autorizacao, uPDV.UI.EscolherCarga;
 
 type
   TFrmPrincipal = class(TForm)
@@ -363,6 +363,7 @@ begin
   CancelarltimoItem2.OnClick := CancelarltimoItem1Click;
   AtualizarDados2.OnClick := AtualizarDados1Click;
   Ativarcargacompleta1.OnClick := Ativarcargacompleta1Click;
+  Ativarcargacompleta1.Caption := 'Forçar carga (escolher grupos)...';
   ReimpressodaVendaAssistida2.OnClick := ReimpressodaVendaAssistida1Click;
   Produto1.OnClick := act_PesquisarProdutoExecute;
   ProdutosConfirmados2.OnClick := ProdutosConfirmados1Click;
@@ -629,9 +630,11 @@ procedure TFrmPrincipal.AtualizarDados1Click(Sender: TObject);
 var
   Repo: TRepoImportacao;
   Pendente: Boolean;
+  Flags: TArray<string>;
 begin
   { AtualizarDados1Click / TempoArquivosTimer do 2030: on-line, exporta o caixa e, sem venda aberta,
-    ExisteCargaPendente (ativa a carga do início do dia se DATAHORAULTIMACARGA < hoje) e abre o frm20001. }
+    ExisteCargaPendente (ativa a carga do início do dia se DATAHORAULTIMACARGA < hoje) e abre o frm20001.
+    Extensão Jurunense: no mesmo dia, se não houver flag 'S', oferece forçar carga escolhendo os grupos. }
   if FConexoes.WinThorDisponivel then
   begin
     ExportarCaixa;
@@ -640,6 +643,20 @@ begin
       Repo := TRepoImportacao.Create(FConexoes, FContexto.Parametros);
       try
         Pendente := Repo.ExisteCargaPendente;
+        if not Pendente then
+        begin
+          if MessageDlg(
+            'Não há carga pendente para hoje.'#13#10#13#10 +
+            'Deseja forçar uma nova carga do WinThor agora?',
+            mtConfirmation, [mbYes, mbNo], 0) = mrYes then
+          begin
+            if TFrmEscolherCarga.Executar(Flags) then
+            begin
+              Repo.AtivarCargaSelecionada(Flags);
+              Pendente := True;
+            end;
+          end;
+        end;
       finally
         Repo.Free;
       end;
@@ -655,9 +672,9 @@ end;
 procedure TFrmPrincipal.Ativarcargacompleta1Click(Sender: TObject);
 var
   Repo: TRepoImportacao;
+  Flags: TArray<string>;
 begin
-  { act_Carga_AtivarCargaCompletaExecute: AtivarCargaCargaCompleta (todos os flags do PCCAIXA em 'S', sem
-    data) e VerificarExistenciaCarga. }
+  { No 2030 era só carga completa. Aqui abre a escolha (completa, só cliente, cliente+produto...). }
   if FItens.Count > 0 then
   begin
     MensagemInforma('Não é possivel realizar carga com a venda aberta, cancele ou finalize a venda para realizar !');
@@ -668,9 +685,11 @@ begin
     MensagemInforma('Rotina está trabalhando offline!');
     Exit;
   end;
+  if not TFrmEscolherCarga.Executar(Flags) then
+    Exit;
   Repo := TRepoImportacao.Create(FConexoes, FContexto.Parametros);
   try
-    Repo.AtivarCargaCompleta;
+    Repo.AtivarCargaSelecionada(Flags);
   finally
     Repo.Free;
   end;
@@ -823,7 +842,7 @@ begin
     '  S      fechar a venda (pagamento)'#13#10 +
     '  F10    início do dia     F11  fim do dia'#13#10 +
     '  W      validar/enviar ao WinThor as notas do dia'#13#10 +
-    '  F5     atualizar dados'#13#10 +
+    '  F5     atualizar dados (no mesmo dia pergunta se força carga e o que atualizar)'#13#10 +
     '  P      localizar produto   C  pesquisar preço'#13#10 +
     '  F7     produtos confirmados'#13#10 +
     '  J      sangria       O  suprimento'#13#10 +
