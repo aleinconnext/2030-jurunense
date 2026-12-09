@@ -1,0 +1,20 @@
+---
+description: Regras obrigatórias do PDV 2030 Jurunense (Delphi 11)
+alwaysApply: true
+---
+
+Antes de qualquer tarefa, leia `AGENTS.md` na raiz (memória completa do projeto) e o doc da área em `docs/`.
+
+Resumo das regras que nunca podem ser quebradas:
+- Responder e escrever código, comentários e commits em **português**.
+- **Toda tela reproduz a tela do 2030 original** (componentes, posições, Anchors, fontes, legendas, teclas) com a identidade
+  Jurunense. Gerar o `.dfm` pelo `tools/conversor-dfm/converter.py` a partir do DFM original; nunca desenhar do zero.
+  Funções ainda não feitas ficam no lugar, desabilitadas. Atualizar `docs/REGRAS-UI.md`.
+- **Comportamento, SQL, mensagens e teclas vêm do código original do 2030** (`2030-eng-reversa\fontes` e
+  `docs\Rotina2030_v36-main`). Caixa é NFC-e (TIPOIMP 'E'): ramos de ECF não se aplicam.
+- Não copiar código reconstruído do 2030 para o repo; usar como especificação.
+- Bancos: só SELECT durante o desenvolvimento. Nada de escrita no Firebird/Oracle nem rodar o `PDV2030.exe` sem
+  autorização explícita do usuário. Oracle = homologação BDTESTE, owner TESTE.
+- Nunca versionar `PDV2030.ini`, credenciais, certificados ou dados pessoais.
+- Fontes UTF-8 com BOM; units novas no `PDV2030.dpr`; compilação limpa (sem erros, warnings nem hints) antes de cada commit.
+- Toda alteração vai em commit (português) + push + PR, sem pedir confirmação. Nunca push direto na `main`.
