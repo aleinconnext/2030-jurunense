@@ -52,7 +52,7 @@ type
 implementation
 
 uses
-  System.DateUtils, Data.DB;
+  System.DateUtils, Data.DB, FireDAC.Stan.Param;
 
 constructor TRepoCaixa.Create(AConexoes: TConexoes);
 begin
