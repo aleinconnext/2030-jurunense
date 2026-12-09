@@ -60,6 +60,8 @@ Também foram retirados: o botão e o menu de desenvolvedor, memos ocultos de de
 | `frm00001` (Unt00001) – tela de venda | `uPDV.UI.Principal` | Layout completo. Menu do botão direito: Ctrl+E (venda assistida), "Reconectar", S (fechar venda) e W (validar notas) funcionando |
 | `frm00300` (Unt00300) – fechamento da venda | `uPDV.UI.Fechamento` | Vl. Pago (P), formas F1..F10 da barra (F1-D dinheiro, F2-CHP, F3-CAR...), U cancelar. Desconto (D), frete (F), despesas (E), F8 Flexível e F9 TEF ainda avisam "não disponível". `DBGrid1` virou `TStringGrid` (RxLib depois) e `dbchkNFPaulista` fica oculto (não se aplica ao PA) |
 | `fVendaAssistida` | `uPDV.UI.VendaAssistida` | Localizar (L), Finalizar (F), Cancelar (U). Outros botões desabilitados |
+| `frm00102` (Unt00102) – P Localizar Produto | `uPDV.UI.LocalizarProduto` | Descrição (`edDESCRICAO`) ou código (`Edit1`) + Enter pesquisa; Enter na grade devolve o código de barras ao campo da venda; Esc fecha. O `TFnpNumericEdit` da região virou `TEdit` numérico. O form herdava de `ThrdBase` e virou `TForm` com a fonte da base |
+| `frm00100` (Unt00100) – C pesquisa de preço | `uPDV.UI.PesquisaPreco` | Código + Enter mostra descrição, embalagem, unidade, qt. por caixa e preço, com a foto do produto ou o logo da loja; Esc fecha. O DFM vem de `2030-eng-reversa\fontes` (não existe em `Rotina2030_v36-main`) |
 
 ## Como as telas são geradas
 
@@ -71,6 +73,9 @@ set ORIG_2030=C:\Users\alessandro\Downloads\2030-eng-reversa\docs\Rotina2030_v36
 set DESIGN_SYSTEM_ASSETS=C:\Users\alessandro\Downloads\2030-eng-reversa\docs\design_system\assets
 python tools\conversor-dfm\converter.py src\ui
 ```
+
+DFMs que só existem na reconstrução do executável (`2030-eng-reversa\fontes`, ex.: `Unt00100`, `uSangria`,
+`uSuprimento`) são lidos da pasta `FONTES_2030` (padrão `C:\Users\alessandro\Downloads\2030-eng-reversa\fontes`).
 
 Ele gera também um `.json` com a lista de componentes. `declaracoes.py <arquivo.json>` imprime as
 declarações dos campos para colar na classe do form. Ajustes manuais num `.dfm` devem ir para o

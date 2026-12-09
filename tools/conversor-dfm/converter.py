@@ -1,7 +1,8 @@
 """Converte os DFMs do 2030 original em DFMs VCL padrão para o PDV novo (ver docs/REGRAS-UI.md).
 
 Uso: python converter.py <pasta-de-saida>
-Requer Pillow. Gera .dfm e .json (lista de componentes e colunas) para Login, Principal e VendaAssistida.
+Requer Pillow. Gera .dfm e .json (lista de componentes e colunas) de cada tela convertida (Login, Principal,
+VendaAssistida, Fechamento, LocalizarProduto, PesquisaPreco, ...).
 """
 import os, re, sys, io, json
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -12,6 +13,11 @@ from PIL import Image
 # Pasta com os DFMs do 2030 original e pasta de assets do design system (variáveis de ambiente)
 ORIG = os.environ.get('ORIG_2030', r'C:\Users\alessandro\Downloads\2030-eng-reversa\docs\Rotina2030_v36-main') + os.sep
 ASSETS = os.environ.get('DESIGN_SYSTEM_ASSETS', r'C:\Users\alessandro\Downloads\2030-eng-reversa\docs\design_system\assets') + os.sep
+# DFMs que só existem na reconstrução do PCINF2030.exe (pasta fontes), ex.: Unt00100, uSangria, uSuprimento
+FONTES = os.environ.get('FONTES_2030', r'C:\Users\alessandro\Downloads\2030-eng-reversa\fontes') + os.sep
+
+def caminho(arq):
+    return arq if os.path.isabs(arq) else ORIG + arq
 
 # Cores Jurunense (TColor = $00BBGGRR)
 def tcolor(hexrgb):
@@ -128,7 +134,7 @@ def achar(o, nome):
         if x.name == nome: return x
 
 def processar(arq, nome_form, classe_form, remover, ajustes, saida):
-    raiz = dfmparse.parse(open(ORIG + arq, encoding='latin-1').read())
+    raiz = dfmparse.parse(open(caminho(arq), encoding='latin-1').read())
     raiz.name, raiz.cls = nome_form, classe_form
     colunas, eventos = {}, []
     limpar(raiz, set(remover), colunas, eventos)
@@ -198,8 +204,35 @@ def aj_fechamento(r):
     img.props.append(('Picture.Data', linhas))
     achar(r, 'dbchkNFPaulista').setp('Visible', 'False')
 
+def herdar_fonte_base(r):
+    # Tfrm00102 herda de ThrdBase (uhrdBase.dfm): vira TForm comum ('object') com a fonte que vinha da base
+    r.kind = 'object'
+    for k, v in [('Font.Charset', 'DEFAULT_CHARSET'), ('Font.Color', 'clWindowText'), ('Font.Height', '-11'),
+                 ('Font.Style', '[]')]:
+        if r.get(k) is None:
+            r.setp(k, v)
+
+def aj_localizar_produto(r):
+    # frm00102 (P - Localizar Produto)
+    herdar_fonte_base(r)
+
+def aj_pesquisa_preco(r):
+    # frm00100 (C - pesquisa de preço). imgFOTO: foto do produto; sem foto o 2030 mostrava Logo.jpg/bmp da loja
+    achar(r, 'edCODBARRA').setp('Alignment', 'taCenter')
+    for n in ('DBEdit1', 'DBEdit2', 'DBEdit3', 'DBEdit4', 'DBEdit5'):
+        achar(r, n).setp('ReadOnly', 'True')
+    foto = achar(r, 'imgFOTO')
+    linhas, n = png_hex(LOGO, 484)
+    foto.delp('Stretch')
+    foto.setp('Proportional', 'True'); foto.setp('Center', 'True')
+    foto.props.append(('Picture.Data', linhas))
+
 if __name__ == '__main__':
     out = sys.argv[1]
+    processar('Unt00102.dfm', 'FrmLocalizarProduto', 'TFrmLocalizarProduto', [],
+              aj_localizar_produto, out + '/uPDV.UI.LocalizarProduto')
+    processar(FONTES + 'Unt00100.dfm', 'FrmPesquisaPreco', 'TFrmPesquisaPreco', [],
+              aj_pesquisa_preco, out + '/uPDV.UI.PesquisaPreco')
     processar('Unt00300.dfm', 'FrmFechamento', 'TFrmFechamento', ['spfechar', 'Label8'],
               aj_fechamento, out + '/uPDV.UI.Fechamento')
     processar('Unt00001.dfm', 'FrmPrincipal', 'TFrmPrincipal',

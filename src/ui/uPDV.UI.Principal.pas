@@ -11,7 +11,8 @@
   fechamento (frm00300). Lá a venda é gravada no Firebird (NFSAID, SAIDAI, NFBASE, CRECEBER) e, com o
   WinThor no ar, enviada ao Oracle como o prc_GRAVAONLINE do 2030. W valida (reenvia) as notas do dia
   que ficaram sem envio, como o ValidaNFnoOracle. NFC-e ainda não é emitida. Ver docs/VENDA-BALCAO.md.
-  Menu: "Consultar Pedido de Venda Assistida" (Ctrl+E), "Fechar Venda", "Cancelar Venda", "Cancelar
+  P abre o Localizar Produto (frm00102) e C a pesquisa de preço (frm00100).
+  Menu: "Consultar Pedido de Venda Assistida" (Ctrl+E), "Localizar > Produto", "Fechar Venda", "Cancelar Venda", "Cancelar
   Último Item", "Atualizar Dados" (F5), "Valida Notas no Oracle" e "Reconectar". Os demais ficam
   desabilitados até a etapa correspondente. }
 
@@ -22,7 +23,8 @@ uses
   Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Buttons, Vcl.ComCtrls, Vcl.Menus,
   System.Generics.Collections,
   uPDV.Tipos, uPDV.Venda, uPDV.Config, uPDV.Conexoes, uPDV.Repo.Cadastros, uPDV.Repo.Caixa, uPDV.Servico.VendaBalcao,
-  uPDV.UI.Tema, uPDV.UI.VendaAssistida, uPDV.UI.Fechamento;
+  uPDV.Repo.Produtos, uPDV.UI.Tema, uPDV.UI.VendaAssistida, uPDV.UI.Fechamento, uPDV.UI.LocalizarProduto,
+  uPDV.UI.PesquisaPreco;
 
 type
   TFrmPrincipal = class(TForm)
@@ -259,6 +261,7 @@ type
     FContexto: TContextoPDV;
     FAbrindoVA: Boolean;
     FCadastros: TRepoCadastros;
+    FProdutos: TRepoProdutos;
     FPlanos: TPlanosPagto;
     FItens: TList<TItemVenda>;
     FQtde: Double;
@@ -285,6 +288,8 @@ type
     procedure CancelarCupom1Click(Sender: TObject);
     procedure CancelarltimoItem1Click(Sender: TObject);
     procedure AtualizarDados1Click(Sender: TObject);
+    procedure act_PesquisarProdutoExecute(Sender: TObject);
+    procedure PesquisarPreco;
     procedure Preparar(AConfig: TPDVConfig; AConexoes: TConexoes; const AContexto: TContextoPDV);
     procedure AtualizarStatus;
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
@@ -340,6 +345,7 @@ begin
   CancelarCupom2.OnClick := CancelarCupom1Click;
   CancelarltimoItem2.OnClick := CancelarltimoItem1Click;
   AtualizarDados2.OnClick := AtualizarDados1Click;
+  Produto1.OnClick := act_PesquisarProdutoExecute;
   FecharVenda2.OnClick := FecharVenda1Click;
   SpeedButton19.OnClick := FecharVenda1Click;
   SpeedButton20.OnClick := CancelarCupom1Click;
@@ -360,6 +366,7 @@ begin
   lblNomeEmpresa.Caption := Format('%s - %s', [FContexto.Parametros.CodFilial, FContexto.Parametros.Empresa]);
   Caption := 'PDV 2030 - ' + FContexto.Parametros.Empresa;
   FCadastros := TRepoCadastros.Create(FConexoes);
+  FProdutos := TRepoProdutos.Create(FConexoes);
   FItens := TList<TItemVenda>.Create;
   FServicoVenda := TServicoVendaBalcao.Create(FConfig, FConexoes);
   CarregarDados;
@@ -371,6 +378,7 @@ destructor TFrmPrincipal.Destroy;
 begin
   FItens.Free;
   FServicoVenda.Free;
+  FProdutos.Free;
   FCadastros.Free;
   inherited;
 end;
@@ -592,6 +600,44 @@ begin
   AtualizarStatus;
 end;
 
+procedure TFrmPrincipal.act_PesquisarProdutoExecute(Sender: TObject);
+var
+  Par: TParametrosPesquisa;
+  Filtro: TFiltroLocalizarProduto;
+  CodBarra: string;
+begin
+  { P - act_PesquisarProdutoExecute do 2030: PARAMETRO.PESQUISAPRODUTO = 'N' bloqueia; senão abre o frm00102.
+    Enter na grade devolve o código de barras para o campo de código (edCODBARRA), sem lançar o item. }
+  Par := FProdutos.ParametrosPesquisa;
+  if Par.PesquisaProduto = 'N' then
+  begin
+    MessageDlg('Não é permitido pesquisar produto.', mtInformation, [mbOK], 0);
+    Exit;
+  end;
+  Filtro := Default(TFiltroLocalizarProduto);
+  Filtro.CodFilial := FContexto.Parametros.CodFilial;
+  Filtro.UsaTributacaoPorUF := Par.UsaTributacaoPorUF;
+  Filtro.UFDestino := FContexto.Parametros.Estado; // caixa NFC-e: UF do PARAMETRO
+  Filtro.NumRegiao := Par.NumRegiaoTributacao;
+  if Filtro.NumRegiao <= 0 then
+    Filtro.NumRegiao := FNumRegiao;
+  if TFrmLocalizarProduto.Executar(FProdutos, Filtro, CodBarra) then
+    edCODBARRA.Text := CodBarra;
+  FocarCampo(edCODBARRA);
+end;
+
+procedure TFrmPrincipal.PesquisarPreco;
+begin
+  { C - FormKeyPress do 2030: PARAMETRO.PERMITIPESQUISAPRECO = 'N' bloqueia; senão abre o frm00100. }
+  if FProdutos.ParametrosPesquisa.PermitePesquisaPreco = 'N' then
+  begin
+    MessageDlg('Não é permitido pesquisar preço.', mtInformation, [mbOK], 0);
+    Exit;
+  end;
+  TFrmPesquisaPreco.Executar(FProdutos, FContexto.Parametros.CodFilial);
+  FocarCampo(edCODBARRA);
+end;
+
 procedure TFrmPrincipal.AtualizarStatus;
 var
   Online: Boolean;
@@ -635,9 +681,10 @@ begin
     '  F10    início do dia'#13#10 +
     '  W      validar/enviar ao WinThor as notas do dia'#13#10 +
     '  F5     atualizar dados'#13#10 +
+    '  P      localizar produto   C  pesquisar preço'#13#10 +
     '  Ctrl+E consultar pedido de venda assistida'#13#10#13#10 +
     'Ainda não disponíveis nesta versão'#13#10 +
-    '  P localizar produto, C pesquisar preço, F profissional, D desconto,'#13#10 +
+    '  F profissional, D desconto,'#13#10 +
     '  T suspender, G gaveta, J sangria, O suprimento, Q/H cheque,'#13#10 +
     '  M parâmetros, F4 controle NFC-e, F7 produtos confirmados,'#13#10 +
     '  Ctrl+O orçamento, Ctrl+F12 consultar pedidos, Ctrl+X leitura X'#13#10#13#10 +
@@ -725,8 +772,8 @@ begin
     'E': FocarCampo(DBEdit5);
     'R': FocarCampo(dbRca);
     'U': CancelarCupom1Click(Self);
-    'P': AvisarIndisponivel('P', 'Localizar produto');
-    'C': AvisarIndisponivel('C', 'Pesquisar preço');
+    'P': act_PesquisarProdutoExecute(Self);
+    'C': PesquisarPreco;
     'F': AvisarIndisponivel('F', 'Localizar profissional');
     'D': AvisarIndisponivel('D', 'Desconto');
     'T': AvisarIndisponivel('T', 'Suspender venda');

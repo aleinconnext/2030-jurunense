@@ -15,6 +15,7 @@ uses
   uPDV.Repo.Cadastros in 'repositorios\uPDV.Repo.Cadastros.pas',
   uPDV.Repo.VendaAssistida in 'repositorios\uPDV.Repo.VendaAssistida.pas',
   uPDV.Repo.Caixa in 'repositorios\uPDV.Repo.Caixa.pas',
+  uPDV.Repo.Produtos in 'repositorios\uPDV.Repo.Produtos.pas',
   uPDV.Repo.VendaLocal in 'repositorios\uPDV.Repo.VendaLocal.pas',
   uPDV.Repo.VendaWinThor in 'repositorios\uPDV.Repo.VendaWinThor.pas',
   uPDV.Servico.Login in 'servicos\uPDV.Servico.Login.pas',
@@ -24,7 +25,9 @@ uses
   uPDV.UI.Login in 'ui\uPDV.UI.Login.pas' {FrmLogin},
   uPDV.UI.Principal in 'ui\uPDV.UI.Principal.pas' {FrmPrincipal},
   uPDV.UI.VendaAssistida in 'ui\uPDV.UI.VendaAssistida.pas' {FrmVendaAssistida},
-  uPDV.UI.Fechamento in 'ui\uPDV.UI.Fechamento.pas' {FrmFechamento};
+  uPDV.UI.Fechamento in 'ui\uPDV.UI.Fechamento.pas' {FrmFechamento},
+  uPDV.UI.LocalizarProduto in 'ui\uPDV.UI.LocalizarProduto.pas' {FrmLocalizarProduto},
+  uPDV.UI.PesquisaPreco in 'ui\uPDV.UI.PesquisaPreco.pas' {FrmPesquisaPreco};
 
 var
   Config: TPDVConfig;
