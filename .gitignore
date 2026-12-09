@@ -29,3 +29,5 @@ src/ui/*.json
 database/
 *.bak-*
 __pycache__/
+
+/docs/
