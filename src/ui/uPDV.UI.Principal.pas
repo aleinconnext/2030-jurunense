@@ -491,27 +491,114 @@ begin
 end;
 
 procedure TFrmPrincipal.AtualizarCupom;
+const
+  { Tabulações em twips (~1/20 pt). Painel ~404px ≈ colunas código | qtd×preço | total. }
+  TAB_QTD = 2800;
+  TAB_TOT = 4200;
 var
   Item: TItemVenda;
-  N: Integer;
+  N, I: Integer;
   Total: Currency;
+  Desc, Cod, QtdUn, PrecoU, PrecoT: string;
+  Fundo: TColor;
+  Ultimo: Boolean;
+
+  procedure ConfigTabs;
+  begin
+    RxRichEdit1.Paragraph.TabCount := 2;
+    RxRichEdit1.Paragraph.Tab[0] := TAB_QTD;
+    RxRichEdit1.Paragraph.Tab[1] := TAB_TOT;
+  end;
+
+  procedure Escrever(const S: string; ABold: Boolean = False; ACor: TColor = clWindowText;
+    ATam: Integer = 9; AFundo: TColor = clWindow; const AFonte: string = 'Arial');
+  begin
+    RxRichEdit1.SelStart := RxRichEdit1.GetTextLen;
+    RxRichEdit1.SelLength := 0;
+    RxRichEdit1.SelAttributes.Name := AFonte;
+    RxRichEdit1.SelAttributes.Size := ATam;
+    if ABold then
+      RxRichEdit1.SelAttributes.Style := [fsBold]
+    else
+      RxRichEdit1.SelAttributes.Style := [];
+    RxRichEdit1.SelAttributes.Color := ACor;
+    RxRichEdit1.SelAttributes.BackColor := AFundo;
+    RxRichEdit1.SelText := S;
+  end;
+
+  function Cortar(const S: string; AMax: Integer): string;
+  begin
+    Result := Trim(S);
+    if Length(Result) > AMax then
+      Result := Copy(Result, 1, AMax - 1) + '...';
+  end;
+
 begin
+  { Lista do cupom (painel direito), inspirada em "itens do cupom": nome em destaque,
+    detalhe com código + qtd×preço + total em colunas (tabs); último item destacado. }
   lblQTDE.Caption := FormatFloat('000000', FQtde);
+  Total := 0;
   RxRichEdit1.Lines.BeginUpdate;
   try
-    RxRichEdit1.Lines.Clear;
+    RxRichEdit1.PlainText := False;
+    RxRichEdit1.Clear;
+    RxRichEdit1.Paragraph.Alignment := taLeftJustify;
+    ConfigTabs;
+
     if FItens.Count = 0 then
-      RxRichEdit1.Lines.Add('CAIXA LIVRE');
-    N := 0;
-    Total := 0;
-    for Item in FItens do
     begin
-      Inc(N);
-      RxRichEdit1.Lines.Add(Format('%.3d %s %s', [N, Item.Produto.CodBarra, Item.Produto.Descricao]));
-      RxRichEdit1.Lines.Add(Format('      %s %s x %s = %s', [FormatFloat('0.###', Item.Qtde), Item.Produto.Unidade,
-        FormatFloat(',0.00', Item.Produto.PVenda), FormatFloat(',0.00', Item.Total)]));
-      Total := Total + Item.Total;
+      Escrever(#13#10#13#10, False, JURU_NAVY, 11);
+      Escrever('  CAIXA LIVRE', True, JURU_AZUL, 16);
+    end
+    else
+    begin
+      Escrever(' ITENS DO CUPOM'#13#10, True, JURU_NAVY, 9);
+      ConfigTabs;
+      Escrever(#9 + 'Qtd.' + #9 + 'R$ Total'#13#10, True, JURU_TEXTO2, 8);
+      Escrever(' ' + StringOfChar('-', 48) + #13#10, False, JURU_CINZA, 8);
+
+      N := 0;
+      for I := 0 to FItens.Count - 1 do
+      begin
+        Item := FItens[I];
+        Inc(N);
+        Ultimo := I = FItens.Count - 1;
+        if Ultimo then
+          Fundo := TColor($00F5E6D5) { azul claro selecao }
+        else if Odd(I) then
+          Fundo := JURU_SUPERFICIE
+        else
+          Fundo := clWindow;
+
+        Desc := Cortar(UpperCase(Item.Produto.Descricao), 36);
+        Cod := Item.Produto.CodBarra;
+        QtdUn := FormatFloat('0.###', Item.Qtde) + ' ' + LowerCase(Trim(Item.Produto.Unidade));
+        PrecoU := 'R$ ' + FormatFloat(',0.00', Item.Produto.PVenda);
+        PrecoT := 'R$ ' + FormatFloat(',0.00', Item.Total);
+        Total := Total + Item.Total;
+
+        ConfigTabs;
+        { Linha 1: nome do produto (como na referencia). }
+        Escrever('  ' + Desc + #13#10, True, JURU_NAVY, 10, Fundo);
+
+        { Linha 2: codigo | qtd x unitario | total (tabs = colunas fixas). }
+        ConfigTabs;
+        Escrever(Format('  %.3d  %s', [N, Cod]), False, JURU_TEXTO2, 8, Fundo, 'Consolas');
+        Escrever(#9 + QtdUn + ' x ' + PrecoU, False, JURU_TEXTO2, 8, Fundo, 'Consolas');
+        Escrever(#9 + PrecoT + #13#10, True, JURU_NAVY, 8, Fundo, 'Consolas');
+
+        if not Ultimo then
+          Escrever(#13#10, False, JURU_LINHA, 5, clWindow);
+      end;
+
+      Escrever(' ' + StringOfChar('-', 48) + #13#10, False, JURU_CINZA, 8);
+      ConfigTabs;
+      Escrever('  Total itens: ' + IntToStr(FItens.Count), True, JURU_NAVY, 9);
+      Escrever(#9#9 + 'R$ ' + FormatFloat(',0.00', Total) + #13#10, True, JURU_NAVY, 10);
     end;
+
+    RxRichEdit1.SelStart := RxRichEdit1.GetTextLen;
+    RxRichEdit1.Perform(EM_SCROLLCARET, 0, 0);
   finally
     RxRichEdit1.Lines.EndUpdate;
   end;
