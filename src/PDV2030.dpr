@@ -31,7 +31,8 @@ uses
   uPDV.UI.ProdutosConfirmados in 'ui\uPDV.UI.ProdutosConfirmados.pas' {FrmProdutosConfirmados},
   uPDV.UI.ValorCaixa in 'ui\uPDV.UI.ValorCaixa.pas',
   uPDV.UI.Sangria in 'ui\uPDV.UI.Sangria.pas' {FrmSangria},
-  uPDV.UI.Suprimento in 'ui\uPDV.UI.Suprimento.pas' {FrmSuprimento};
+  uPDV.UI.Suprimento in 'ui\uPDV.UI.Suprimento.pas' {FrmSuprimento},
+  uPDV.UI.CaixaSuspenso in 'ui\uPDV.UI.CaixaSuspenso.pas' {FrmCaixaSuspenso};
 
 var
   Config: TPDVConfig;

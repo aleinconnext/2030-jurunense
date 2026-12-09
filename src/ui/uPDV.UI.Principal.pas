@@ -12,7 +12,8 @@
   WinThor no ar, enviada ao Oracle como o prc_GRAVAONLINE do 2030. W valida (reenvia) as notas do dia
   que ficaram sem envio, como o ValidaNFnoOracle. NFC-e ainda não é emitida. Ver docs/VENDA-BALCAO.md.
   P abre o Localizar Produto (frm00102), C a pesquisa de preço (frm00100) e F7 os Produtos Confirmados
-  (frmItemPedido). J abre a Sangria (frmSangria) e O o Suprimento (frmSuprimento); ver docs/OPERACAO-CAIXA.md.
+  (frmItemPedido). J abre a Sangria (frmSangria), O o Suprimento (frmSuprimento) e T suspende o caixa
+  (frm00800); ver docs/OPERACAO-CAIXA.md.
   Menu: "Consultar Pedido de Venda Assistida" (Ctrl+E), "Localizar > Produto", "Fechar Venda", "Cancelar Venda", "Cancelar
   Último Item", "Atualizar Dados" (F5), "Valida Notas no Oracle" e "Reconectar". Os demais ficam
   desabilitados até a etapa correspondente. }
@@ -25,7 +26,8 @@ uses
   System.Generics.Collections,
   uPDV.Tipos, uPDV.Venda, uPDV.Config, uPDV.Conexoes, uPDV.Repo.Cadastros, uPDV.Repo.Caixa, uPDV.Servico.VendaBalcao,
   uPDV.Repo.Produtos, uPDV.UI.Tema, uPDV.UI.VendaAssistida, uPDV.UI.Fechamento, uPDV.UI.LocalizarProduto,
-  uPDV.UI.PesquisaPreco, uPDV.UI.ProdutosConfirmados, uPDV.UI.ValorCaixa, uPDV.UI.Sangria, uPDV.UI.Suprimento;
+  uPDV.UI.PesquisaPreco, uPDV.UI.ProdutosConfirmados, uPDV.UI.ValorCaixa, uPDV.UI.Sangria, uPDV.UI.Suprimento,
+  uPDV.UI.CaixaSuspenso, uPDV.Servico.Login;
 
 type
   TFrmPrincipal = class(TForm)
@@ -297,6 +299,7 @@ type
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure FormKeyPress(Sender: TObject; var Key: Char);
     procedure AvisarIndisponivel(const ATecla, AFuncao: string);
+    procedure Suspender1Click(Sender: TObject);
     procedure Sangria1Click(Sender: TObject);
     procedure Suprimento1Click(Sender: TObject);
     procedure MovimentarValorCaixa(AClasse: TFrmValorCaixaClass; const ANome: string);
@@ -352,6 +355,7 @@ begin
   AtualizarDados2.OnClick := AtualizarDados1Click;
   Produto1.OnClick := act_PesquisarProdutoExecute;
   ProdutosConfirmados2.OnClick := ProdutosConfirmados1Click;
+  Suspender2.OnClick := Suspender1Click;
   Sangria2.OnClick := Sangria1Click;
   Suprimento2.OnClick := Suprimento1Click;
   FecharVenda2.OnClick := FecharVenda1Click;
@@ -699,10 +703,11 @@ begin
     '  P      localizar produto   C  pesquisar preço'#13#10 +
     '  F7     produtos confirmados'#13#10 +
     '  J      sangria       O  suprimento'#13#10 +
+    '  T      suspender o caixa (libera com a senha do operador)'#13#10 +
     '  Ctrl+E consultar pedido de venda assistida'#13#10#13#10 +
     'Ainda não disponíveis nesta versão'#13#10 +
     '  F profissional, D desconto,'#13#10 +
-    '  T suspender, G gaveta, Q/H cheque,'#13#10 +
+    '  G gaveta, Q/H cheque,'#13#10 +
     '  M parâmetros, F4 controle NFC-e,'#13#10 +
     '  Ctrl+O orçamento, Ctrl+F12 consultar pedidos, Ctrl+X leitura X'#13#10#13#10 +
     'Botão direito do mouse: menu principal.',
@@ -793,7 +798,7 @@ begin
     'C': PesquisarPreco;
     'F': AvisarIndisponivel('F', 'Localizar profissional');
     'D': AvisarIndisponivel('D', 'Desconto');
-    'T': AvisarIndisponivel('T', 'Suspender venda');
+    'T': Suspender1Click(Self);
     'G': AvisarIndisponivel('G', 'Abrir gaveta');
     'J': Sangria1Click(Self);
     'O': Suprimento1Click(Self);
@@ -942,6 +947,26 @@ begin
     AClasse.Executar(Repo, FContexto, P);
   finally
     Repo.Free;
+  end;
+  FocarCampo(edCODBARRA);
+end;
+
+procedure TFrmPrincipal.Suspender1Click(Sender: TObject);
+var
+  Login: TServicoLogin;
+  CodFunc: Integer;
+begin
+  { T - Suspender (Tfrm00001.Suspender1Click): bloqueia o caixa no frm00800 até a senha do operador. }
+  Login := TServicoLogin.Create(FConfig, FConexoes);
+  try
+    CodFunc := FContexto.Operador.CodFunc;
+    TFrmCaixaSuspenso.Executar(
+      function(const ASenha: string): Boolean
+      begin
+        Result := Login.ConfereSenha(CodFunc, ASenha);
+      end);
+  finally
+    Login.Free;
   end;
   FocarCampo(edCODBARRA);
 end;

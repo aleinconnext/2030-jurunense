@@ -20,6 +20,8 @@ type
   public
     constructor Create(AConfig: TPDVConfig; AConexoes: TConexoes);
     function Autenticar(ACodFunc: Integer; const ASenha: string): TContextoPDV;
+    { Confere a senha do operador (EMPREGADO.SENHA), sem abrir sessão: usada para liberar o caixa suspenso. }
+    function ConfereSenha(ACodFunc: Integer; const ASenha: string): Boolean;
   end;
 
 implementation
@@ -38,6 +40,20 @@ begin
   else
     Result := UpperCase(Trim(ADigitada)) = Trim(AGravada);
   end;
+end;
+
+function TServicoLogin.ConfereSenha(ACodFunc: Integer; const ASenha: string): Boolean;
+var
+  Repo: TRepoOperador;
+  Reg: TRegistroOperador;
+begin
+  Repo := TRepoOperador.Create(FConexoes);
+  try
+    Reg := Repo.BuscarAtivo(ACodFunc);
+  finally
+    Repo.Free;
+  end;
+  Result := Reg.Encontrado and SenhaConfere(ASenha, Reg.SenhaGravada);
 end;
 
 function TServicoLogin.Autenticar(ACodFunc: Integer; const ASenha: string): TContextoPDV;

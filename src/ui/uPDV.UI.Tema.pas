@@ -50,10 +50,13 @@ procedure DesabilitarItensSemAcao(AMenu: TMenu);
 { O 2030 carregava o logo da loja de c:\winvarejo\compilados\Logo.bmp|jpg. Aqui: pasta do executável. }
 procedure CarregarLogoLoja(AImagem: TImage);
 
+{ Mensagem informativa do 2030 (MensagemInforma): caixa 'Informação' com o ícone de informação. }
+procedure MensagemInforma(const AMsg: string);
+
 implementation
 
 uses
-  Vcl.Forms;
+  Winapi.Windows, Vcl.Forms;
 
 function Coluna(const ACampo, ATitulo: string; ALargura: Integer; AAlinhamento: TAlignment): TColunaGrade;
 begin
@@ -160,6 +163,11 @@ begin
       Exit;
     end;
   { Sem arquivo: fica o logo Jurunense embutido no .dfm. }
+end;
+
+procedure MensagemInforma(const AMsg: string);
+begin
+  Application.MessageBox(PChar(AMsg), 'Informação', MB_ICONINFORMATION);
 end;
 
 end.

@@ -48,6 +48,7 @@ As cores ficam em `src/ui/uPDV.UI.Tema.pas`.
 | `TPesquisarEditButton` (WinThor) | `TLabel` + `TEdit` (código) + `TSpeedButton` "..." + `TEdit` (descrição) | Mesmas posições do componente original |
 | `TdxPNGImage` | `TPngImage` | |
 | `TWallpaperRotinaPC` (WinThor) | `TPanel` + faixa de título `pnTituloRotina` (azul Jurunense, legenda da rotina em branco e botão "X" para fechar) | Mesma posição/Align; os controles filhos ficam onde estavam |
+| `TSecretPanel` (Rx) | `TPanel` sem borda + `TLabel` `lblSecret` com as mesmas linhas | A rolagem do texto é feita por um `TTimer` criado no código |
 | Componentes de dados, relatórios, ações, timers, ECF | Removidos do .dfm | A lógica fica nos serviços/repositórios |
 
 Também foram retirados: o botão e o menu de desenvolvedor, memos ocultos de depuração e de ECF, e o
@@ -65,6 +66,7 @@ Também foram retirados: o botão e o menu de desenvolvedor, memos ocultos de de
 | `frm00100` (Unt00100) – C pesquisa de preço | `uPDV.UI.PesquisaPreco` | Código + Enter mostra descrição, embalagem, unidade, qt. por caixa e preço, com a foto do produto ou o logo da loja; Esc fecha. O DFM vem de `2030-eng-reversa\fontes` (não existe em `Rotina2030_v36-main`) |
 | `frmItemPedido` (ufrmItemPedido) – F7 Produtos Confirmados | `uPDV.UI.ProdutosConfirmados` | Só consulta: itens da venda atual do último para o primeiro (Item, Cód. barra, Cód. prod., Descrição, Embalagem, QT, PVENDA); Esc ou R fecha |
 | `frmSangria` / `frmSuprimento` (ufrmSangria, ufrmSuprimento) – J Sangria / O Suprimento | `uPDV.UI.Sangria` / `uPDV.UI.Suprimento` (lógica comum em `uPDV.UI.ValorCaixa`) | Banco (`dblcBANCO`, `TComboBox`) e valor (`ceValor`, `TEdit` 0,00 à direita); Enter passa de campo, Imprimir grava, Cancelar/Esc/X fecha. As duas classes herdam de `TFrmValorCaixa` (sem .dfm), que declara os componentes; cada uma carrega o seu .dfm convertido. Ver docs/OPERACAO-CAIXA.md |
+| `frm00800` (Unt00800) – T Caixa Suspenso | `uPDV.UI.CaixaSuspenso` | Bloqueia o caixa até a senha do operador (Enter em `edSENHA`); 'Senha não Confere' mantém bloqueado; não fecha de outro jeito |
 
 ## Como as telas são geradas
 

@@ -95,9 +95,34 @@ def wallpaper_winthor(o):
         tit.children.append(bt)
     o.children.insert(0, tit)
 
+def secret_panel(o):
+    """TSecretPanel (RxLib: painel com texto rolando) -> TPanel sem borda + TLabel lblSecret com as mesmas linhas;
+    a rolagem é feita pelo código da tela."""
+    linhas = []
+    v = o.get('Lines.Strings')
+    if v:
+        for l in v[1:]:
+            l = l.rstrip(')')
+            if l:
+                linhas.append(l)
+    manter = COMUNS | FONTE
+    o.props = [(k, v) for k, v in o.props if k in manter]
+    o.cls = 'TPanel'
+    for k, val in [('BevelOuter', 'bvNone'), ('Caption', "''"), ('ParentBackground', 'False')]:
+        o.setp(k, val)
+    lbl = Obj('object', 'lblSecret', 'TLabel')
+    for k, val in [('Left', '0'), ('Top', '0'), ('Width', o.getv('Width') or '100'),
+                   ('Height', o.getv('Height') or '100'), ('Alignment', 'taCenter'), ('AutoSize', 'False'),
+                   ('Caption', "#13#10".join(linhas) if linhas else "''"), ('Layout', 'tlCenter'),
+                   ('Transparent', 'True')]:
+        lbl.setp(k, val)
+    o.children.insert(0, lbl)
+
 def limpar(o, remover_nomes, colunas, eventos):
     if o.cls == 'TWallpaperRotinaPC':
         wallpaper_winthor(o)
+    if o.cls == 'TSecretPanel':
+        secret_panel(o)
     novos = []
     for c in o.children:
         if c.name in remover_nomes or NAOVISUAL.match(c.cls):
@@ -273,6 +298,8 @@ def aj_produtos_confirmados(r):
 
 if __name__ == '__main__':
     out = sys.argv[1]
+    processar(FONTES + 'Unt00800.dfm', 'FrmCaixaSuspenso', 'TFrmCaixaSuspenso', [],
+              lambda r: None, out + '/uPDV.UI.CaixaSuspenso')
     processar('ufrmSangria.dfm', 'FrmSangria', 'TFrmSangria', [],
               aj_sangria_suprimento, out + '/uPDV.UI.Sangria')
     processar('ufrmSuprimento.dfm', 'FrmSuprimento', 'TFrmSuprimento', [],

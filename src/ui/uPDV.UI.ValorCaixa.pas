@@ -18,7 +18,7 @@ interface
 uses
   Winapi.Windows, Winapi.Messages, System.SysUtils, System.Classes, System.UITypes, Vcl.Graphics,
   Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Buttons,
-  uPDV.Tipos, uPDV.Repo.Caixa;
+  uPDV.Tipos, uPDV.Repo.Caixa, uPDV.UI.Tema;
 
 type
   TFrmValorCaixaClass = class of TFrmValorCaixa;
@@ -61,14 +61,7 @@ type
       const AParam: TParametrosSangria): Boolean;
   end;
 
-procedure MensagemInforma(const AMsg: string);
-
 implementation
-
-procedure MensagemInforma(const AMsg: string);
-begin
-  Application.MessageBox(PChar(AMsg), 'Informação', MB_ICONINFORMATION);
-end;
 
 class function TFrmValorCaixa.TipoMovimento: string;
 begin

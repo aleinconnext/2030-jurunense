@@ -9,6 +9,19 @@ comportamento observado no 2030 (binário e reconstrução em `2030-eng-reversa`
 Ver o cabeçalho de `src/repositorios/uPDV.Repo.Caixa.pas`: registra a hora do primeiro documento do dia em
 `PARAMETRO` (Firebird) e em `PCFILIAL` (Oracle, se no ar). Sem leitura X nem abertura de ECF.
 
+## T – Suspender o caixa
+
+Tela: `frm00800` ("Caixa Suspenso") do 2030, convertida para `uPDV.UI.CaixaSuspenso`. O texto rolando
+("Por Favor, Aguarde / Dentro de instantes iremos lhe Atender / Obrigado") era um `TSecretPanel` (RxLib) e
+virou `TPanel` + `TLabel` rolado por timer.
+
+- O caixa fica bloqueado; não há botão que feche (no 2030 o `FormClose` aborta enquanto não liberar).
+- Enter no campo Senha (maiúsculas, mascarado com X): se for a senha do operador logado (`EMPREGADO.SENHA`,
+  a mesma regra do login), libera e volta à venda; senão "Senha não Confere" e continua bloqueado.
+- Não grava nada. A venda em andamento fica como estava.
+- No 2030 a tela também aceita uma segunda senha guardada no frm00001 (campo privado sem nome no binário,
+  provavelmente a do usuário de configuração). Não foi reproduzida.
+
 ## J – Sangria e O – Suprimento
 
 Telas: `frmSangria` e `frmSuprimento` do 2030, convertidas para `uPDV.UI.Sangria` e `uPDV.UI.Suprimento`
