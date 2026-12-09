@@ -1878,8 +1878,8 @@ object FrmPrincipal: TFrmPrincipal
       Align = alClient
       Font.Charset = ANSI_CHARSET
       Font.Color = clBlack
-      Font.Height = -12
-      Font.Name = 'Arial'
+      Font.Height = -11
+      Font.Name = 'Courier New'
       Font.Style = []
       HideSelection = False
       HideScrollBars = False
