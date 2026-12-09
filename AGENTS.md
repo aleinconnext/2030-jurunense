@@ -1,0 +1,197 @@
+# AGENTS.md — memória do projeto PDV 2030 Jurunense
+
+Este arquivo é a memória completa do projeto para assistentes de código (Cursor, Claude, etc.).
+Leia inteiro antes de mexer em qualquer coisa. Idioma do projeto, do código, dos commits e das respostas: **português**.
+
+---
+
+## 1. O que é o projeto
+
+Reescrita reduzida, em **Delphi 11.3 Alexandria (Architect)**, da rotina **2030 do WinThor (TOTVS/PC Sistemas)** —
+o PDV/frente de caixa — para a **Jurunense** (lojas em Belém/PA). Só dois fluxos:
+
+1. **Venda de balcão / autosserviço** (caixa): bipar → fechar → pagar → cupom **NFC-e modelo 65**.
+2. **Venda assistida**: localizar pedido TV7 feito no WinThor → conferir itens/forma/consumidor → finalizar
+   pela procedure Oracle `P_FATURA_AUTOSERVICO_VA` (gera o TV8). A NF-e 55 continua sendo emitida pela
+   rotina 1452 do WinThor; o PDV não emite NF-e.
+
+Decisões fixas do usuário (Alessandro):
+- UF **PA**. NFC-e 65 no caixa. Caixa **vende off-line** (banco Firebird local) e envia ao WinThor quando on-line.
+- TEF: **SiTef**. Componentes fiscais: **ACBr**. Acesso a dados: **FireDAC** (Firebird 2.5 local + Oracle WinThor).
+- Nome do programa gravado nas notas: `[WinThor] VersaoRotina` do .ini (padrão `PDV2030-JURUNENSE 0.3`).
+- **Sempre usar o código original do 2030 como referência** de comportamento, SQL, mensagens e teclas.
+
+Repositório: `aleinconnext/2030-jurunense`. PR 1 já mergeado na `main`. PR 2 (F5 + telas da venda assistida)
+na branch `claude/project-thread-nxh57u`: https://github.com/aleinconnext/2030-jurunense/pull/2
+
+---
+
+## 2. Regras obrigatórias
+
+### 2.1 Telas (regra "crucial" do usuário)
+- **Toda tela nova reproduz a tela equivalente do 2030 original**: mesmos componentes (ou o equivalente VCL
+  padrão mais próximo), mesmas posições `Left/Top`, tamanhos, `Anchors/Align`, ordem de tabulação, fontes,
+  legendas, **teclas de atalho** e menu do botão direito. O operador não pode estranhar.
+- Identidade **Jurunense**: fundo `clHotLight` → azul `#0E32C8` (`JURU_AZUL`), navy `#131D52`, vermelho `#FE3B1F`,
+  logos Jurunense no lugar dos do fornecedor. Fonte Arial mantida. Cores em `src/ui/uPDV.UI.Tema.pas`.
+- **Nunca desenhe tela do zero.** Gere o `.dfm` com `tools/conversor-dfm/converter.py` a partir do DFM original
+  (ver seção 5). Ajuste manual em `.dfm` deve ir para o conversor (função `aj_<tela>`), senão se perde.
+- Funções do 2030 que ainda não existem ficam **no lugar, desabilitadas** (ou avisam "Função do 2030 ainda não
+  disponível nesta versão do PDV."). Não remover botão, não reorganizar.
+- Grades: hoje `TStringGrid` + `TDesenhoGrade` (Tema). **Pedido do usuário: trocar pelos grids da RxLib
+  (TRxDBGrid)** — antes, confirmar que a RxLib está instalada no Delphi 11 do PC dele.
+- Mapeamento de componentes e lista de telas: `docs/REGRAS-UI.md` (mantenha atualizado a cada tela).
+
+### 2.2 Segurança e dados
+- **Bancos**: durante o desenvolvimento só `SELECT`. Nenhuma escrita no Firebird ou no Oracle sem autorização
+  explícita do usuário. Não executar o `PDV2030.exe` sem o usuário pedir.
+- Oracle é **homologação**: `BDTESTE`, owner **TESTE** (o JURUTESTE é de 2023, desatualizado — não usar).
+- **Nunca** versionar `bin\PDV2030.ini`, senhas, certificados ou dados pessoais. Credenciais só no .ini local.
+  Mascarar nomes/CPF em qualquer extração.
+- **Não colar no repositório código reconstruído do 2030** (engenharia reversa). Use-o como especificação e
+  escreva código próprio; documente o comportamento em `docs/`.
+- Não editar nada em `2030-eng-reversa\docs\Rotina2030_v36-main` nem em `2030-eng-reversa\fontes`.
+
+### 2.3 Código e git
+- Fontes **UTF-8 com BOM**, fim de linha LF. Units no padrão `uPDV.<Camada>.<Nome>.pas`.
+- Toda unit nova entra no `src/PDV2030.dpr`.
+- **Compilação limpa** (sem erros, warnings nem hints) antes de cada commit. Hint H2443 → incluir
+  `FireDAC.Stan.Param` (ou a unit do inline) no `uses`.
+- **Regra do usuário: toda alteração vai em commit + push + PR, sempre, sem pedir confirmação.** Commits em
+  português, um por tela/parte. Não fazer push direto na `main`.
+
+---
+
+## 3. Onde pesquisar (fontes de verdade)
+
+Tudo fica no PC do usuário (`C:\Users\alessandro\Downloads\`):
+
+| O quê | Onde |
+|---|---|
+| DFMs/PAS do 2030 (reconstrução "fiel" de telas e SQL; lógica muitas vezes stub) | `2030-eng-reversa\docs\Rotina2030_v36-main` |
+| **Fonte reconstruído com nomes** (lógica completa, melhor referência de comportamento) | `2030-eng-reversa\fontes` (ex.: `Unt00001.pas` venda, `Unt00300.pas` fechamento, `Unt00600`, `uSuprimento`, `uSangria`, `Unt00800`, `Unt00100/00102`) |
+| Assembly comentado por unit | `2030-eng-reversa\fontes\analise\*.asm.txt` |
+| Binário descompactado (strings SQL reais) | `2030-eng-reversa\binario\PCINF2030_unpacked.exe` |
+| Design system Jurunense (cores, logos) | `2030-eng-reversa\docs\design_system` |
+| Extrações (DDL Firebird, colunas Oracle, gravaonline, telas-fluxo) | `2030-eng-reversa\analise-poc\` (`firebird_ddl.sql`, `oracle_colunas.csv`, `gravaonline\`, `telas-fluxo\`) |
+| Banco Firebird local de trabalho | `2030-jurunense\database\TSD_DADOS.GDB` (cópia do original; `database/` no .gitignore) |
+| Firebird 2.5 | `C:\Program Files (x86)\Firebird\Firebird_2_5` |
+| Oracle Client 64-bit (python-oracledb modo thick; verificador 10G exige thick) | `C:\Program Files\Oracle Client for Microsoft Tools` |
+
+Observações de engenharia reversa:
+- Endereços `0x2D...` nos comentários de `Rotina2030_v36-main` são do BIN 36.00.05.056 (MG), que não está no PC.
+  O `PCINF2030_unpacked.exe` é outro build; na região do `Unt00001` a diferença é ~`+0x48614`.
+- Campos do `dm00000` mapeados pela RTTI: `+0x7C` EMPREGADO.CODFUNC, `+0x98` EMPREGADO.CODVEND, `+0xDC` PARAMETRO.NUMCX,
+  `+0xF4` TIPO, `+0xF8` TIPOIMP, `+0x16C` TIPOIMPANTERIOR, `+0x174` VERSAOSWEDA, `+0x190` USAGUARDIAO.
+- O caixa da loja é **NFC-e**: `PARAMETRO.TIPOIMP = 'E'`. Ramos de **ECF** (Bematech/Daruma/Sweda, leitura X,
+  Redução Z, PAF-ECF) **não se aplicam** — ficam de fora.
+
+Documentação do próprio repo (leia antes de codar na área):
+- `docs/ARQUITETURA.md` — camadas, como abrir e compilar.
+- `docs/REGRAS-UI.md` — regra das telas, mapeamento de componentes, lista de telas prontas.
+- `docs/VENDA-BALCAO.md` — gravação local da venda (NFSAID/SAIDAI/NFBASE/CRECEBER), envio ao WinThor
+  (`prc_GRAVAONLINE`), W Valida Notas, abertura do caixa no login e F10 Início do Dia.
+- `docs/OPERACAO-CAIXA.md` — sangria/suprimento, suspender, fim do dia, exportação PCVALECX/PCESTCR/PCMOVCR.
+- `docs/IMPORTACAO-F5.md` — carga Oracle→Firebird (flags ATUALIZA* do PCCAIXA), o que ficou de fora.
+
+---
+
+## 4. Arquitetura
+
+```
+src/
+  PDV2030.dpr                 programa (login → tela principal)
+  dominio/      uPDV.Tipos (contexto, parâmetros), uPDV.Venda (TVendaBalcao, itens, pagamentos)
+  infra/        uPDV.Config (lê PDV2030.ini), uPDV.Conexoes (Firebird local + Oracle WinThor)
+  repositorios/ SQL: Cadastros, Produtos, Parametros, Operador, Caixa, VendaLocal, VendaWinThor,
+                VendaAssistida, PedidoVA, Importacao, Exportacao
+  servicos/     regras: Login, VendaBalcao, VendaAssistida
+  ui/           forms (.pas + .dfm gerado), Tema (cores, TDesenhoGrade)
+tools/conversor-dfm/          converter.py (DFM 2030 → DFM VCL Jurunense), declaracoes.py
+config/PDV2030.ini.example    modelo do .ini (copiar para bin\PDV2030.ini, não versionar)
+```
+
+Padrões: forms sem data-aware (preenchidos pelo código); SQL só nos repositórios; transação por operação
+(`Conexoes.Local`/`Conexoes.WinThor` StartTransaction/Commit/Rollback); `EPDVErro` para erros de negócio;
+mensagens literais iguais às do 2030.
+
+Compilar (cmd no PC, pasta `src`):
+```
+call "C:\Program Files (x86)\Embarcadero\Studio\22.0\bin\rsvars.bat"
+dcc32 -B -Q -NSSystem;Xml;Data;Datasnap;Web;Soap;Vcl;Vcl.Imaging;Vcl.Touch;Vcl.Samples;Vcl.Shell;Winapi;System.Win;Data.Win;Bde -U"C:\Program Files (x86)\Embarcadero\Studio\22.0\lib\win32\release" -E..\bin -NU..\dcu PDV2030.dpr
+```
+
+---
+
+## 5. Como criar uma tela nova (passo a passo)
+
+1. **Ache a tela original**: tecla/menu em `Unt00001` (FormKeyDown/FormKeyPress/menu `poupMainMenu`) → classe
+   do form → `.dfm` em `Rotina2030_v36-main` ou, se não existir, em `2030-eng-reversa\fontes`.
+2. **Leia a lógica** no `fontes\<unit>.pas` (e `.asm.txt` se preciso): SQL exato, parâmetros e de onde vêm,
+   mensagens literais, teclas, ordem de gravação/commit, o que acontece no ramo NFC-e (`TIPOIMP 'E'`).
+3. **Gere o .dfm** pelo conversor: adicione em `converter.py` uma chamada
+   `processar('<orig>.dfm', 'Frm<Nome>', 'TFrm<Nome>', [componentes_a_remover], aj_<nome>, out + '/uPDV.UI.<Nome>')`
+   e, se preciso, uma função `aj_<nome>(r)` para ajustes (logo, ocultar controle de ECF, etc.). Variáveis:
+   `ORIG_2030`, `FONTES_2030`, `DESIGN_SYSTEM_ASSETS`. Rode `python tools\conversor-dfm\converter.py src\ui`.
+   `declaracoes.py <arquivo.json>` imprime as declarações dos campos para a classe.
+4. **Escreva a unit** `src/ui/uPDV.UI.<Nome>.pas`: classe com os campos do .dfm, eventos ligados no código
+   (`Preparar`), `class function Executar(...)` modal. SQL vai para um repositório; regra para um serviço.
+5. **Ligue a tecla/menu** em `uPDV.UI.Principal` (ou na tela de origem) e atualize `MostrarAtalhos`.
+6. Units novas no `.dpr`; compile limpo; atualize `docs/REGRAS-UI.md` (linha na tabela de telas) e o doc da área.
+7. Commit em português + push + PR.
+
+---
+
+## 6. Estado atual (09/12/2026)
+
+Pronto (compila limpo; **ainda não testado de verdade pelo usuário**):
+- Login (frm00002) com abertura do caixa (PARAMETRO CODFUNC/DTINICIO/POSICAO, PCCAIXA.CODFUNCCX); sair bloqueia com venda aberta.
+- Tela de venda (frm00001): bipar, N* quantidade, E cliente, R vendedor, U cancelar, F5, Ctrl+E venda assistida, V atalhos.
+- **S** Fechamento (frm00300): dinheiro e formas F1..F10 (F8 Flexível/F9 TEF avisam), troco; D desconto (senha
+  supervisor frm00900), F frete, E despesas com rateio nos itens; B cliente balcão (CODCLI 1/2/3, em memória);
+  grava NFSAID/SAIDAI/NFBASE/CRECEBER/PCDETALHECUPOM no Firebird e envia ao Oracle como `prc_GRAVAONLINE`.
+  **W** reenvia as notas do dia (ValidaNFnoOracle).
+- **F10** Início do Dia (NFC-e: DATAHORA_PRIMEIRODOCUMENTO_ECF em PARAMETRO e PCFILIAL). **F11** Fim do Dia igual ao 2030 (só mensagens).
+- **P** Localizar produto (frm00102), **C** Pesquisa de preço (frm00100), **F7** Produtos confirmados (só consulta).
+- **J** Sangria, **O** Suprimento (PCDETALHECUPOM 'A'/'U'), **T** Caixa suspenso (frm00800).
+- **F5** Importação (frm20001): exporta o caixa (sangria/suprimento → PCVALECX/PCESTCR/PCMOVCR, PCDETALHECUPOM, PCMEIOSPAGTO)
+  e carrega cadastros Oracle→Firebird conforme flags ATUALIZA* do PCCAIXA. "Ativar carga completa".
+- Venda assistida: L localizar, F finalizar (P_FATURA_AUTOSERVICO_VA, cria PCCARREG antes), U cancelar, I itens, O forma de
+  pagamento, B consumidor (PCVENDACONSUM), C preço, Reimpressão (confere; não imprime).
+
+## 7. O que falta (ordem sugerida)
+
+1. **Primeiro teste real em homologação** (precisa de autorização do usuário; fazer cópia do `TSD_DADOS.GDB` antes):
+   login → F10 → venda S em dinheiro → conferir Firebird e PCNFSAID/PCMOV/PCPREST/PCEST no BDTESTE → W off-line →
+   F5 → sangria/suprimento → venda assistida. Conferir se o **PCEST.QTESTGER baixa sozinho** (o 2030 não chama PKG_ESTOQUE).
+2. ~~**Fechamento completo**~~ (parcial): D/F/E + rateio + frm00900 + B balcão + SENHASANGSUPR na sangria/suprimento.
+   Ainda falta: políticas PCSIS4161, ConfirmaDinheiro (VA), vencimentos customizados, O/C no fechamento, reimpressão com senha.
+3. A venda deve preencher **PCMEIOSPAGTO** local (hoje vazio) para o F5 exportar.
+4. **NFC-e** com ACBrNFe: emissão, DANFE, contingência, F4 Controle NFC-e (ufrmControleNFCE), cancelamento,
+   PCVENDACONSUM local, impressão de comprovantes (sangria/suprimento/reimpressão). **Bloqueado**: certificado A1 e CSC
+   de homologação da SEFAZ-PA (o usuário vai fornecer).
+5. **TEF SiTef** (F9 no fechamento, uFrmCliSiTefInterativo, ufrmMeiosPagto, cancelamento e administrativo).
+   **Bloqueado**: ambiente SiTef de testes (IP, empresa, terminal).
+6. F5: parâmetros PCFILIAL→PARAMETRO, PCCest, DOTZ/POS, PCLIMCREDCOB, PCESTCRCOMPENSACAO.
+7. Venda assistida: V validar RI (ufrmValidarRI), M modificar pedido, T lote, H touch, Y MyShop; impressão da reimpressão.
+8. Trocar grids por **RxLib** (TRxDBGrid) em todas as telas.
+9. Piloto de 1 dia num caixa de homologação comparando com o WinThor. Validação jurídica com a TOTVS (pendente, não bloqueia).
+
+Fora de escopo (ficam desabilitados no lugar): cheque (Q/H), orçamento (Ctrl+O), pedido normal (Ctrl+F12),
+Menu Fiscal/PAF-ECF, Leitura X e demais funções de ECF.
+
+## 8. Decisões e pendências abertas
+
+- Enviar ou não as **7.886 linhas antigas de PCDETALHECUPOM** do banco local (vieram da cópia de produção) — recomendado:
+  só as do dia, para não duplicar sangrias no BDTESTE. Aguardando o usuário.
+- Autorização do primeiro teste real (F5 grava PCCAIXA no BDTESTE e regrava o Firebird; B grava PCVENDACONSUM).
+- ~22,7 mil produtos não aparecem na venda por falta de região de preço/tributação (igual ao 2030). Decidir se mostra com aviso.
+- NUMPEDECF da venda assistida ainda não confirmado; confirmar no 1º teste se o commit antes da procedure é necessário.
+
+## 9. Fatos úteis do banco
+
+- Caixa 802 da filial '8' (NUMCX = NUMCXFISCAL = 802), banco do caixa CODBANCO 800, PARAMETRO.TIPOIMP 'E', VALIDAX 'S'.
+- EMPREGADO.SENHA em MAIÚSCULAS; EMPREGADO.CODFUNC = PCEMPR.MATRICULA. PCCARREG.DTFECHA = data do dia. pnnumnotafiscal = 0.
+- Numeração local: NUMNOTA = PARAMETRO.PROXNUMAUX (pula números existentes em NFSAID); NUMCUPOM = NUMNOTA.
+- Valores fixos da venda NFC-e: ESPECIE 'NF', CODFISCAL 512, CONDVENDA 1, SERIEECF 'X', NUMSERIEEQUIP 'NotaFiscal',
+  POSICAO 'L', DOCEMISSAO 'CE'; CODST 5 → SITTRIBUT 00, CFOP 5102; ST → SITTRIBUT 60, PERICM 0, CODECF 'FF', CFOP 5405.

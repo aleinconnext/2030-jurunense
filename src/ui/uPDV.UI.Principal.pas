@@ -15,8 +15,11 @@
   (frmItemPedido). J abre a Sangria (frmSangria), O o Suprimento (frmSuprimento) e T suspende o caixa
   (frm00800); ver docs/OPERACAO-CAIXA.md.
   Menu: "Consultar Pedido de Venda Assistida" (Ctrl+E), "Localizar > Produto", "Fechar Venda", "Cancelar Venda", "Cancelar
-  Último Item", "Atualizar Dados" (F5), "Valida Notas no Oracle" e "Reconectar". Os demais ficam
-  desabilitados até a etapa correspondente. }
+  Último Item", "Atualizar Dados" (F5), "Valida Notas no Oracle", "Reconectar" e "Utilitário > NFC-e > Ativar
+  carga completa". Os demais ficam desabilitados até a etapa correspondente.
+  F5 (AtualizarDados1Click -> TempoArquivosTimer do 2030): com o WinThor no ar, exporta o caixa (sangria/
+  suprimento, PCDETALHECUPOM, PCMEIOSPAGTO) e, sem venda aberta, abre a Importação de Dados (frm20001) se
+  houver carga pendente no PCCAIXA. Ver docs/IMPORTACAO-F5.md. }
 
 interface
 
@@ -27,7 +30,8 @@ uses
   uPDV.Tipos, uPDV.Venda, uPDV.Config, uPDV.Conexoes, uPDV.Repo.Cadastros, uPDV.Repo.Caixa, uPDV.Servico.VendaBalcao,
   uPDV.Repo.Produtos, uPDV.UI.Tema, uPDV.UI.VendaAssistida, uPDV.UI.Fechamento, uPDV.UI.LocalizarProduto,
   uPDV.UI.PesquisaPreco, uPDV.UI.ProdutosConfirmados, uPDV.UI.ValorCaixa, uPDV.UI.Sangria, uPDV.UI.Suprimento,
-  uPDV.UI.CaixaSuspenso, uPDV.Servico.Login;
+  uPDV.UI.CaixaSuspenso, uPDV.Servico.Login, uPDV.Repo.Importacao, uPDV.Repo.Exportacao, uPDV.UI.Importacao,
+  uPDV.Repo.PedidoVA, uPDV.UI.ReimpressaoVA, uPDV.UI.Autorizacao;
 
 type
   TFrmPrincipal = class(TForm)
@@ -292,6 +296,10 @@ type
     procedure CancelarCupom1Click(Sender: TObject);
     procedure CancelarltimoItem1Click(Sender: TObject);
     procedure AtualizarDados1Click(Sender: TObject);
+    procedure Ativarcargacompleta1Click(Sender: TObject);
+    procedure ReimpressodaVendaAssistida1Click(Sender: TObject);
+    procedure ExportarCaixa;
+    procedure VerificarExistenciaCarga;
     procedure act_PesquisarProdutoExecute(Sender: TObject);
     procedure PesquisarPreco;
     procedure ProdutosConfirmados1Click(Sender: TObject);
@@ -354,6 +362,8 @@ begin
   CancelarCupom2.OnClick := CancelarCupom1Click;
   CancelarltimoItem2.OnClick := CancelarltimoItem1Click;
   AtualizarDados2.OnClick := AtualizarDados1Click;
+  Ativarcargacompleta1.OnClick := Ativarcargacompleta1Click;
+  ReimpressodaVendaAssistida2.OnClick := ReimpressodaVendaAssistida1Click;
   Produto1.OnClick := act_PesquisarProdutoExecute;
   ProdutosConfirmados2.OnClick := ProdutosConfirmados1Click;
   Suspender2.OnClick := Suspender1Click;
@@ -608,10 +618,114 @@ begin
 end;
 
 procedure TFrmPrincipal.AtualizarDados1Click(Sender: TObject);
+var
+  Repo: TRepoImportacao;
+  Pendente: Boolean;
 begin
+  { AtualizarDados1Click / TempoArquivosTimer do 2030: on-line, exporta o caixa e, sem venda aberta,
+    ExisteCargaPendente (ativa a carga do início do dia se DATAHORAULTIMACARGA < hoje) e abre o frm20001. }
+  if FConexoes.WinThorDisponivel then
+  begin
+    ExportarCaixa;
+    if FItens.Count = 0 then
+    begin
+      Repo := TRepoImportacao.Create(FConexoes, FContexto.Parametros);
+      try
+        Pendente := Repo.ExisteCargaPendente;
+      finally
+        Repo.Free;
+      end;
+      if Pendente then
+        VerificarExistenciaCarga;
+    end;
+  end;
   CarregarDados;
   CarregarCliente(StrToIntDef(Trim(DBEdit5.Text), FContexto.Parametros.ConsumidorFinal));
   AtualizarStatus;
+end;
+
+procedure TFrmPrincipal.Ativarcargacompleta1Click(Sender: TObject);
+var
+  Repo: TRepoImportacao;
+begin
+  { act_Carga_AtivarCargaCompletaExecute: AtivarCargaCargaCompleta (todos os flags do PCCAIXA em 'S', sem
+    data) e VerificarExistenciaCarga. }
+  if FItens.Count > 0 then
+  begin
+    MensagemInforma('Não é possivel realizar carga com a venda aberta, cancele ou finalize a venda para realizar !');
+    Exit;
+  end;
+  if not FConexoes.WinThorDisponivel then
+  begin
+    MensagemInforma('Rotina está trabalhando offline!');
+    Exit;
+  end;
+  Repo := TRepoImportacao.Create(FConexoes, FContexto.Parametros);
+  try
+    Repo.AtivarCargaCompleta;
+  finally
+    Repo.Free;
+  end;
+  VerificarExistenciaCarga;
+  CarregarDados;
+  CarregarCliente(StrToIntDef(Trim(DBEdit5.Text), FContexto.Parametros.ConsumidorFinal));
+  AtualizarStatus;
+end;
+
+procedure TFrmPrincipal.ReimpressodaVendaAssistida1Click(Sender: TObject);
+var
+  Repo: TRepoPedidoVA;
+begin
+  { Tfrm00001.ReimpressodaVendaAssistida1Click: exige o WinThor no ar e nenhuma venda aberta; depois abre o
+    frmReimpressaoVendaAssistida. A permissão de supervisor (frm00900) ainda não existe no PDV reduzido. }
+  if not FConexoes.WinThorDisponivel then
+  begin
+    MensagemInforma('Rotina está off-line. Favor reconectar ao banco de dados principal.');
+    Exit;
+  end;
+  if FItens.Count > 0 then
+  begin
+    MensagemInforma('Operação não permitida com uma venda aberta.');
+    Exit;
+  end;
+  Repo := TRepoPedidoVA.Create(FConexoes);
+  try
+    TFrmReimpressaoVA.Executar(Repo, FProdutos, FContexto.Parametros.CodFilial);
+  finally
+    Repo.Free;
+  end;
+  FocarCampo(edCODBARRA);
+end;
+
+procedure TFrmPrincipal.ExportarCaixa;
+var
+  Repo: TRepoExportacao;
+  Erros: string;
+begin
+  Repo := TRepoExportacao.Create(FConexoes, FContexto.Parametros);
+  try
+    try
+      Erros := Repo.ExportarCaixa;
+    except
+      on E: Exception do
+        Erros := E.Message;
+    end;
+  finally
+    Repo.Free;
+  end;
+  if Trim(Erros) <> '' then
+    MessageDlg('Não foi possível exportar o caixa para o WinThor:'#13#10 + Trim(Erros), mtWarning, [mbOK], 0);
+end;
+
+procedure TFrmPrincipal.VerificarExistenciaCarga;
+var
+  Erros: string;
+begin
+  { Tfrm00001.VerificarExistenciaCarga -> Tfrm20001.AtualizarDados('Importação de Dados - 2001'). }
+  Erros := TFrmImportacao.Executar(FConexoes, FContexto.Parametros);
+  if Trim(Erros) <> '' then
+    MessageDlg('A importação de dados terminou com erro (a carga com erro continua pendente no PCCAIXA e ' +
+      'roda de novo no próximo F5):'#13#10#13#10 + Trim(Erros), mtError, [mbOK], 0);
 end;
 
 procedure TFrmPrincipal.act_PesquisarProdutoExecute(Sender: TObject);
@@ -849,6 +963,9 @@ var
   Venda: TVendaBalcao;
   Res: TResultadoVendaBalcao;
   Msg: string;
+  Login: TServicoLogin;
+  RepoPed: TRepoPedidoVA;
+  ValorObriga: Currency;
 begin
   { S / Salvar: SpeedButton19Click do 2030 -> abre o frm00300 (fechamento). }
   if FItens.Count = 0 then
@@ -869,10 +986,22 @@ begin
     Exit;
   end;
   Venda := MontarVenda;
-  if not TFrmFechamento.Executar(FServicoVenda, FCadastros, FContexto, Venda, FCliente.Cliente, Res) then
-  begin
-    FocarCampo(edCODBARRA);
-    Exit;
+  RepoPed := TRepoPedidoVA.Create(FConexoes);
+  try
+    ValorObriga := RepoPed.ValorObrigaCpfCnpj;
+  finally
+    RepoPed.Free;
+  end;
+  Login := TServicoLogin.Create(FConfig, FConexoes);
+  try
+    if not TFrmFechamento.Executar(FServicoVenda, FCadastros, Login, FContexto, Venda, FCliente.Cliente,
+      ValorObriga, Res) then
+    begin
+      FocarCampo(edCODBARRA);
+      Exit;
+    end;
+  finally
+    Login.Free;
   end;
   Msg := Format('Venda gravada. Cupom/Nota: %d', [Res.NumNota]);
   if Res.Troco > 0 then
@@ -933,6 +1062,7 @@ procedure TFrmPrincipal.MovimentarValorCaixa(AClasse: TFrmValorCaixaClass; const
 var
   Repo: TRepoCaixa;
   P: TParametrosSangria;
+  Login: TServicoLogin;
 begin
   { J - Sangria / O - Suprimento (Tfrm00001.Sangria1Click / Suprimento1Click). }
   if FContexto.Operador.CodFunc = 0 then
@@ -946,10 +1076,14 @@ begin
     P := Repo.ParametrosSangria;
     if P.SenhaSangSupr then
     begin
-      { No 2030 pede a senha de supervisor (ConfirmaWinThor); ainda não existe no PDV novo. }
-      MensagemInforma('A ' + ANome + ' exige senha de supervisor (PARAMETRO.SENHASANGSUPR = S), ' +
-        'que ainda não está disponível no PDV novo.');
-      Exit;
+      { Tfrm00900.SolicitarPermissao('Sangria'|'Suprimento') quando SENHASANGSUPR = S. }
+      Login := TServicoLogin.Create(FConfig, FConexoes);
+      try
+        if not TFrmAutorizacao.SolicitarPermissao(Login, ANome) then
+          Exit;
+      finally
+        Login.Free;
+      end;
     end;
     AClasse.Executar(Repo, FContexto, P);
   finally

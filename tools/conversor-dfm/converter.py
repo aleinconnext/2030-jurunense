@@ -310,8 +310,44 @@ def aj_produtos_confirmados(r):
     # frmItemPedido (F7 - Produtos Confirmados)
     achar(r, 'DBGrid1').setp('DefaultRowHeight', '22')
 
+def aj_itens_pedido(r):
+    # frmItensPedido (I - itens do pedido da venda assistida)
+    achar(r, 'DBGrid1').setp('DefaultRowHeight', '22')
+
+def aj_forma_pagto_pedido(r):
+    # frmFormaPagtoPedido (O - forma de pagamento definida no pedido)
+    achar(r, 'DBGrid1').setp('DefaultRowHeight', '22')
+
+def aj_reimpressao_va(r):
+    # frmReimpressaoVendaAssistida: edtNumPed (TCurrencyEdit) só com números, sem casas decimais
+    e = achar(r, 'edtNumPed')
+    e.setp('NumbersOnly', 'True')
+
+def aj_cliente_balcao(r):
+    # frmClienteBALCAO (B - dados do consumidor final)
+    pass
+
+def aj_autorizacao(r):
+    # frm00900 (Unt00900): TFnpNumericEdit da matrícula -> TEdit numérico; remove PopupMenu cruzado
+    m = achar(r, 'fnMATRICULA')
+    m.setp('NumbersOnly', 'True')
+    m.setp('Alignment', 'taRightJustify')
+    emp = achar(r, 'lblNomeEmpresa')
+    if emp.get('PopupMenu') is not None:
+        emp.delp('PopupMenu')
+
 if __name__ == '__main__':
     out = sys.argv[1]
+    processar(FONTES + 'Unt00900.dfm', 'FrmAutorizacao', 'TFrmAutorizacao', ['ActionList_Local'],
+              aj_autorizacao, out + '/uPDV.UI.Autorizacao')
+    processar('ufrmItensPedido.dfm', 'FrmItensPedido', 'TFrmItensPedido', [],
+              aj_itens_pedido, out + '/uPDV.UI.ItensPedido')
+    processar('ufrmFormaPagtoPedido.dfm', 'FrmFormaPagtoPedido', 'TFrmFormaPagtoPedido', [],
+              aj_forma_pagto_pedido, out + '/uPDV.UI.FormaPagtoPedido')
+    processar('ufrmReimpressaoVendaAssistida.dfm', 'FrmReimpressaoVA', 'TFrmReimpressaoVA', ['Memo1'],
+              aj_reimpressao_va, out + '/uPDV.UI.ReimpressaoVA')
+    processar('ufrmClienteBALCAO.dfm', 'FrmClienteBalcao', 'TFrmClienteBalcao', [],
+              aj_cliente_balcao, out + '/uPDV.UI.ClienteBalcao')
     processar(FONTES + 'Unt20001.dfm', 'FrmImportacao', 'TFrmImportacao', ['qryCargaDados'],
               aj_importacao, out + '/uPDV.UI.Importacao')
     processar(FONTES + 'Unt00800.dfm', 'FrmCaixaSuspenso', 'TFrmCaixaSuspenso', [],

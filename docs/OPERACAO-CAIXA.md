@@ -1,4 +1,4 @@
-# Operação de caixa
+﻿# Operação de caixa
 
 Funções do frm00001 do 2030 que mexem no dinheiro do caixa, não na venda. O caixa da Jurunense é NFC-e
 (`PARAMETRO.TIPOIMP = 'E'`): os ramos de ECF do 2030 ficam de fora. Este documento descreve o
@@ -45,8 +45,8 @@ acesso a banco em `uPDV.Repo.Caixa`.
 
 - Operador com código 0: "Não é permitido fazer Sangria/Suprimento com este usuário. Código do Usuário igual a 0."
 - No 2030 o usuário de configuração do sistema (login ADM) também é recusado. O PDV novo não tem esse login.
-- `PARAMETRO.SENHASANGSUPR = 'S'`: o 2030 pede a senha de supervisor antes de abrir. **Ainda não existe no
-  PDV novo**: com o parâmetro ligado, a tecla mostra um aviso e não abre. Na base da loja ele está vazio.
+- `PARAMETRO.SENHASANGSUPR = 'S'`: pede a senha de supervisor (`frm00900` / `uPDV.UI.Autorizacao`,
+  matrícula + senha do EMPREGADO) antes de abrir, como o `Tfrm00900.SolicitarPermissao` do 2030.
 
 ### Na tela
 
@@ -81,11 +81,28 @@ Erro em qualquer passo desfaz os dois.
 
 ### Envio ao WinThor
 
-A tela não fala com o Oracle. No 2030 a rotina de exportação pega as linhas de `PCDETALHECUPOM` com
-`IMPORTADO 'N'`, marca `'X'` enquanto envia e `'S'` no fim, gerando no WinThor `PCVALECX` (sequência
-`PCVALECX_SEQ`), o saldo em `PCESTCR` e o movimento em `PCMOVCR` (`CODROTINALANC` 2030, histórico
-'SUPR'/'SANG'). Essa exportação entra com a etapa F5/sincronização; até lá as linhas ficam com
-`IMPORTADO 'N'` no Firebird, prontas para o envio.
+A tela não fala com o Oracle. O envio é do F5 (`uPDV.Repo.Exportacao.ExportarSangriaSuprimento`, a rotina
+de exportação do Unt00001 do 2030, 0x2D9069E/0x2D8E2D0): cada linha de `PCDETALHECUPOM` com TIPO `A`/`U` e
+`IMPORTADO 'N'` passa a `'X'`, vai ao WinThor numa transação e passa a `'S'` depois do commit (se o Oracle
+falhar, volta a `'N'` para o próximo F5). No WinThor:
+
+- `PCVALECX`: `NUMVALE = PCVALECX_SEQ.NEXTVAL`, TIPO da linha, CODCOB `D`, histórico
+  `SANGRIA|SUPRIMENTO ROTINA PCINF2030 - NUMCAIXA: n - NUMSERIEEQUIP: NotaFiscal - CODOPERADORCX: f - FILIAL.: x - DATA: dd/mm/aaaa`;
+- `NUMTRANS = PCCONSUM.PROXNUMTRANS`;
+- dois pares `PCESTCR` + `PCMOVCR` (`CODROTINALANC` 2030, `INDICE 'A'`, histórico de 40 caracteres
+  `Sangria Oper:f Cx:n Fl:x Dt:dd/mm/aaaa`):
+
+  | Operação | Cobrança D | Contrapartida |
+  |---|---|---|
+  | Sangria | soma no banco, PCMOVCR TIPO `D` | `SANG`: subtrai, TIPO `C`, conciliado (`DTCONCIL`, `'OK'`) |
+  | Suprimento | subtrai, TIPO `C`, conciliado | `SUPR`: soma, TIPO `D` |
+
+  A soma só fica conciliada com `PARAMETRO.CONCILIARAUTOMATICO = 'S'`. `PCMOVCR.VALOR` vai sempre positivo
+  e `VLSALDO` é o saldo do PCESTCR depois do lançamento;
+- `PCVALECX.NUMTRANS`.
+
+Conferido com os lançamentos reais do 2030 (PCVALECX 141452/141453, NUMTRANS 1200481/1200482). Fica de
+fora o ajuste de `PCESTCRCOMPENSACAO` que o 2030 faz no fim do helper.
 
 ### Comprovante
 

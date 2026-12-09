@@ -61,6 +61,10 @@ type
     Produto: TProdutoVenda;
     Qtde: Double;
     Total: Currency;
+    { Rateio de rodapé (prc_RateioDescontoAcrescimo do 2030), preenchido no fechamento. }
+    VlDescRodape: Currency;
+    VlFrete: Currency;
+    VlOutras: Currency;
     { Valores fiscais do item, calculados como o 2030 grava em SAIDAI. }
     function BaseIcms: Currency;
     function VlIcms: Currency;
@@ -79,6 +83,19 @@ type
   end;
   TPagamentosVenda = TArray<TPagamentoVenda>;
 
+  { Dados do consumidor final informados com B no fechamento (PCVENDACONSUM local entra com a NFC-e). }
+  TConsumidorBalcao = record
+    Informado: Boolean;
+    Cliente: string;
+    CgcEnt: string;
+    EnderecoEnt: string;
+    BairroEnt: string;
+    MunicipioEnt: string;
+    EstEnt: string;
+    IeEnt: string;
+    IdEstrangeiro: string;
+  end;
+
   TVendaBalcao = record
     CodCli: Integer;
     CodVend: Integer;
@@ -89,8 +106,18 @@ type
     Itens: TItensVenda;
     Pagamentos: TPagamentosVenda;
     HoraInicio: TDateTime;
+    { Rodapé do fechamento (frm00300): D desconto, F frete, E despesas adicionais. }
+    VlDesconto: Currency;
+    PerDesc: Double;
+    VlFrete: Currency;
+    VlDespesas: Currency;
+    CodFuncLibDesc: Integer; // matrícula do supervisor que liberou o desconto (0 = sem)
+    Consumidor: TConsumidorBalcao;
+    function SubtotalItens: Currency;
     function Total: Currency;
     function TotalPago: Currency;
+    { Espelha prc_RateioDescontoAcrescimo: distribui desconto/frete/despesas nos itens; o último leva o centavo. }
+    procedure RatearRodape;
   end;
 
   TResultadoVendaBalcao = record
@@ -164,13 +191,21 @@ end;
 
 { TVendaBalcao }
 
-function TVendaBalcao.Total: Currency;
+function TVendaBalcao.SubtotalItens: Currency;
 var
   I: Integer;
 begin
   Result := 0;
   for I := 0 to High(Itens) do
     Result := Result + Itens[I].Total;
+end;
+
+function TVendaBalcao.Total: Currency;
+begin
+  { edVLTOTALPAGAR do 2030: itens + frete + despesas − desconto. }
+  Result := SubtotalItens + VlFrete + VlDespesas - VlDesconto;
+  if Result < 0 then
+    Result := 0;
 end;
 
 function TVendaBalcao.TotalPago: Currency;
@@ -180,6 +215,47 @@ begin
   Result := 0;
   for I := 0 to High(Pagamentos) do
     Result := Result + Pagamentos[I].Valor;
+end;
+
+procedure TVendaBalcao.RatearRodape;
+var
+  I, Ult: Integer;
+  Base, AcDesc, AcFrete, AcOutras, Parte: Currency;
+begin
+  Ult := High(Itens);
+  for I := 0 to Ult do
+  begin
+    Itens[I].VlDescRodape := 0;
+    Itens[I].VlFrete := 0;
+    Itens[I].VlOutras := 0;
+  end;
+  if Ult < 0 then
+    Exit;
+  Base := SubtotalItens;
+  if Base <= 0 then
+  begin
+    { Sem base: joga tudo no primeiro item. }
+    Itens[0].VlDescRodape := VlDesconto;
+    Itens[0].VlFrete := VlFrete;
+    Itens[0].VlOutras := VlDespesas;
+    Exit;
+  end;
+  AcDesc := 0;
+  AcFrete := 0;
+  AcOutras := 0;
+  for I := 0 to Ult - 1 do
+  begin
+    Parte := Itens[I].Total / Base;
+    Itens[I].VlDescRodape := ArredondaValor(VlDesconto * Parte);
+    Itens[I].VlFrete := ArredondaValor(VlFrete * Parte);
+    Itens[I].VlOutras := ArredondaValor(VlDespesas * Parte);
+    AcDesc := AcDesc + Itens[I].VlDescRodape;
+    AcFrete := AcFrete + Itens[I].VlFrete;
+    AcOutras := AcOutras + Itens[I].VlOutras;
+  end;
+  Itens[Ult].VlDescRodape := VlDesconto - AcDesc;
+  Itens[Ult].VlFrete := VlFrete - AcFrete;
+  Itens[Ult].VlOutras := VlDespesas - AcOutras;
 end;
 
 end.
