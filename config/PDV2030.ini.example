@@ -1,0 +1,32 @@
+; Copie para PDV2030.ini (mesma pasta do executável) e ajuste.
+; Nunca versione o PDV2030.ini: ele contém credenciais.
+
+[Firebird]
+; Banco local do caixa (Firebird 2.5, ODS 11.2)
+Servidor=localhost
+Porta=3050
+Banco=C:\Users\SEU_USUARIO\Downloads\2030-eng-reversa\database\TSD_DADOS.GDB
+Usuario=SYSDBA
+Senha=
+; fbclient.dll 32-bit do Firebird 2.5 (o PDV é Win32)
+VendorLib=C:\Program Files (x86)\Firebird\Firebird_2_5\bin\fbclient.dll
+
+[Oracle]
+; WinThor de HOMOLOGAÇÃO. EZConnect: host:porta/servico
+Banco=10.1.1.241:1521/BDTESTE
+Usuario=
+Senha=
+; oci.dll 32-bit (Instant Client 19 32-bit), pois o PDV é Win32
+VendorLib=C:\instantclient_19_28\oci.dll
+
+[PDV]
+; Validação da senha do operador (EMPREGADO.SENHA, gravada em MAIÚSCULAS).
+; Valores: TextoPlano (padrão) | SemValidacao (SÓ homologação: aceita qualquer senha)
+ModoSenha=TextoPlano
+; Dias para trás na busca de pedidos de venda assistida pendentes
+DiasPedidosVA=30
+
+[WinThor]
+; Identificação gravada em NFSAID/PCNFSAID/PCPEDC.VERSAOROTINA nas vendas enviadas ao WinThor.
+; O 2030 grava 'PCINF2030MG.BIN <versão>'. Padrão do PDV novo: PDV2030-JURUNENSE <versão>.
+VersaoRotina=PDV2030-JURUNENSE 0.3

@@ -1,0 +1,475 @@
+﻿unit uPDV.Repo.VendaLocal;
+
+{ Grava a venda de balcão no banco local (Firebird, TSD_DADOS.GDB), como o 2030 faz no fechamento
+  (Tfrm00300.spfecharClick + GuardaUltimaNota):
+    NFSAID (cabeçalho), SAIDAI (itens), NFBASE (base de ICMS por alíquota), CRECEBER (um por forma de
+    pagamento), PCDETALHECUPOM (detalhe do pagamento) e PARAMETRO.NUMNOTAULT, tudo numa transação.
+  Número da nota: PARAMETRO.PROXNUMAUX (fuc_BUSCANUMAUX). Na NFC-e o 2030 usa NUMNOTA = NUMCUPOM.
+  Se o número já existir em NFSAID, avança para o próximo (mesma regra do 2030: "Foi encontrado um cupom
+  NumNota=%d ... será incrementado e obtido o próximo").
+
+  Diferença em relação ao 2030: o 2030 grava cada item em SAIDAI no momento em que é lançado; aqui os
+  itens ficam em memória e tudo é gravado junto no fechamento. O resultado nas tabelas é o mesmo. }
+
+interface
+
+uses
+  System.SysUtils, System.DateUtils, System.Math, Data.DB, FireDAC.Stan.Param, FireDAC.Comp.Client,
+  uPDV.Tipos, uPDV.Venda, uPDV.Conexoes;
+
+type
+  TRepoVendaLocal = class
+  private
+    FConexoes: TConexoes;
+    function ReservarNumNota: Integer;
+    procedure InserirCabecalho(const AContexto: TContextoPDV; const AVenda: TVendaBalcao;
+      ANumNota: Integer; AData: TDateTime; const AVersao: string);
+    procedure InserirItens(const AVenda: TVendaBalcao; ANumNota: Integer);
+    procedure InserirNFBase(const AContexto: TContextoPDV; const AVenda: TVendaBalcao; ANumNota: Integer);
+    procedure InserirPagamentos(const AContexto: TContextoPDV; const AVenda: TVendaBalcao;
+      ANumNota: Integer; AData: TDateTime);
+    procedure GuardarUltimaNota(ANumNota: Integer);
+  public
+    constructor Create(AConexoes: TConexoes);
+    { Grava a venda e devolve o NUMNOTA. Levanta exceção (com rollback) se algo falhar. }
+    function Gravar(const AContexto: TContextoPDV; const AVenda: TVendaBalcao; const AVersao: string): Integer;
+    { Marca a nota como enviada ao WinThor (prc_GRAVAONLINE grava NFSAID.NUMTRANSVENDA; ValidaNFnoOracle grava
+      JAVALIDOU = 'S'). }
+    procedure MarcarEnviada(ANumNota: Integer; ANumTransVenda: Int64);
+    { Notas do período ainda não confirmadas no WinThor (base do "W - Valida Notas"). }
+    function NotasPendentes(ADataIni, ADataFim: TDate): TArray<Integer>;
+  end;
+
+implementation
+
+const
+  SQL_PROXNUMAUX_INC = 'UPDATE PARAMETRO SET PROXNUMAUX = COALESCE(PROXNUMAUX, 1) + 1';
+  SQL_PROXNUMAUX_LER = 'SELECT PROXNUMAUX FROM PARAMETRO';
+  SQL_EXISTE_NOTA = 'SELECT COUNT(*) FROM NFSAID WHERE NUMNOTA = :NUMNOTA';
+
+  { Colunas do upNFSAID.InsertSQL do 2030 que a venda de balcão preenche. }
+  SQL_INS_NFSAID =
+    'INSERT INTO NFSAID (NUMNOTA, SERIE, ESPECIE, DTSAIDA, CODFISCAL, CODCONT, CODFILIAL, CODCLI, NUMCX, ' +
+    '  CODFUNC, CONDVENDA, CODPLPAG, CODCOB, NUMCUPOM, VLCUSTOFIN, VLCUSTOREAL, VLFRETE, VLDESCONTO, ' +
+    '  TOTPESO, NUMITENS, VLTABELA, VLTOTAL, CODFUNCCANCEL, VLOUTRAS, CODVEND, TOTVOLUME, VLBASEST, VLST, ' +
+    '  VLCOMISSAO, STRIBUT, DTENTREGA, VLCUSTOCONT, CODSUP, SERIEECF, NUMREGIAO, PRAZOMEDIO, HORAEMISSAO, ' +
+    '  CONTADORCUPOMFISCAL, GERARDADOSNFPAULISTA, NUMECF, VLTABELAORCA, VLTRIBUTOS, VLCUSTOREP, ' +
+    '  TIPOEMISSAO, CODPROFISSIONAL, CODUSUR2, CODUSUR3, CODUSUR4, VLTRIBUTOSEST, VLTRIBUTOSMUNIC, ' +
+    '  VLDESCONTOBRINDE, AMBIENTE, COMISSAO2, COMISSAO3, COMISSAO4, NUMSERIEEQUIP, POSICAO, ' +
+    '  IDENTIFICARCLIENTENFCE, VERSAOROTINA, HORAINICIO, HORAFIM, VLDINHEIRO, VLCARTAO) ' +
+    'VALUES (:NUMNOTA, :SERIE, :ESPECIE, :DTSAIDA, :CODFISCAL, :CODCONT, :CODFILIAL, :CODCLI, :NUMCX, ' +
+    '  :CODFUNC, :CONDVENDA, :CODPLPAG, :CODCOB, :NUMCUPOM, :VLCUSTOFIN, :VLCUSTOREAL, 0, 0, ' +
+    '  :TOTPESO, :NUMITENS, :VLTABELA, :VLTOTAL, 0, 0, :CODVEND, :TOTVOLUME, 0, 0, ' +
+    '  :VLCOMISSAO, 0, :DTENTREGA, :VLCUSTOCONT, :CODSUP, :SERIEECF, :NUMREGIAO, 0, :HORAEMISSAO, ' +
+    '  0, ''N'', :NUMECF, :VLTABELAORCA, :VLTRIBUTOS, 0, ' +
+    '  ''1'', 0, 0, 0, 0, 0, 0, ' +
+    '  0, :AMBIENTE, 0, 0, 0, :NUMSERIEEQUIP, :POSICAO, ' +
+    '  ''N'', :VERSAOROTINA, :HORAINICIO, :HORAFIM, :VLDINHEIRO, :VLCARTAO)';
+
+  SQL_INS_SAIDAI =
+    'INSERT INTO SAIDAI (NUMNOTA, CODPROD, SEQ, QT, CUSTOCONT, CUSTOREAL, CUSTOFIN, PTABELA, PVENDA, PERICM, ' +
+    '  CODBARRA, VLST, PERCOM, CODFUNCLIB, CODFISCALITEM, VLSUBTOT, QTUNIT, QTUNITEMB, ACRESCIMO, BASEICMS, ' +
+    '  PTABELAORCA, PERDESCORCA, PVENDAORIGEM, CUSTOCONTESTOQUE, CUSTOREALESTOQUE, CUSTOFINESTOQUE, ' +
+    '  SITTRIBUT, CODST, PTABELAORCAEPTABELA, CODICMTAB, ITEMDECESTA, NUMLISTA, VLITEMTRIBUTOS, CUSTOREP, ' +
+    '  CODECF, VLFRETE, VLOUTRAS, VLITEMTRIBUTOSEST, VLITEMTRIBUTOSMUNIC, CODCLI, NCM, PRODUTOCOMPRECOFIXO, ' +
+    '  CUSTOULTENT, PERCBASERED, CODCEST, CODSITTRIBPISCOFINS, PERPIS, PERCOFINS, VLPIS, VLCOFINS, ' +
+    '  VLBASEPISCOFINS, VLDESCONTO, ESPECIE) ' +
+    'VALUES (:NUMNOTA, :CODPROD, :SEQ, :QT, :CUSTOCONT, :CUSTOREAL, :CUSTOFIN, :PTABELA, :PVENDA, :PERICM, ' +
+    '  :CODBARRA, 0, :PERCOM, 0, :CODFISCALITEM, :VLSUBTOT, 1, :QTUNITEMB, 0, :BASEICMS, ' +
+    '  0, 0, :PVENDAORIGEM, :CUSTOCONT, :CUSTOREAL, :CUSTOFIN, ' +
+    '  :SITTRIBUT, :CODST, :PTABELA, :CODICMTAB, ''N'', 0, :VLITEMTRIBUTOS, :CUSTOREP, ' +
+    '  :CODECF, 0, 0, 0, 0, :CODCLI, :NCM, ''N'', ' +
+    '  :CUSTOULTENT, :PERCBASERED, :CODCEST, :CODSITTRIBPISCOFINS, :PERPIS, :PERCOFINS, :VLPIS, :VLCOFINS, ' +
+    '  :VLBASEPISCOFINS, 0, :ESPECIE)';
+
+  { Mesmos comandos do spfecharClick (UPDATE ... VLBASE + ; INSERT; zerar alíquota 0). }
+  SQL_UPD_NFBASE =
+    'UPDATE NFBASE SET VLBASE = VLBASE + (:VLBASE), VLICM = VLICM + (:VLICM) ' +
+    ' WHERE NUMNOTA = :NUMNOTA AND PERICM = :PERICM';
+  SQL_INS_NFBASE =
+    'INSERT INTO NFBASE (NUMNOTA, PERICM, CODCONT, VLBASE, VLICM) VALUES (:NUMNOTA, :PERICM, :CODCONT, :VLBASE, :VLICM)';
+  SQL_ZERA_NFBASE =
+    'UPDATE NFBASE SET VLBASE = 0, VLICM = 0 WHERE NUMNOTA = :NUMNOTA AND ((PERICM = 0) OR (PERICM IS NULL))';
+
+  { Colunas do upCRECEBER.InsertSQL do 2030 usadas no pagamento sem TEF. }
+  SQL_INS_CRECEBER =
+    'INSERT INTO CRECEBER (NUMNOTA, PREST, CODCLI, CODFILIAL, NUMCX, CODFUNC, DTEMISSAO, DTVENC, VALOR, ' +
+    '  CODCOB, VLAUX, CODVEND, VLTXBOLETO, PERCOM, VLLIQCOM, CODSUP, TEF, POS, QTPARCELAS, PARCELAMENTOTEF, ' +
+    '  PRESTTEF, FORMAPGTONOECF, VALORPAGORI, VALORCREDITO, CODCLICC, PERCOM2, PERCOM3, PERCOM4, ' +
+    '  CODUSUR2, CODUSUR3, CODUSUR4, ISENTOTXBOLETO, CODCOBSEFAZ, VLTROCO, VLRTOTDESPESASEJUROS, TXPERM) ' +
+    'VALUES (:NUMNOTA, :PREST, :CODCLI, :CODFILIAL, :NUMCX, :CODFUNC, :DTEMISSAO, :DTVENC, :VALOR, ' +
+    '  :CODCOB, :VLAUX, :CODVEND, 0, :PERCOM, :VALOR, :CODSUP, ''N'', ''N'', 0, ''N'', ' +
+    '  0, :FORMAPGTONOECF, :VALOR, 0, 0, 0, 0, 0, ' +
+    '  0, 0, 0, ''N'', :CODCOBSEFAZ, :VLTROCO, 0, 0)';
+
+  SQL_INS_DETALHECUPOM =
+    'INSERT INTO PCDETALHECUPOM (CODFILIAL, NUMCAIXA, NUMCAIXAFISCAL, COO, CCF, GNF, CODCOB, VALORPAGO, ' +
+    '  INDICADORESTORNO, VALORESTORNO, DATA, CODBANCO, CODFUNC) ' +
+    'VALUES (:CODFILIAL, :NUMCAIXA, :NUMCAIXAFISCAL, 0, 0, 0, :CODCOB, :VALORPAGO, ''N'', 0, :DATA, 0, :CODFUNC)';
+
+  SQL_ULTIMA_NOTA = 'UPDATE PARAMETRO SET NUMNOTAULT = :NUMNOTAULT, VENDAASSISTIDATV1 = ''N''';
+
+  SQL_MARCAR_ENVIADA =
+    'UPDATE NFSAID SET NUMTRANSVENDA = :NUMTRANSVENDA, JAVALIDOU = ''S'' WHERE NUMNOTA = :NUMNOTA';
+
+  SQL_PENDENTES =
+    'SELECT NUMNOTA FROM NFSAID ' +
+    ' WHERE DTSAIDA BETWEEN :DTINI AND :DTFIM ' +
+    '   AND DTCANCEL IS NULL AND COALESCE(JAVALIDOU, ''N'') <> ''S'' ' +
+    '   AND CONDVENDA = 1 AND ESPECIE = ''NF'' ' +
+    ' ORDER BY NUMNOTA';
+
+constructor TRepoVendaLocal.Create(AConexoes: TConexoes);
+begin
+  inherited Create;
+  FConexoes := AConexoes;
+end;
+
+function TRepoVendaLocal.ReservarNumNota: Integer;
+var
+  Q: TFDQuery;
+  Tentativas: Integer;
+begin
+  Q := FConexoes.NovaQueryLocal;
+  try
+    Tentativas := 0;
+    repeat
+      Inc(Tentativas);
+      { O UPDATE trava a linha de PARAMETRO até o fim da transação da venda. }
+      Q.SQL.Text := SQL_PROXNUMAUX_INC;
+      Q.ExecSQL;
+      Q.SQL.Text := SQL_PROXNUMAUX_LER;
+      Q.Open;
+      Result := Q.Fields[0].AsInteger - 1;
+      Q.Close;
+      if Result <= 0 then
+        raise EPDVErro.Create('Não é possível obter o próximo número de cupom!'#13#10 +
+          'Favor verificar o parâmetro "Prox.Núm.Nota" (PARAMETRO.PROXNUMAUX).');
+      Q.SQL.Text := SQL_EXISTE_NOTA;
+      Q.ParamByName('NUMNOTA').AsInteger := Result;
+      Q.Open;
+      if Q.Fields[0].AsInteger = 0 then
+        Exit;
+      Q.Close;
+    until Tentativas >= 1000;
+    raise EPDVErro.Create('Não é possível obter o próximo número de cupom: os números seguintes já existem em NFSAID.');
+  finally
+    Q.Free;
+  end;
+end;
+
+procedure TRepoVendaLocal.InserirCabecalho(const AContexto: TContextoPDV; const AVenda: TVendaBalcao;
+  ANumNota: Integer; AData: TDateTime; const AVersao: string);
+var
+  Q: TFDQuery;
+  VlTabela, VlCustoFin, VlCustoReal, VlCustoCont, Peso, Volume, Comissao, Tributos: Double;
+  VlDinheiro, VlCartao: Currency;
+  It: TItemVenda;
+  Cob: TPagamentoVenda;
+begin
+  VlTabela := 0; VlCustoFin := 0; VlCustoReal := 0; VlCustoCont := 0;
+  Peso := 0; Volume := 0; Comissao := 0; Tributos := 0;
+  for It in AVenda.Itens do
+  begin
+    VlTabela := VlTabela + It.Produto.PTabela * It.Qtde;
+    VlCustoFin := VlCustoFin + It.Produto.CustoFin * It.Qtde;
+    VlCustoReal := VlCustoReal + It.Produto.CustoReal * It.Qtde;
+    VlCustoCont := VlCustoCont + It.Produto.CustoCont * It.Qtde;
+    Peso := Peso + It.Produto.Peso * It.Qtde;
+    Volume := Volume + It.Produto.Volume * It.Qtde;
+    Comissao := Comissao + It.Total * It.Produto.PerCom / 100;
+    Tributos := Tributos + It.VlTributos;
+  end;
+  VlDinheiro := 0;
+  VlCartao := 0;
+  for Cob in AVenda.Pagamentos do
+    if Cob.CodCob = 'D' then
+      VlDinheiro := VlDinheiro + Cob.Valor
+    else
+      VlCartao := VlCartao + Cob.Valor;
+
+  Q := FConexoes.NovaQueryLocal;
+  try
+    Q.SQL.Text := SQL_INS_NFSAID;
+    Q.ParamByName('NUMNOTA').AsInteger := ANumNota;
+    Q.ParamByName('SERIE').AsString := IntToStr(AContexto.Parametros.NumCxFiscal);
+    Q.ParamByName('ESPECIE').AsString := ESPECIE_NF;
+    Q.ParamByName('DTSAIDA').AsDateTime := DateOf(AData);
+    Q.ParamByName('CODFISCAL').AsInteger := CODFISCAL_VENDA_CONSUMIDOR;
+    Q.ParamByName('CODCONT').AsInteger := AContexto.Parametros.CodContCli;
+    Q.ParamByName('CODFILIAL').AsString := AContexto.Parametros.CodFilial;
+    Q.ParamByName('CODCLI').AsInteger := AVenda.CodCli;
+    Q.ParamByName('NUMCX').AsInteger := AContexto.Parametros.NumCx;
+    Q.ParamByName('CODFUNC').AsInteger := AContexto.Operador.CodFunc;
+    Q.ParamByName('CONDVENDA').AsInteger := CONDVENDA_BALCAO;
+    Q.ParamByName('CODPLPAG').AsInteger := AVenda.CodPlPag;
+    Q.ParamByName('CODCOB').AsString := AVenda.CodCob;
+    Q.ParamByName('NUMCUPOM').AsInteger := ANumNota;
+    Q.ParamByName('VLCUSTOFIN').AsFloat := SimpleRoundTo(VlCustoFin, -4);
+    Q.ParamByName('VLCUSTOREAL').AsFloat := SimpleRoundTo(VlCustoReal, -4);
+    Q.ParamByName('TOTPESO').AsFloat := SimpleRoundTo(Peso, -4);
+    Q.ParamByName('NUMITENS').AsInteger := Length(AVenda.Itens);
+    Q.ParamByName('VLTABELA').AsFloat := SimpleRoundTo(VlTabela, -2);
+    Q.ParamByName('VLTOTAL').AsFloat := AVenda.Total;
+    Q.ParamByName('CODVEND').AsInteger := AVenda.CodVend;
+    Q.ParamByName('TOTVOLUME').AsFloat := SimpleRoundTo(Volume, -4);
+    Q.ParamByName('VLCOMISSAO').AsFloat := SimpleRoundTo(Comissao, -4);
+    Q.ParamByName('DTENTREGA').AsDateTime := AData;
+    Q.ParamByName('VLCUSTOCONT').AsFloat := SimpleRoundTo(VlCustoCont, -4);
+    Q.ParamByName('CODSUP').AsInteger := AVenda.CodSup;
+    Q.ParamByName('SERIEECF').AsString := SERIEECF_NFCE;
+    Q.ParamByName('NUMREGIAO').AsInteger := AVenda.NumRegiao;
+    Q.ParamByName('HORAEMISSAO').AsString := FormatDateTime('h:n:s', AData);
+    Q.ParamByName('NUMECF').AsInteger := AContexto.Parametros.NumCxFiscal;
+    Q.ParamByName('VLTABELAORCA').AsFloat := AVenda.Total;
+    Q.ParamByName('VLTRIBUTOS').AsFloat := SimpleRoundTo(Tributos, -4);
+    Q.ParamByName('AMBIENTE').AsString := Copy(AContexto.Parametros.AmbienteNFCe, 1, 1);
+    Q.ParamByName('NUMSERIEEQUIP').AsString := NUMSERIEEQUIP_NOTAFISCAL;
+    Q.ParamByName('POSICAO').AsString := POSICAO_LIBERADA;
+    Q.ParamByName('VERSAOROTINA').AsString := Copy(AVersao, 1, 40);
+    Q.ParamByName('HORAINICIO').AsString := FormatDateTime('hh:nn:ss', AVenda.HoraInicio);
+    Q.ParamByName('HORAFIM').AsString := FormatDateTime('hh:nn:ss', AData);
+    Q.ParamByName('VLDINHEIRO').AsFloat := VlDinheiro;
+    Q.ParamByName('VLCARTAO').AsFloat := VlCartao;
+    Q.ExecSQL;
+  finally
+    Q.Free;
+  end;
+end;
+
+procedure TRepoVendaLocal.InserirItens(const AVenda: TVendaBalcao; ANumNota: Integer);
+var
+  Q: TFDQuery;
+  I: Integer;
+  It: TItemVenda;
+  BasePC: Currency;
+begin
+  Q := FConexoes.NovaQueryLocal;
+  try
+    Q.SQL.Text := SQL_INS_SAIDAI;
+    for I := 0 to High(AVenda.Itens) do
+    begin
+      It := AVenda.Itens[I];
+      BasePC := It.BasePisCofins;
+      Q.ParamByName('NUMNOTA').AsInteger := ANumNota;
+      Q.ParamByName('CODPROD').AsInteger := It.Produto.CodProd;
+      Q.ParamByName('SEQ').AsInteger := I + 1;
+      Q.ParamByName('QT').AsFloat := It.Qtde;
+      Q.ParamByName('CUSTOCONT').AsFloat := It.Produto.CustoCont;
+      Q.ParamByName('CUSTOREAL').AsFloat := It.Produto.CustoReal;
+      Q.ParamByName('CUSTOFIN').AsFloat := It.Produto.CustoFin;
+      Q.ParamByName('PTABELA').AsFloat := It.Produto.PTabela;
+      Q.ParamByName('PVENDA').AsFloat := It.Produto.PVenda;
+      Q.ParamByName('PERICM').AsFloat := It.Produto.PerIcm;
+      Q.ParamByName('CODBARRA').AsFloat := It.Produto.CodBarraNum;
+      Q.ParamByName('PERCOM').AsFloat := It.Produto.PerCom;
+      Q.ParamByName('CODFISCALITEM').AsInteger := It.Produto.CodFiscal;
+      Q.ParamByName('VLSUBTOT').AsFloat := It.Total;
+      Q.ParamByName('QTUNITEMB').AsFloat := Max(It.Produto.QtUnit, 1);
+      Q.ParamByName('BASEICMS').AsFloat := It.BaseIcms;
+      Q.ParamByName('PVENDAORIGEM').AsFloat := It.Produto.PVenda;
+      Q.ParamByName('SITTRIBUT').AsString := It.Produto.SitTribut;
+      Q.ParamByName('CODST').AsInteger := It.Produto.CodSt;
+      Q.ParamByName('CODICMTAB').AsFloat := It.Produto.CodIcmTab;
+      Q.ParamByName('VLITEMTRIBUTOS').AsFloat := It.VlTributos;
+      Q.ParamByName('CUSTOREP').AsFloat := It.Produto.CustoRep;
+      Q.ParamByName('CODECF').AsString := Copy(It.Produto.CodEcf, 1, 4);
+      Q.ParamByName('CODCLI').AsInteger := AVenda.CodCli;
+      Q.ParamByName('NCM').AsString := Copy(It.Produto.Ncm, 1, 15);
+      Q.ParamByName('CUSTOULTENT').AsFloat := It.Produto.CustoUltEnt;
+      Q.ParamByName('PERCBASERED').AsFloat := It.Produto.PerBaseRed;
+      Q.ParamByName('CODCEST').AsString := Copy(It.Produto.CodCest, 1, 7);
+      Q.ParamByName('CODSITTRIBPISCOFINS').AsInteger := It.Produto.CodSitTribPisCofins;
+      Q.ParamByName('PERPIS').AsFloat := It.Produto.PerPis;
+      Q.ParamByName('PERCOFINS').AsFloat := It.Produto.PerCofins;
+      Q.ParamByName('VLPIS').AsFloat := SimpleRoundTo(BasePC * It.Produto.PerPis / 100, -6);
+      Q.ParamByName('VLCOFINS').AsFloat := SimpleRoundTo(BasePC * It.Produto.PerCofins / 100, -6);
+      Q.ParamByName('VLBASEPISCOFINS').AsFloat := BasePC;
+      Q.ParamByName('ESPECIE').AsString := ESPECIE_NF;
+      Q.ExecSQL;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+procedure TRepoVendaLocal.InserirNFBase(const AContexto: TContextoPDV; const AVenda: TVendaBalcao;
+  ANumNota: Integer);
+var
+  Q: TFDQuery;
+  It: TItemVenda;
+begin
+  Q := FConexoes.NovaQueryLocal;
+  try
+    for It in AVenda.Itens do
+    begin
+      Q.SQL.Text := SQL_UPD_NFBASE;
+      Q.ParamByName('NUMNOTA').AsInteger := ANumNota;
+      Q.ParamByName('PERICM').AsFloat := It.Produto.PerIcm;
+      Q.ParamByName('VLBASE').AsFloat := It.BaseIcms;
+      Q.ParamByName('VLICM').AsFloat := It.VlIcms;
+      Q.ExecSQL;
+      if Q.RowsAffected = 0 then
+      begin
+        Q.SQL.Text := SQL_INS_NFBASE;
+        Q.ParamByName('NUMNOTA').AsInteger := ANumNota;
+        Q.ParamByName('PERICM').AsFloat := It.Produto.PerIcm;
+        Q.ParamByName('CODCONT').AsInteger := AContexto.Parametros.CodContCli;
+        Q.ParamByName('VLBASE').AsFloat := It.BaseIcms;
+        Q.ParamByName('VLICM').AsFloat := It.VlIcms;
+        Q.ExecSQL;
+      end;
+    end;
+    Q.SQL.Text := SQL_ZERA_NFBASE;
+    Q.ParamByName('NUMNOTA').AsInteger := ANumNota;
+    Q.ExecSQL;
+  finally
+    Q.Free;
+  end;
+end;
+
+procedure TRepoVendaLocal.InserirPagamentos(const AContexto: TContextoPDV; const AVenda: TVendaBalcao;
+  ANumNota: Integer; AData: TDateTime);
+var
+  Q: TFDQuery;
+  I: Integer;
+  Pg: TPagamentoVenda;
+  PerCom: Double;
+begin
+  PerCom := 0;
+  if (Length(AVenda.Itens) > 0) then
+    PerCom := AVenda.Itens[0].Produto.PerCom;
+  Q := FConexoes.NovaQueryLocal;
+  try
+    for I := 0 to High(AVenda.Pagamentos) do
+    begin
+      Pg := AVenda.Pagamentos[I];
+      Q.SQL.Text := SQL_INS_CRECEBER;
+      Q.ParamByName('NUMNOTA').AsInteger := ANumNota;
+      Q.ParamByName('PREST').AsInteger := I + 1;
+      Q.ParamByName('CODCLI').AsInteger := AVenda.CodCli;
+      Q.ParamByName('CODFILIAL').AsString := AContexto.Parametros.CodFilial;
+      Q.ParamByName('NUMCX').AsInteger := AContexto.Parametros.NumCx;
+      Q.ParamByName('CODFUNC').AsInteger := AContexto.Operador.CodFunc;
+      Q.ParamByName('DTEMISSAO').AsDateTime := DateOf(AData);
+      Q.ParamByName('DTVENC').AsDateTime := DateOf(AData);
+      Q.ParamByName('VALOR').AsFloat := Pg.Valor;
+      Q.ParamByName('CODCOB').AsString := Pg.CodCob;
+      Q.ParamByName('VLAUX').AsFloat := Pg.ValorEntregue;
+      Q.ParamByName('CODVEND').AsInteger := AVenda.CodVend;
+      Q.ParamByName('PERCOM').AsFloat := PerCom;
+      Q.ParamByName('CODSUP').AsInteger := AVenda.CodSup;
+      Q.ParamByName('FORMAPGTONOECF').AsString := Copy(UpperCase(Pg.Descricao), 1, 16);
+      if Pg.CodCobSefaz <> '' then
+        Q.ParamByName('CODCOBSEFAZ').AsString := Pg.CodCobSefaz
+      else
+      begin
+        Q.ParamByName('CODCOBSEFAZ').DataType := ftString;
+        Q.ParamByName('CODCOBSEFAZ').Clear;
+      end;
+      Q.ParamByName('VLTROCO').AsFloat := Pg.Troco;
+      Q.ExecSQL;
+
+      Q.SQL.Text := SQL_INS_DETALHECUPOM;
+      Q.ParamByName('CODFILIAL').AsString := AContexto.Parametros.CodFilial;
+      Q.ParamByName('NUMCAIXA').AsInteger := AContexto.Parametros.NumCx;
+      Q.ParamByName('NUMCAIXAFISCAL').AsInteger := AContexto.Parametros.NumCxFiscal;
+      Q.ParamByName('CODCOB').AsString := Pg.CodCob;
+      Q.ParamByName('VALORPAGO').AsFloat := Pg.Valor;
+      Q.ParamByName('DATA').AsDateTime := DateOf(AData);
+      Q.ParamByName('CODFUNC').AsInteger := AContexto.Operador.CodFunc;
+      Q.ExecSQL;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+procedure TRepoVendaLocal.GuardarUltimaNota(ANumNota: Integer);
+var
+  Q: TFDQuery;
+begin
+  Q := FConexoes.NovaQueryLocal;
+  try
+    Q.SQL.Text := SQL_ULTIMA_NOTA;
+    Q.ParamByName('NUMNOTAULT').AsInteger := ANumNota;
+    Q.ExecSQL;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TRepoVendaLocal.Gravar(const AContexto: TContextoPDV; const AVenda: TVendaBalcao;
+  const AVersao: string): Integer;
+var
+  Conn: TFDConnection;
+  Agora: TDateTime;
+begin
+  if Length(AVenda.Itens) = 0 then
+    raise EPDVErro.Create('Nota fiscal sem itens.');
+  if Length(AVenda.Pagamentos) = 0 then
+    raise EPDVErro.Create('Informe o pagamento da venda.');
+  if AVenda.TotalPago < AVenda.Total then
+    raise EPDVErro.Create('O valor pago é menor que o valor da venda.');
+
+  Conn := FConexoes.Local;
+  Agora := Now;
+  Conn.StartTransaction;
+  try
+    Result := ReservarNumNota;
+    InserirCabecalho(AContexto, AVenda, Result, Agora, AVersao);
+    InserirItens(AVenda, Result);
+    InserirNFBase(AContexto, AVenda, Result);
+    InserirPagamentos(AContexto, AVenda, Result, Agora);
+    GuardarUltimaNota(Result);
+    Conn.Commit;
+  except
+    Conn.Rollback;
+    raise;
+  end;
+end;
+
+procedure TRepoVendaLocal.MarcarEnviada(ANumNota: Integer; ANumTransVenda: Int64);
+var
+  Q: TFDQuery;
+begin
+  Q := FConexoes.NovaQueryLocal;
+  try
+    FConexoes.Local.StartTransaction;
+    try
+      Q.SQL.Text := SQL_MARCAR_ENVIADA;
+      Q.ParamByName('NUMTRANSVENDA').AsFloat := ANumTransVenda;
+      Q.ParamByName('NUMNOTA').AsInteger := ANumNota;
+      Q.ExecSQL;
+      FConexoes.Local.Commit;
+    except
+      FConexoes.Local.Rollback;
+      raise;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TRepoVendaLocal.NotasPendentes(ADataIni, ADataFim: TDate): TArray<Integer>;
+var
+  Q: TFDQuery;
+begin
+  Result := nil;
+  Q := FConexoes.NovaQueryLocal;
+  try
+    Q.SQL.Text := SQL_PENDENTES;
+    Q.ParamByName('DTINI').AsDateTime := DateOf(ADataIni);
+    Q.ParamByName('DTFIM').AsDateTime := DateOf(ADataFim) + EncodeTime(23, 59, 59, 0);
+    Q.Open;
+    while not Q.Eof do
+    begin
+      Result := Result + [Q.Fields[0].AsInteger];
+      Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+end.

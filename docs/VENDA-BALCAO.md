@@ -1,0 +1,47 @@
+# Venda de balcão: gravação local e envio ao WinThor
+
+Reprodução do que o 2030 faz ao fechar uma venda (`Tfrm00300.spfecharClick` + `prc_GRAVAONLINE`) e na
+validação de notas (`ValidaNFnoOracle`, tecla W). Valores conferidos numa venda real do banco local.
+
+## Fluxo
+
+1. Tela de venda (`uPDV.UI.Principal`): itens em memória; **S** (ou botão Salvar / menu Fechar Venda) abre o fechamento.
+2. Fechamento (`uPDV.UI.Fechamento`, frm00300): o operador informa o valor pago e a forma (F1..F10).
+   Só dinheiro (D) aceita valor maior que o restante (troco).
+3. Pago ≥ total → `TServicoVendaBalcao.Finalizar`:
+   - `TRepoVendaLocal.Gravar` (Firebird, uma transação): número em `PARAMETRO.PROXNUMAUX`
+     (pula números que já existem em NFSAID), `NFSAID`, `SAIDAI`, `NFBASE` (update/insert/zera alíquota 0,
+     como o 2030), `CRECEBER`, `PCDETALHECUPOM` e `PARAMETRO.NUMNOTAULT`.
+   - Com o WinThor no ar: `TRepoVendaWinThor.Enviar` (Oracle, uma transação), na ordem do prc_GRAVAONLINE:
+     PCCONSUM/PCUSUARI (números), PCPEDI, PCMOV, PCMOVCOMPLE, PCVENDACONSUM, PCPEDC, PCNFSAID,
+     custos, PCCLIENT.DTULTCOMP, PCEST (vendas do dia/mês), PCPREST, PCNFBASE; depois marca
+     `NFSAID.NUMTRANSVENDA` e `JAVALIDOU='S'` no Firebird.
+   - Off-line ou erro no envio: a venda fica só no caixa, com aviso, e vai pelo W.
+4. **W** (Valida Notas): para as notas do dia com `JAVALIDOU<>'S'`, confere se já existem em PCNFSAID
+   (NUMNOTA + CODFILIAL + CAIXA + DTSAIDA); se existem só marca, senão envia.
+
+## Valores fixos (venda de balcão com NFC-e)
+
+ESPECIE `NF`, CODFISCAL 512, CONDVENDA 1, SERIEECF `X`, NUMSERIEEQUIP `NotaFiscal`, POSICAO `L`,
+DOCEMISSAO `CE`, SERIE = caixa fiscal, NUMCUPOM = NUMNOTA, VLCOMISSAO 1%. Tributação por item:
+SITTRIBUT 00 → PERICM/CODECF da TRIBUTACAO, CFOP 5102; ST (60) → PERICM 0, CODECF `FF`, CFOP 5405.
+PIS 1,65% / COFINS 7,6% sobre (valor − ICMS).
+
+## Ainda não feito / a conferir
+
+- NFC-e (falta certificado A1 e CSC): CHAVENFE e campos da SEFAZ ficam nulos.
+- TEF SiTef, desconto, frete, despesas, cheque e crediário no fechamento.
+- Baixa de estoque (QTESTGER): o 2030 não chama PKG_ESTOQUE; conferir no 1º teste de homologação se o
+  WinThor baixa sozinho (PCMOV/PCNFSAID com PCT_ESTOQUE='S').
+- Programa gravado nas notas: `[WinThor] VersaoRotina` do .ini (padrão `PDV2030-JURUNENSE 0.3`).
+
+## Abertura do caixa e Início do Dia (F10)
+
+- **Login** (`uPDV.Repo.Caixa.AbrirSessao`): como o Tfrm00002 do 2030, `UPDATE PARAMETRO SET CODFUNC, DTFIM = NULL,
+  DTINICIO = CURRENT_TIMESTAMP` (+ `POSICAO = 'A'` quando `CONTROLARABERTURACX <> 'S'`) e, on-line,
+  `UPDATE PCCAIXA SET CODFUNCCX = operador`. TIPOIMP e CODVENDEDOR não são trocados no login.
+- **Sair**: não deixa sair com venda iniciada; `PCCAIXA.CODFUNCCX = NULL` e, com controle de abertura, `POSICAO = 'F'`.
+- **F10 Início do Dia**: no caixa NFC-e (TIPOIMP `E`) o 2030 não faz leitura X nem abre ECF; só grava
+  `DATAHORA_PRIMEIRODOCUMENTO_ECF` em PARAMETRO e em PCFILIAL (quando nula ou de outro dia). Recusa operador com código 0.
+- **Suprimento / fundo de troco** é a tecla O (TfrmSuprimento), etapa 7: PCDETALHECUPOM tipo `U` local e,
+  no WinThor, PCVALECX + PCESTCR + PCMOVCR.

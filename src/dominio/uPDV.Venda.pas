@@ -1,0 +1,185 @@
+﻿unit uPDV.Venda;
+
+{ Venda de balcão/autosserviço: tipos usados da tela de venda até a gravação no Firebird local e o
+  envio ao WinThor. Sem dependência de banco ou de tela.
+
+  Os campos seguem as colunas que o 2030 grava em SAIDAI/NFSAID/CRECEBER (ver docs/VENDA-BALCAO.md). }
+
+interface
+
+uses
+  System.SysUtils, System.Math;
+
+type
+  { Produto como a tela de venda encontra no banco local (EMBALAGEM + PRODUTO + ESTOQUE + TABPR + TRIBUTACAO). }
+  TProdutoVenda = record
+    CodProd: Integer;
+    Descricao: string;
+    CodBarra: string;
+    CodBarraNum: Double;     // EMBALAGEM.CODBARRA (DOUBLE PRECISION), gravado em SAIDAI.CODBARRA
+    Embalagem: string;
+    Unidade: string;
+    QtUnit: Double;          // EMBALAGEM.QTUNIT -> SAIDAI.QTUNITEMB
+    PTabela: Currency;       // EMBALAGEM.PVENDA (preço de tabela, sem oferta)
+    PVenda: Currency;        // preço já considerando oferta vigente
+    EmOferta: Boolean;
+    AceitaFracao: Boolean;
+    ProibidaVenda: Boolean;
+    { Custos (ESTOQUE da filial). }
+    CustoCont: Double;
+    CustoReal: Double;
+    CustoFin: Double;
+    CustoRep: Double;
+    CustoUltEnt: Double;
+    { Tributação (TABPR.CODST -> TRIBUTACAO). }
+    CodSt: Integer;
+    SitTribut: string;
+    PerIcm: Double;          // alíquota de ICMS do item (0 quando ST/isento)
+    PerBaseRed: Double;
+    CodFiscal: Integer;      // CFOP do item (TRIBUTACAO.CODFISCALEST)
+    CodIcmTab: Double;
+    PercTributos: Double;    // carga tributária aproximada (Lei 12.741)
+    CodEcf: string;
+    Iva: Double;
+    AliqIcms1: Double;
+    AliqIcms2: Double;
+    Pauta: Double;
+    PercBaseRedSt: Double;
+    PerDescCusto: Double;
+    { Produto. }
+    Peso: Double;
+    Volume: Double;
+    Ncm: string;
+    CodCest: string;
+    PerPis: Double;
+    PerCofins: Double;
+    CodSitTribPisCofins: Integer;
+    PerCom: Double;
+  end;
+
+  TItemVenda = record
+    Produto: TProdutoVenda;
+    Qtde: Double;
+    Total: Currency;
+    { Valores fiscais do item, calculados como o 2030 grava em SAIDAI. }
+    function BaseIcms: Currency;
+    function VlIcms: Currency;
+    function VlTributos: Currency;
+    function BasePisCofins: Currency;
+  end;
+  TItensVenda = TArray<TItemVenda>;
+
+  TPagamentoVenda = record
+    CodCob: string;
+    Descricao: string;
+    CodCobSefaz: string;
+    Valor: Currency;         // valor aplicado à venda (CRECEBER.VALOR)
+    ValorEntregue: Currency; // valor informado pelo operador (CRECEBER.VLAUX)
+    Troco: Currency;
+  end;
+  TPagamentosVenda = TArray<TPagamentoVenda>;
+
+  TVendaBalcao = record
+    CodCli: Integer;
+    CodVend: Integer;
+    CodSup: Integer;
+    CodPlPag: Integer;
+    CodCob: string;
+    NumRegiao: Integer;
+    Itens: TItensVenda;
+    Pagamentos: TPagamentosVenda;
+    HoraInicio: TDateTime;
+    function Total: Currency;
+    function TotalPago: Currency;
+  end;
+
+  TResultadoVendaBalcao = record
+    NumNota: Integer;
+    Troco: Currency;
+    EnviadaWinThor: Boolean;
+    NumTransVenda: Int64;
+    NumPed: Int64;
+    MensagemEnvio: string;
+  end;
+
+  { Resultado do envio de uma nota local ao WinThor (prc_GRAVAONLINE / ValidaNFnoOracle do 2030). }
+  TEnvioNota = record
+    NumNota: Integer;
+    NumTransVenda: Int64;
+    NumPed: Int64;
+    JaExistia: Boolean;
+  end;
+
+  TResumoValidaNotas = record
+    Verificadas: Integer;
+    Enviadas: Integer;
+    JaExistiam: Integer;
+    Erros: Integer;
+    Mensagens: string;
+  end;
+
+const
+  { Valores fixos que o 2030 grava na venda de balcão com NFC-e (conferidos numa venda real, NUMNOTA 128556). }
+  ESPECIE_NF = 'NF';
+  CODFISCAL_VENDA_CONSUMIDOR = 512;   // NFSAID.CODFISCAL / PCNFSAID.CODFISCAL e CODDOC
+  CONDVENDA_BALCAO = 1;
+  SERIEECF_NFCE = 'X';
+  POSICAO_LIBERADA = 'L';
+  NUMSERIEEQUIP_NOTAFISCAL = 'NotaFiscal';
+  DOCEMISSAO_NFCE = 'CE';
+
+function ArredondaValor(const AValor: Double): Currency;
+
+implementation
+
+function ArredondaValor(const AValor: Double): Currency;
+begin
+  Result := SimpleRoundTo(AValor, -2);
+end;
+
+{ TItemVenda }
+
+function TItemVenda.BaseIcms: Currency;
+begin
+  if Produto.PerIcm <= 0 then
+    Exit(0);
+  Result := ArredondaValor(Total * (1 - Produto.PerBaseRed / 100));
+end;
+
+function TItemVenda.VlIcms: Currency;
+begin
+  Result := SimpleRoundTo(BaseIcms * Produto.PerIcm / 100, -4);
+end;
+
+function TItemVenda.VlTributos: Currency;
+begin
+  Result := SimpleRoundTo(Total * Produto.PercTributos / 100, -4);
+end;
+
+function TItemVenda.BasePisCofins: Currency;
+begin
+  { O 2030 grava a base de PIS/COFINS sem o ICMS (ex.: 27,99 - 5,3181 = 22,6719). }
+  Result := SimpleRoundTo(Total - VlIcms, -4);
+end;
+
+{ TVendaBalcao }
+
+function TVendaBalcao.Total: Currency;
+var
+  I: Integer;
+begin
+  Result := 0;
+  for I := 0 to High(Itens) do
+    Result := Result + Itens[I].Total;
+end;
+
+function TVendaBalcao.TotalPago: Currency;
+var
+  I: Integer;
+begin
+  Result := 0;
+  for I := 0 to High(Pagamentos) do
+    Result := Result + Pagamentos[I].Valor;
+end;
+
+end.

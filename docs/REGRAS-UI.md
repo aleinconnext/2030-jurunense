@@ -1,0 +1,90 @@
+# Regras de interface do PDV 2030 reduzido
+
+**Regra do projeto (definida em 08/12/2026):** toda tela do PDV novo reproduz a tela equivalente do
+2030 original, com a identidade visual da Jurunense. O operador que já usa o 2030 não pode estranhar
+a tela nova.
+
+## O que deve ser igual ao 2030
+
+- Os mesmos componentes visuais. Quando o componente original é de terceiros (Rx, Fnp, DevExpress,
+  WinThor), usa-se o equivalente da VCL padrão mais parecido. A troca vai documentada na tabela abaixo.
+- As mesmas posições (`Left`/`Top`), tamanhos, `Anchors`/`Align` e ordem de tabulação.
+- As mesmas fontes, tamanhos de fonte, cores de texto e legendas.
+- As mesmas teclas de atalho (letras, F-keys, Ctrl+E etc.) e o mesmo menu do botão direito.
+- Funções do 2030 que ainda não existem no PDV reduzido ficam no mesmo lugar, desabilitadas.
+  Não se remove botão nem se reorganiza a tela.
+
+## O que muda (identidade Jurunense)
+
+As cores e logos seguem o design system em `docs/design_system` (pasta do projeto de engenharia reversa).
+
+| Elemento no 2030 | No PDV novo |
+|---|---|
+| Fundo `clHotLight` (#0066CC) das telas | Azul Jurunense #0E32C8 (`JURU_AZUL`), o tom da marca mais próximo |
+| Logo do fornecedor (canto superior direito da tela de venda) | Logo Jurunense branco e vermelho |
+| Área do logo da loja (`imgFOTO`) | Logo Jurunense; se houver `Logo.png`, `Logo.jpg` ou `Logo.bmp` na pasta do exe, ele é usado (como o 2030 fazia com `c:\winvarejo\compilados\Logo.*`) |
+| Login: logo e degradê ciano do fornecedor | Logo Jurunense (negrito) e degradê em azul Jurunense claro |
+| Login: "Distribuição e Varejo (Linha WinThor)" | "Frente de Caixa (PDV 2030)" |
+| Textos em azul-marinho (#0F224E) e botões do login (#005F8C) | Navy Jurunense #131D52 (`JURU_NAVY`) |
+| Grades zebradas (`aoZebrarGrid`) | Linhas alternadas em #F5F6FA e seleção em azul Jurunense |
+| Alerta de servidor fora do ar | Vermelho Jurunense #FE3B1F |
+
+A fonte continua Arial. O design system lista Arial como alternativa para uso interno, e é a fonte que o 2030 já usa.
+As cores ficam em `src/ui/uPDV.UI.Tema.pas`.
+
+## Mapeamento de componentes
+
+| 2030 original | PDV novo | Observação |
+|---|---|---|
+| `TDBEdit` | `TEdit` | Preenchido pelo código (sem data-aware) |
+| `TDBText` | `TLabel` (`AutoSize = False`) | |
+| `TCurrencyEdit` (Rx) | `TEdit` alinhado à direita | Valor formatado `,0.00` pelo código |
+| `TFnpNumericEdit` | `TEdit` com `NumbersOnly` | |
+| `TDateEdit` (Rx) | `TDateTimePicker` | |
+| `TRxRichEdit` | `TRichEdit` | |
+| `TDBLookupComboBox` | `TComboBox` (`csDropDownList`) | |
+| `TDBGrid` | `TStringGrid` | Mesmas colunas visíveis, títulos e larguras (`TDesenhoGrade`) |
+| `TcxButton` (DevExpress) | `TBitBtn`; no login, `TSpeedButton` plano com a imagem da ação | Login: mesma imagem 48x48 do `cxImageList1` |
+| `TPesquisarEditButton` (WinThor) | `TLabel` + `TEdit` (código) + `TSpeedButton` "..." + `TEdit` (descrição) | Mesmas posições do componente original |
+| `TdxPNGImage` | `TPngImage` | |
+| `TWallpaperRotinaPC` (WinThor) | `TPanel` + faixa de título `pnTituloRotina` (azul Jurunense, legenda da rotina em branco e botão "X" para fechar) | Mesma posição/Align; os controles filhos ficam onde estavam |
+| `TSecretPanel` (Rx) | `TPanel` sem borda + `TLabel` `lblSecret` com as mesmas linhas | A rolagem do texto é feita por um `TTimer` criado no código |
+| Componentes de dados, relatórios, ações, timers, ECF | Removidos do .dfm | A lógica fica nos serviços/repositórios |
+
+Também foram retirados: o botão e o menu de desenvolvedor, memos ocultos de depuração e de ECF, e o
+`PopupMenu` cruzado entre telas (os rótulos "Menu Fiscal" continuam no lugar).
+
+## Telas
+
+| Tela original | Unit nova | Situação na PoC |
+|---|---|---|
+| `frm00002` (Unt00002) – login | `uPDV.UI.Login` | Matrícula, senha, base; F6 Entrar, F7 Cancelar. F8 Parâmetros e F2 Conf.Senha desabilitados |
+| `frm00001` (Unt00001) – tela de venda | `uPDV.UI.Principal` | Layout completo. Menu do botão direito: Ctrl+E (venda assistida), "Reconectar", S (fechar venda) e W (validar notas) funcionando |
+| `frm00300` (Unt00300) – fechamento da venda | `uPDV.UI.Fechamento` | Vl. Pago (P), formas F1..F10 da barra (F1-D dinheiro, F2-CHP, F3-CAR...), U cancelar. Desconto (D), frete (F), despesas (E), F8 Flexível e F9 TEF ainda avisam "não disponível". `DBGrid1` virou `TStringGrid` (RxLib depois) e `dbchkNFPaulista` fica oculto (não se aplica ao PA) |
+| `fVendaAssistida` | `uPDV.UI.VendaAssistida` | Localizar (L), Finalizar (F), Cancelar (U). Outros botões desabilitados |
+| `frm00102` (Unt00102) – P Localizar Produto | `uPDV.UI.LocalizarProduto` | Descrição (`edDESCRICAO`) ou código (`Edit1`) + Enter pesquisa; Enter na grade devolve o código de barras ao campo da venda; Esc fecha. O `TFnpNumericEdit` da região virou `TEdit` numérico. O form herdava de `ThrdBase` e virou `TForm` com a fonte da base |
+| `frm00100` (Unt00100) – C pesquisa de preço | `uPDV.UI.PesquisaPreco` | Código + Enter mostra descrição, embalagem, unidade, qt. por caixa e preço, com a foto do produto ou o logo da loja; Esc fecha. O DFM vem de `2030-eng-reversa\fontes` (não existe em `Rotina2030_v36-main`) |
+| `frmItemPedido` (ufrmItemPedido) – F7 Produtos Confirmados | `uPDV.UI.ProdutosConfirmados` | Só consulta: itens da venda atual do último para o primeiro (Item, Cód. barra, Cód. prod., Descrição, Embalagem, QT, PVENDA); Esc ou R fecha |
+| `frmSangria` / `frmSuprimento` (ufrmSangria, ufrmSuprimento) – J Sangria / O Suprimento | `uPDV.UI.Sangria` / `uPDV.UI.Suprimento` (lógica comum em `uPDV.UI.ValorCaixa`) | Banco (`dblcBANCO`, `TComboBox`) e valor (`ceValor`, `TEdit` 0,00 à direita); Enter passa de campo, Imprimir grava, Cancelar/Esc/X fecha. As duas classes herdam de `TFrmValorCaixa` (sem .dfm), que declara os componentes; cada uma carrega o seu .dfm convertido. Ver docs/OPERACAO-CAIXA.md |
+| `frm00800` (Unt00800) – T Caixa Suspenso | `uPDV.UI.CaixaSuspenso` | Bloqueia o caixa até a senha do operador (Enter em `edSENHA`); 'Senha não Confere' mantém bloqueado; não fecha de outro jeito |
+
+## Como as telas são geradas
+
+Os `.dfm` de `src/ui` saem do conversor `tools/conversor-dfm/converter.py`. Ele lê os DFMs do 2030 e os
+assets do design system, troca as classes pela tabela acima, aplica as cores e embute os logos.
+
+```
+set ORIG_2030=C:\Users\alessandro\Downloads\2030-eng-reversa\docs\Rotina2030_v36-main
+set DESIGN_SYSTEM_ASSETS=C:\Users\alessandro\Downloads\2030-eng-reversa\docs\design_system\assets
+python tools\conversor-dfm\converter.py src\ui
+```
+
+DFMs que só existem na reconstrução do executável (`2030-eng-reversa\fontes`, ex.: `Unt00100`, `uSangria`,
+`uSuprimento`) são lidos da pasta `FONTES_2030` (padrão `C:\Users\alessandro\Downloads\2030-eng-reversa\fontes`).
+
+Ele gera também um `.json` com a lista de componentes. `declaracoes.py <arquivo.json>` imprime as
+declarações dos campos para colar na classe do form. Ajustes manuais num `.dfm` devem ir para o
+conversor, senão se perdem na próxima geração.
+
+Para uma tela nova (sangria, suprimento, fechamento, consulta de pedidos etc.), parta do DFM
+equivalente do 2030 pelo mesmo conversor. Não desenhe a tela do zero.

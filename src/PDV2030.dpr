@@ -1,0 +1,78 @@
+﻿program PDV2030;
+
+{ PDV 2030 reduzido: venda de balcão/autosserviço + venda assistida.
+  Delphi 11 Alexandria (Win32). Veja docs/ARQUITETURA.md. }
+
+uses
+  Vcl.Forms,
+  System.SysUtils,
+  uPDV.Tipos in 'dominio\uPDV.Tipos.pas',
+  uPDV.Venda in 'dominio\uPDV.Venda.pas',
+  uPDV.Config in 'infra\uPDV.Config.pas',
+  uPDV.Conexoes in 'infra\uPDV.Conexoes.pas',
+  uPDV.Repo.Parametros in 'repositorios\uPDV.Repo.Parametros.pas',
+  uPDV.Repo.Operador in 'repositorios\uPDV.Repo.Operador.pas',
+  uPDV.Repo.Cadastros in 'repositorios\uPDV.Repo.Cadastros.pas',
+  uPDV.Repo.VendaAssistida in 'repositorios\uPDV.Repo.VendaAssistida.pas',
+  uPDV.Repo.Caixa in 'repositorios\uPDV.Repo.Caixa.pas',
+  uPDV.Repo.Produtos in 'repositorios\uPDV.Repo.Produtos.pas',
+  uPDV.Repo.VendaLocal in 'repositorios\uPDV.Repo.VendaLocal.pas',
+  uPDV.Repo.VendaWinThor in 'repositorios\uPDV.Repo.VendaWinThor.pas',
+  uPDV.Servico.Login in 'servicos\uPDV.Servico.Login.pas',
+  uPDV.Servico.VendaAssistida in 'servicos\uPDV.Servico.VendaAssistida.pas',
+  uPDV.Servico.VendaBalcao in 'servicos\uPDV.Servico.VendaBalcao.pas',
+  uPDV.UI.Tema in 'ui\uPDV.UI.Tema.pas',
+  uPDV.UI.Login in 'ui\uPDV.UI.Login.pas' {FrmLogin},
+  uPDV.UI.Principal in 'ui\uPDV.UI.Principal.pas' {FrmPrincipal},
+  uPDV.UI.VendaAssistida in 'ui\uPDV.UI.VendaAssistida.pas' {FrmVendaAssistida},
+  uPDV.UI.Fechamento in 'ui\uPDV.UI.Fechamento.pas' {FrmFechamento},
+  uPDV.UI.LocalizarProduto in 'ui\uPDV.UI.LocalizarProduto.pas' {FrmLocalizarProduto},
+  uPDV.UI.PesquisaPreco in 'ui\uPDV.UI.PesquisaPreco.pas' {FrmPesquisaPreco},
+  uPDV.UI.ProdutosConfirmados in 'ui\uPDV.UI.ProdutosConfirmados.pas' {FrmProdutosConfirmados},
+  uPDV.UI.ValorCaixa in 'ui\uPDV.UI.ValorCaixa.pas',
+  uPDV.UI.Sangria in 'ui\uPDV.UI.Sangria.pas' {FrmSangria},
+  uPDV.UI.Suprimento in 'ui\uPDV.UI.Suprimento.pas' {FrmSuprimento},
+  uPDV.UI.CaixaSuspenso in 'ui\uPDV.UI.CaixaSuspenso.pas' {FrmCaixaSuspenso};
+
+var
+  Config: TPDVConfig;
+  Conexoes: TConexoes;
+  Contexto: TContextoPDV;
+begin
+  Application.Initialize;
+  Application.MainFormOnTaskbar := True;
+  Application.Title := 'PDV 2030 - Balcão e Venda Assistida';
+
+  try
+    Config := TPDVConfig.CarregarPadrao;
+  except
+    on E: Exception do
+    begin
+      Application.MessageBox(PChar(E.Message), 'PDV 2030', 0);
+      Exit;
+    end;
+  end;
+
+  Conexoes := TConexoes.Create(Config);
+  try
+    try
+      Conexoes.ConectarLocal;
+    except
+      on E: Exception do
+      begin
+        Application.MessageBox(PChar('Não foi possível abrir o banco local:'#13#10 + E.Message),
+          'PDV 2030', 0);
+        Exit;
+      end;
+    end;
+
+    if not TFrmLogin.Executar(Config, Conexoes, Contexto) then
+      Exit;
+
+    TFrmPrincipal.Criar(Config, Conexoes, Contexto);
+    Application.Run;
+  finally
+    Conexoes.Free;
+    Config.Free;
+  end;
+end.

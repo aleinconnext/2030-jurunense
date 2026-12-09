@@ -1,0 +1,103 @@
+# Operação de caixa
+
+Funções do frm00001 do 2030 que mexem no dinheiro do caixa, não na venda. O caixa da Jurunense é NFC-e
+(`PARAMETRO.TIPOIMP = 'E'`): os ramos de ECF do 2030 ficam de fora. Este documento descreve o
+comportamento observado no 2030 (binário e reconstrução em `2030-eng-reversa`) e como ficou no PDV novo.
+
+## F10 – Início do Dia
+
+Ver o cabeçalho de `src/repositorios/uPDV.Repo.Caixa.pas`: registra a hora do primeiro documento do dia em
+`PARAMETRO` (Firebird) e em `PCFILIAL` (Oracle, se no ar). Sem leitura X nem abertura de ECF.
+
+## F11 – Fim do Dia
+
+No 2030 (prc_FimDoDia) o F11 é a Redução Z do ECF com a leitura da memória fiscal, o contador NUMCRZ, a leitura
+da Redução Z pelo ACBr e os relatórios do PAF-ECF (MovimentoPorECF, "Tipo Mestre"). No caixa NFC-e nada disso
+se aplica. Decisão do projeto (09/12/2026): **igual ao 2030 atual**, as mesmas mensagens e nada é gravado:
+
+1. com venda aberta: "Não permitido com uma venda aberta.";
+2. com `PARAMETRO.TIPO = 'OFF'` não faz nada;
+3. pergunta Sim/Não: "Atenção: a emissão da Redução Z impossibilitará a execução de vendas através da
+   impressora fiscal no dia de hoje.";
+4. com Sim: "Redução Z do movimento do dia anterior emitida. Após a emissão da redução Z no ECF clique no
+   botão "OK" para continuar.".
+
+## T – Suspender o caixa
+
+Tela: `frm00800` ("Caixa Suspenso") do 2030, convertida para `uPDV.UI.CaixaSuspenso`. O texto rolando
+("Por Favor, Aguarde / Dentro de instantes iremos lhe Atender / Obrigado") era um `TSecretPanel` (RxLib) e
+virou `TPanel` + `TLabel` rolado por timer.
+
+- O caixa fica bloqueado; não há botão que feche (no 2030 o `FormClose` aborta enquanto não liberar).
+- Enter no campo Senha (maiúsculas, mascarado com X): se for a senha do operador logado (`EMPREGADO.SENHA`,
+  a mesma regra do login), libera e volta à venda; senão "Senha não Confere" e continua bloqueado.
+- Não grava nada. A venda em andamento fica como estava.
+- No 2030 a tela também aceita uma segunda senha guardada no frm00001 (campo privado sem nome no binário,
+  provavelmente a do usuário de configuração). Não foi reproduzida.
+
+## J – Sangria e O – Suprimento
+
+Telas: `frmSangria` e `frmSuprimento` do 2030, convertidas para `uPDV.UI.Sangria` e `uPDV.UI.Suprimento`
+(mesmo layout: banco, valor, botões Imprimir e Cancelar). A lógica comum fica em `uPDV.UI.ValorCaixa` e o
+acesso a banco em `uPDV.Repo.Caixa`.
+
+### Antes de abrir a tela (frm00001)
+
+- Operador com código 0: "Não é permitido fazer Sangria/Suprimento com este usuário. Código do Usuário igual a 0."
+- No 2030 o usuário de configuração do sistema (login ADM) também é recusado. O PDV novo não tem esse login.
+- `PARAMETRO.SENHASANGSUPR = 'S'`: o 2030 pede a senha de supervisor antes de abrir. **Ainda não existe no
+  PDV novo**: com o parâmetro ligado, a tecla mostra um aviso e não abre. Na base da loja ele está vazio.
+
+### Na tela
+
+- Bancos: `PCBANCO`, só o `PARAMETRO.CODBANCO` quando ele é diferente de 0, e só os bancos do operador em
+  `PCBANCOCAIXA` quando `PARAMETRO.VALIDAR131 = 'S'`. O primeiro da lista já vem selecionado (na loja: 800).
+- Valor começa em 0,00; Enter passa para o próximo campo; Esc ou Cancelar fecha sem gravar.
+- Imprimir:
+  - sem banco: "Nenhum banco foi selecionado. Verifique a importação ou o banco selecionado nos parametros.";
+  - valor menor ou igual a zero: não faz nada (como no 2030);
+  - **só na sangria**: o valor não pode passar de `PARAMETRO.VALORMAIORSANGRIA` + dinheiro em caixa do
+    operador hoje, senão "Não foi possível efetuar a Sangria. Valor da Sangria maior que o valor em caixa.".
+    Dinheiro em caixa (TdmDados2030.ObterValorDinheiroCaixa) = `CRECEBER` em dinheiro (`CODCOB 'D'`) emitido
+    ou pago hoje, não cancelado e cujo cupom não foi reprovado (`NFSAID.POSICAO 'P'`)
+    + suprimentos de hoje (`PCDETALHECUPOM TIPO 'U'`, quando `INCLUIRVALORSUPRPARASANG <> 'N'`)
+    − sangrias de hoje (`PCDETALHECUPOM TIPO 'A'`), tudo do operador logado.
+  - grava e fecha a tela.
+
+### Gravação (Firebird)
+
+Uma transação no banco local:
+
+1. **COO** (fuc_BUSCAPROXNUMCOO): lê `PARAMETRO.PROXNUMCOO` e avança o parâmetro. Se o número já existir como
+   `NUMNOTA` em `CRECEBER` ou `CRECEBERAUX`, pega o próximo. No 2030 essa checagem está em métodos não
+   publicados das classes `TCReceber_FB_BLL`/`TCReceberAux_FB_BLL`; a coluna comparada (`NUMNOTA`) foi
+   inferida. Na base da loja `PROXNUMCOO` = último COO de sangria + 1, o que confere com esse uso.
+2. **PCDETALHECUPOM** (GRAVARDETALHECUPOM): `CODCOB 'D'`, `TIPO 'A'` (sangria) ou `'U'` (suprimento),
+   `VALORPAGO` = valor, `COO`, `CCF`/`GNF` 0, `INDICADORESTORNO 'N'`, `VALORESTORNO` 0, `DATA` = hoje,
+   `CODBANCO` = banco escolhido, `NUMCAIXA`/`NUMCAIXAFISCAL` do PARAMETRO, `CODFUNC` do operador,
+   `IMPORTADO 'N'`.
+
+Erro em qualquer passo desfaz os dois.
+
+### Envio ao WinThor
+
+A tela não fala com o Oracle. No 2030 a rotina de exportação pega as linhas de `PCDETALHECUPOM` com
+`IMPORTADO 'N'`, marca `'X'` enquanto envia e `'S'` no fim, gerando no WinThor `PCVALECX` (sequência
+`PCVALECX_SEQ`), o saldo em `PCESTCR` e o movimento em `PCMOVCR` (`CODROTINALANC` 2030, histórico
+'SUPR'/'SANG'). Essa exportação entra com a etapa F5/sincronização; até lá as linhas ficam com
+`IMPORTADO 'N'` no Firebird, prontas para o envio.
+
+### Comprovante
+
+No 2030, com NFC-e, sai um relatório gerencial (prc_EmiteRelatorioNFCE 'SANGRIA'/'SUPRIMENTO') com
+`VALOR: R$`, `COO`, data/hora, caixa, caixa fiscal e funcionário, e uma 2ª via quando
+`PARAMETRO.EMITIR2VIASSANGRIA = 'S'`. **Enquanto o PDV novo não emite NFC-e**, o mesmo texto aparece numa
+mensagem depois da gravação, avisando que o comprovante (e a 2ª via, se ligada) ainda não é impresso.
+
+### Fora por enquanto
+
+- ECF (TIPOIMP diferente de 'E'): `PCDOCEMITIDOS`, comandos de sangria/suprimento na impressora fiscal.
+- Senha de supervisor (`SENHASANGSUPR`).
+- `prc_GERAARQUIVO` que o 2030 chama depois de gravar sangria/suprimento quando um parâmetro está ligado.
+- O relatório fiscal do dia que o frm00001 executa ao fechar a tela.
+- O alerta de sangria (frmAlertaSangria, aviso piscante quando o dinheiro passa do limite).
