@@ -292,12 +292,28 @@ def aj_sangria_suprimento(r):
     # frmSangria (J) / frmSuprimento (O): ceValor como o TCurrencyEdit (0,00 alinhado a direita)
     achar(r, 'ceValor').setp('Text', "'0,00'")
 
+def aj_importacao(r):
+    # frm20001 (F5 - Importação de Dados): TJvGIFAnimator (JVCL) -> TImage com o mesmo GIF (TGIFImage animado
+    # pelo código da tela). Image.Data do JVCL = tamanho (4 bytes) + GIF; Picture.Data = nome da classe + GIF.
+    gif = achar(r, 'gifProcessando')
+    linhas = gif.get('Image.Data')
+    hx = ''.join(l.split('{', 1)[1] if '{' in l else l for l in linhas).replace('}', '').replace(' ', '')
+    data = bytes([9]) + b'TGIFImage' + bytes.fromhex(hx)[4:]
+    hx = data.hex().upper()
+    gif.props = [(k, v) for k, v in gif.props if k in ('Left', 'Top', 'Width', 'Height')]
+    gif.cls = 'TImage'
+    gif.setp('Center', 'True')
+    gif.props.append(('Picture.Data', ['Picture.Data = {'] + [hx[i:i+64] for i in range(0, len(hx), 64)][:-1] +
+                      [hx[-(len(hx) % 64 or 64):] + '}']))
+
 def aj_produtos_confirmados(r):
     # frmItemPedido (F7 - Produtos Confirmados)
     achar(r, 'DBGrid1').setp('DefaultRowHeight', '22')
 
 if __name__ == '__main__':
     out = sys.argv[1]
+    processar(FONTES + 'Unt20001.dfm', 'FrmImportacao', 'TFrmImportacao', ['qryCargaDados'],
+              aj_importacao, out + '/uPDV.UI.Importacao')
     processar(FONTES + 'Unt00800.dfm', 'FrmCaixaSuspenso', 'TFrmCaixaSuspenso', [],
               lambda r: None, out + '/uPDV.UI.CaixaSuspenso')
     processar('ufrmSangria.dfm', 'FrmSangria', 'TFrmSangria', [],
