@@ -34,6 +34,8 @@ type
     PainelTouch: Boolean;
     CodContCli: Integer;  // PARAMETRO.CODCONTCLI -> NFSAID.CODCONT / NFBASE.CODCONT (101 na venda conferida)
     CancelarItem: string; // PARAMETRO.CANCELARITEM: 'S' libera sem senha; 'N' pede frm00900 ('Cancelar item')
+    CancelarVenda: string; // PARAMETRO.CANCELARVENDA: 'S' libera sem senha; 'N' pede frm00900 ('Cancelar venda')
+    UltimoCupomTV8: string; // PARAMETRO.ULTIMOCUPOMTV8: 'S' bloqueia cancelar venda (devolução do TV8)
   end;
 
   TOperador = record

@@ -23,7 +23,7 @@ const
     'SELECT CODFILIAL, NUMCX, NUMCXFISCAL, SERIE, ESTADO, EMPRESA, CPFCNPJ, IE, ' +
     '       CONTROLARABERTURACX, CONSUMIDORFINAL, CODVENDEDOR, TIPODETEF, ' +
     '       AMBIENTE, TIPOIMPNFCE, USAVENDAASSISTIDA, VALIDARRI, PAINELTOUCH, CODCONTCLI, ' +
-    '       CANCELARITEM ' +
+    '       CANCELARITEM, CANCELARVENDA, ULTIMOCUPOMTV8 ' +
     '  FROM PARAMETRO';
 
 function Sim(F: TField): Boolean;
@@ -71,6 +71,12 @@ begin
     Result.CancelarItem        := UpperCase(Trim(Q.FieldByName('CANCELARITEM').AsString));
     if Result.CancelarItem = '' then
       Result.CancelarItem := 'S';
+    Result.CancelarVenda       := UpperCase(Trim(Q.FieldByName('CANCELARVENDA').AsString));
+    if Result.CancelarVenda = '' then
+      Result.CancelarVenda := 'S';
+    Result.UltimoCupomTV8      := UpperCase(Trim(Q.FieldByName('ULTIMOCUPOMTV8').AsString));
+    if Result.UltimoCupomTV8 = '' then
+      Result.UltimoCupomTV8 := 'N';
   finally
     Q.Free;
   end;

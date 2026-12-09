@@ -10,6 +10,11 @@ validação de notas (`ValidaNFnoOracle`, tecla W). Valores conferidos numa vend
    pede senha de supervisor (`frm00900`, motivo `Cancelar item`); o campo de bipagem vira SEQ (3 dígitos),
    `Label3 = Cancelar ITEM`; Enter com o nº do item remove da lista; Esc restaura `Localização do Produto ( P )`.
    Mensagem se SEQ inválido: `Item não Localizado para Exclusão`.
+   **U** (Cancelar Venda / menu Transações): como no 2030 (`SpeedButton20Click` → `prc_CANCELAVENDA`):
+   se `PARAMETRO.ULTIMOCUPOMTV8 = 'S'` bloqueia com a mensagem de devolução do TV8; se
+   `CANCELARVENDA <> 'S'` pede senha (`frm00900`, motivo `Cancelar venda`); limpa a tela sem
+   `MessageDlg` de confirmação. Sem venda aberta, o 2030 abre Controle NFC-e (ainda avisado como
+   indisponível nesta versão).
 2. Fechamento (`uPDV.UI.Fechamento`, frm00300): o operador informa o valor pago e a forma (F1..F10).
    Só dinheiro (D) aceita valor maior que o restante (troco).
 3. Pago ≥ total → `TServicoVendaBalcao.Finalizar`:

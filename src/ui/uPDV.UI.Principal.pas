@@ -721,12 +721,43 @@ begin
 end;
 
 procedure TFrmPrincipal.CancelarCupom1Click(Sender: TObject);
+var
+  Login: TServicoLogin;
 begin
+  { SpeedButton20Click / CancelarCupom1Click do 2030:
+    - Sem venda aberta (equivalente a sem transação) e TipoDocFiscal < 5 → Controle NFC-e
+      (ainda indisponível nesta versão).
+    - ULTIMOCUPOMTV8 = 'S' → bloqueia com a mensagem de devolução do TV8.
+    - CANCELARVENDA <> 'S' → Tfrm00900.SolicitarPermissao('Cancelar venda').
+    - prc_LIMPATELA = NovaVenda. Sem MessageDlg de confirmação. }
   if FModoCancelarItem then
     SairModoCancelarItem;
-  if (FItens.Count = 0) or
-     (MessageDlg('Cancelar a venda em andamento?', mtConfirmation, [mbYes, mbNo], 0) = mrYes) then
-    NovaVenda;
+
+  if FItens.Count = 0 then
+  begin
+    AvisarIndisponivel('U', 'Controle NFC-e');
+    Exit;
+  end;
+
+  if FContexto.Parametros.UltimoCupomTV8 = 'S' then
+  begin
+    MensagemInforma('Favor fazer a devolução deste cupom fiscal.' + #13#10 +
+      'Motivo: o último cupom emitido é de um pedido de entrega futura (TV8).');
+    Exit;
+  end;
+
+  if FContexto.Parametros.CancelarVenda <> 'S' then
+  begin
+    Login := TServicoLogin.Create(FConfig, FConexoes);
+    try
+      if not TFrmAutorizacao.SolicitarPermissao(Login, 'Cancelar venda') then
+        Exit;
+    finally
+      Login.Free;
+    end;
+  end;
+
+  NovaVenda;
 end;
 
 procedure TFrmPrincipal.EntrarModoCancelarItem;
