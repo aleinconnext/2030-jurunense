@@ -30,4 +30,5 @@ database/
 *.bak-*
 __pycache__/
 
-/docs/
+# Referência local do 2030 (árvore grande); não versionar. Os demais docs/*.md entram no git.
+/docs/Rotina2030_v36-main/
