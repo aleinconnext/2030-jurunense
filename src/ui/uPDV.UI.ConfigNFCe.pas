@@ -1,79 +1,74 @@
 ﻿unit uPDV.UI.ConfigNFCe;
 
-{ Configurações NFC-e (menu Utilitários → NFC-e → Configurações), equivalente ao
-  uFrmConfiguracaoNFCe do 2030 / artigo TOTVS (Status / Salvar / Registrar DLL).
-
-  Nesta versão Jurunense a configuração vive no PDV2030.ini seção [NFCe] (certificado
-  e CSC não vão para o git). A tela mostra o status e permite gravar os campos no .ini.
-  "Registrar DLL" do DocFiscal/2097 não se aplica — usamos ACBrNFe embutido. }
+{ Configurações NFC-e (Utilitários → NFC-e → Configurações / uFrmConfiguracaoNFCe).
+  Layout e legendas do DFM original (caminho, senha, IdToken/CSC, tipo emissão, F5/F1/Esc).
+  Dados no PDV2030.ini [NFCe] — certificado e CSC não são versionados.
+  "Registrar DLL" do DocFiscal/2097 não se aplica (ACBrNFe embutido). }
 
 interface
 
 uses
   Winapi.Windows, System.SysUtils, System.Classes, System.UITypes, System.IniFiles,
-  Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, Vcl.ExtCtrls,
-  uPDV.Config, uPDV.UI.Tema, uPDV.Servico.NFCe;
+  Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls,
+  uPDV.Config, uPDV.Tipos, uPDV.UI.Tema, uPDV.Servico.NFCe;
 
 type
   TFrmConfigNFCe = class(TForm)
+    lblTitulo: TLabel;
+    Label43: TLabel;
+    Label3: TLabel;
+    Label32: TLabel;
+    Label1: TLabel;
+    Label2: TLabel;
+    Label25: TLabel;
+    Label33: TLabel;
+    Label34: TLabel;
+    Label5: TLabel;
+    Label6: TLabel;
+    Label4: TLabel;
+    lblMensagem1: TLabel;
+    cbTipoCriptografia: TComboBox;
+    cbTipoEmissao: TComboBox;
+    edtVersao: TEdit;
+    edtCaminho: TEdit;
+    edtSenha: TEdit;
+    edtNumSerie: TEdit;
+    edtIdToken: TEdit;
+    edtToken: TEdit;
+    edtCNPJCPF: TEdit;
+    edtDtValidade: TEdit;
+    chkHabilitado: TCheckBox;
   private
     FConfig: TPDVConfig;
-    lblTitulo: TLabel;
-    lblStatus: TLabel;
-    edtCertificado: TEdit;
-    edtSenha: TEdit;
-    edtIdCSC: TEdit;
-    edtCSC: TEdit;
-    edtAmbiente: TEdit;
-    edtSchemas: TEdit;
-    chkHabilitado: TCheckBox;
-    btnStatus: TButton;
-    btnSalvar: TButton;
-    btnSair: TButton;
-    procedure Montar;
+    FContexto: TContextoPDV;
+    procedure Preparar;
     procedure CarregarCampos;
-    procedure btnStatusClick(Sender: TObject);
-    procedure btnSalvarClick(Sender: TObject);
-    procedure btnSairClick(Sender: TObject);
+    procedure AtualizarStatus;
+    procedure SalvarIni;
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
   public
-    class procedure Executar(AConfig: TPDVConfig);
+    class procedure Executar(AConfig: TPDVConfig); overload;
+    class procedure Executar(AConfig: TPDVConfig; const AContexto: TContextoPDV); overload;
   end;
 
 implementation
 
-function NovoLabel(AOwner: TWinControl; const ACaption: string; AX, AY: Integer): TLabel;
-begin
-  Result := TLabel.Create(AOwner.Owner);
-  Result.Parent := AOwner;
-  Result.Left := AX;
-  Result.Top := AY;
-  Result.Caption := ACaption;
-  Result.Font.Color := clWhite;
-  Result.Font.Style := [fsBold];
-end;
-
-function NovoEdit(AOwner: TWinControl; AX, AY, AWidth: Integer; APassword: Boolean = False): TEdit;
-begin
-  Result := TEdit.Create(AOwner.Owner);
-  Result.Parent := AOwner;
-  Result.Left := AX;
-  Result.Top := AY;
-  Result.Width := AWidth;
-  Result.Font.Name := 'Arial';
-  Result.Font.Size := 10;
-  if APassword then
-    Result.PasswordChar := '*';
-end;
+{$R *.dfm}
 
 class procedure TFrmConfigNFCe.Executar(AConfig: TPDVConfig);
+begin
+  Executar(AConfig, Default(TContextoPDV));
+end;
+
+class procedure TFrmConfigNFCe.Executar(AConfig: TPDVConfig; const AContexto: TContextoPDV);
 var
   F: TFrmConfigNFCe;
 begin
-  F := TFrmConfigNFCe.CreateNew(nil);
+  F := TFrmConfigNFCe.Create(nil);
   try
     F.FConfig := AConfig;
-    F.Montar;
+    F.FContexto := AContexto;
+    F.Preparar;
     F.CarregarCampos;
     F.ShowModal;
   finally
@@ -81,122 +76,78 @@ begin
   end;
 end;
 
-procedure TFrmConfigNFCe.Montar;
+procedure TFrmConfigNFCe.Preparar;
 begin
-  Caption := 'Configurações NFC-e';
-  Position := poScreenCenter;
-  Width := 720;
-  Height := 480;
   Color := JURU_AZUL;
-  BorderStyle := bsDialog;
   KeyPreview := True;
   OnKeyDown := FormKeyDown;
-
-  lblTitulo := NovoLabel(Self, 'NFC-e / ACBrNFe (modelo 65)', 16, 12);
-  lblTitulo.Font.Size := 14;
-
-  chkHabilitado := TCheckBox.Create(Self);
-  chkHabilitado.Parent := Self;
-  chkHabilitado.Left := 16;
-  chkHabilitado.Top := 48;
-  chkHabilitado.Caption := 'Habilitado (emite no fechamento)';
-  chkHabilitado.Font.Color := clWhite;
-  chkHabilitado.Width := 280;
-
-  NovoLabel(Self, 'Ambiente (H/P)', 16, 80);
-  edtAmbiente := NovoEdit(Self, 16, 100, 60);
-
-  NovoLabel(Self, 'Caminho do certificado A1 (.pfx)', 16, 132);
-  edtCertificado := NovoEdit(Self, 16, 152, 680);
-
-  NovoLabel(Self, 'Senha do certificado', 16, 184);
-  edtSenha := NovoEdit(Self, 16, 204, 280, True);
-
-  NovoLabel(Self, 'Id CSC', 320, 184);
-  edtIdCSC := NovoEdit(Self, 320, 204, 100);
-
-  NovoLabel(Self, 'CSC (token)', 440, 184);
-  edtCSC := NovoEdit(Self, 440, 204, 256, True);
-
-  NovoLabel(Self, 'PathSchemas (XSD NFe do ACBr)', 16, 236);
-  edtSchemas := NovoEdit(Self, 16, 256, 680);
-
-  lblStatus := NovoLabel(Self, '', 16, 300);
-  lblStatus.Font.Style := [];
-  lblStatus.Width := 680;
-  lblStatus.AutoSize := False;
-  lblStatus.WordWrap := True;
-  lblStatus.Height := 60;
-
-  btnStatus := TButton.Create(Self);
-  btnStatus.Parent := Self;
-  btnStatus.Left := 16;
-  btnStatus.Top := 380;
-  btnStatus.Caption := 'F5 Status';
-  btnStatus.OnClick := btnStatusClick;
-
-  btnSalvar := TButton.Create(Self);
-  btnSalvar.Parent := Self;
-  btnSalvar.Left := 120;
-  btnSalvar.Top := 380;
-  btnSalvar.Caption := 'F1 Salvar';
-  btnSalvar.OnClick := btnSalvarClick;
-
-  btnSair := TButton.Create(Self);
-  btnSair.Parent := Self;
-  btnSair.Left := 224;
-  btnSair.Top := 380;
-  btnSair.Caption := 'Esc Sair';
-  btnSair.OnClick := btnSairClick;
+  edtVersao.Text := '4.00';
+  if Trim(FContexto.Parametros.CpfCnpj) <> '' then
+    edtCNPJCPF.Text := FContexto.Parametros.CpfCnpj;
+  if FContexto.Parametros.NumCxFiscal > 0 then
+    edtNumSerie.Text := IntToStr(FContexto.Parametros.NumCxFiscal);
 end;
 
 procedure TFrmConfigNFCe.CarregarCampos;
 begin
   chkHabilitado.Checked := FConfig.NFCe.Habilitado;
-  edtAmbiente.Text := FConfig.NFCe.Ambiente;
-  edtCertificado.Text := FConfig.NFCe.Certificado;
+  if SameText(FConfig.NFCe.Ambiente, 'P') then
+    cbTipoEmissao.ItemIndex := 0
+  else
+    cbTipoEmissao.ItemIndex := 1;
+  if FConfig.NFCe.SSLLib = 1 then
+    cbTipoCriptografia.ItemIndex := 1
+  else
+    cbTipoCriptografia.ItemIndex := 0;
+  edtCaminho.Text := FConfig.NFCe.Certificado;
   edtSenha.Text := FConfig.NFCe.SenhaCertificado;
-  edtIdCSC.Text := FConfig.NFCe.IdCSC;
-  edtCSC.Text := FConfig.NFCe.CSC;
-  edtSchemas.Text := FConfig.NFCe.PathSchemas;
-  lblStatus.Caption := FConfig.NFCe.ResumoStatus;
+  edtIdToken.Text := FConfig.NFCe.IdCSC;
+  edtToken.Text := FConfig.NFCe.CSC;
+  AtualizarStatus;
 end;
 
-procedure TFrmConfigNFCe.btnStatusClick(Sender: TObject);
+procedure TFrmConfigNFCe.AtualizarStatus;
 var
   Svc: TServicoNFCe;
 begin
   FConfig.NFCe.Habilitado := chkHabilitado.Checked;
-  FConfig.NFCe.Ambiente := UpperCase(Trim(edtAmbiente.Text));
-  FConfig.NFCe.Certificado := Trim(edtCertificado.Text);
+  if cbTipoEmissao.ItemIndex = 0 then
+    FConfig.NFCe.Ambiente := 'P'
+  else
+    FConfig.NFCe.Ambiente := 'H';
+  if cbTipoCriptografia.ItemIndex = 1 then
+    FConfig.NFCe.SSLLib := 1
+  else
+    FConfig.NFCe.SSLLib := 4;
+  FConfig.NFCe.Certificado := Trim(edtCaminho.Text);
   FConfig.NFCe.SenhaCertificado := edtSenha.Text;
-  FConfig.NFCe.IdCSC := Trim(edtIdCSC.Text);
-  FConfig.NFCe.CSC := Trim(edtCSC.Text);
-  FConfig.NFCe.PathSchemas := Trim(edtSchemas.Text);
+  FConfig.NFCe.IdCSC := Trim(edtIdToken.Text);
+  FConfig.NFCe.CSC := Trim(edtToken.Text);
   Svc := TServicoNFCe.Create(FConfig);
   try
-    lblStatus.Caption := Svc.StatusConfiguracao;
+    lblMensagem1.Caption := Svc.StatusConfiguracao;
   finally
     Svc.Free;
   end;
 end;
 
-procedure TFrmConfigNFCe.btnSalvarClick(Sender: TObject);
+procedure TFrmConfigNFCe.SalvarIni;
 var
   Ini: TMemIniFile;
 begin
+  AtualizarStatus;
   Ini := TMemIniFile.Create(FConfig.Arquivo);
   try
     if chkHabilitado.Checked then
       Ini.WriteString('NFCe', 'Habilitado', 'S')
     else
       Ini.WriteString('NFCe', 'Habilitado', 'N');
-    Ini.WriteString('NFCe', 'Ambiente', UpperCase(Trim(edtAmbiente.Text)));
-    Ini.WriteString('NFCe', 'Certificado', Trim(edtCertificado.Text));
+    Ini.WriteString('NFCe', 'Ambiente', FConfig.NFCe.Ambiente);
+    Ini.WriteString('NFCe', 'Certificado', Trim(edtCaminho.Text));
     Ini.WriteString('NFCe', 'SenhaCertificado', edtSenha.Text);
-    Ini.WriteString('NFCe', 'IdCSC', Trim(edtIdCSC.Text));
-    Ini.WriteString('NFCe', 'CSC', Trim(edtCSC.Text));
-    Ini.WriteString('NFCe', 'PathSchemas', Trim(edtSchemas.Text));
+    Ini.WriteString('NFCe', 'IdCSC', Trim(edtIdToken.Text));
+    Ini.WriteString('NFCe', 'CSC', Trim(edtToken.Text));
+    Ini.WriteInteger('NFCe', 'SSLLib', FConfig.NFCe.SSLLib);
     Ini.UpdateFile;
   finally
     Ini.Free;
@@ -204,11 +155,6 @@ begin
   FConfig.Carregar;
   CarregarCampos;
   MensagemInforma('Configuração NFC-e gravada no PDV2030.ini.');
-end;
-
-procedure TFrmConfigNFCe.btnSairClick(Sender: TObject);
-begin
-  ModalResult := mrCancel;
 end;
 
 procedure TFrmConfigNFCe.FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
@@ -219,17 +165,17 @@ begin
     VK_F1:
       begin
         Key := 0;
-        btnSalvarClick(Self);
+        SalvarIni;
       end;
     VK_F5:
       begin
         Key := 0;
-        btnStatusClick(Self);
+        AtualizarStatus;
       end;
     VK_ESCAPE:
       begin
         Key := 0;
-        btnSairClick(Self);
+        ModalResult := mrCancel;
       end;
   end;
 end;

@@ -32,7 +32,7 @@ uses
   uPDV.UI.PesquisaPreco, uPDV.UI.ProdutosConfirmados, uPDV.UI.ValorCaixa, uPDV.UI.Sangria, uPDV.UI.Suprimento,
   uPDV.UI.CaixaSuspenso, uPDV.Servico.Login, uPDV.Repo.Importacao, uPDV.Repo.Exportacao, uPDV.UI.Importacao,
   uPDV.Repo.PedidoVA, uPDV.UI.ReimpressaoVA, uPDV.UI.Autorizacao, uPDV.UI.EscolherCarga,
-  uPDV.UI.ConfigNFCe, uPDV.UI.ControleNFCe;
+  uPDV.UI.ConfigNFCe, uPDV.UI.ControleNFCe, uPDV.UI.Parametros;
 
 type
   TFrmPrincipal = class(TForm)
@@ -330,6 +330,7 @@ type
     procedure ReconectarnoOracle1Click(Sender: TObject);
     procedure ControleNFCe1Click(Sender: TObject);
     procedure ConfiguracoesNFCe1Click(Sender: TObject);
+    procedure Parametros1Click(Sender: TObject);
   public
     destructor Destroy; override;
     { Cria a tela como formulário principal da aplicação (Application.Run fica no .dpr). }
@@ -374,6 +375,7 @@ begin
   Ativarcargacompleta1.OnClick := Ativarcargacompleta1Click;
   ControleNFCe2.OnClick := ControleNFCe1Click;
   ConfiguraesNFCe1.OnClick := ConfiguracoesNFCe1Click;
+  AbrireFecharCaixaParametros2.OnClick := Parametros1Click;
   Ativarcargacompleta1.Caption := 'Forçar carga (escolher grupos)...';
   ReimpressodaVendaAssistida2.OnClick := ReimpressodaVendaAssistida1Click;
   Produto1.OnClick := act_PesquisarProdutoExecute;
@@ -1168,7 +1170,7 @@ begin
     'O': Suprimento1Click(Self);
     'Q': AvisarIndisponivel('Q', 'Emitir cheque');
     'H': AvisarIndisponivel('H', 'Consulta cheque');
-    'M': AvisarIndisponivel('M', 'Parâmetros');
+    'M': Parametros1Click(Self);
     'S': FecharVenda1Click(Self);
     'W': ValidaNotasnoOracle1Click(Self);
     'L', 'B', 'N': AvisarIndisponivel(UpCase(Key), 'Atalho do 2030');
@@ -1521,7 +1523,21 @@ end;
 procedure TFrmPrincipal.ConfiguracoesNFCe1Click(Sender: TObject);
 begin
   { Utilitários → NFC-e → Configurações (uFrmConfiguracaoNFCe / artigo TOTVS). }
-  TFrmConfigNFCe.Executar(FConfig);
+  TFrmConfigNFCe.Executar(FConfig, FContexto);
+  FocarCampo(edCODBARRA);
+end;
+
+procedure TFrmPrincipal.Parametros1Click(Sender: TObject);
+var
+  Login: TServicoLogin;
+begin
+  { M / AbrireFecharCaixaParametros: senha 'Parâmetros' e consulta do PARAMETRO. }
+  Login := TServicoLogin.Create(FConfig, FConexoes);
+  try
+    TFrmParametros.Executar(FConfig, Login, FContexto);
+  finally
+    Login.Free;
+  end;
   FocarCampo(edCODBARRA);
 end;
 

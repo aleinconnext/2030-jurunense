@@ -60,8 +60,9 @@ Também foram retirados: o botão e o menu de desenvolvedor, memos ocultos de de
 |---|---|---|
 | `frm00002` (Unt00002) – login | `uPDV.UI.Login` | Matrícula, senha, base; F6 Entrar, F7 Cancelar. F8 Parâmetros e F2 Conf.Senha desabilitados |
 | `frm00001` (Unt00001) – tela de venda | `uPDV.UI.Principal` | Layout completo. Lista do cupom (`RxRichEdit1`): cabeçalho Qtd./R$ Total, colunas monoespaçadas. **I** cancela item; **U** cancela venda. **F4** / menu Controle NFC-e; Utilitários → NFC-e → Configurações. Menu: Ctrl+E, Reconectar, S e W |
-| `uFrmConfiguracaoNFCe` – Configurações NFC-e | `uPDV.UI.ConfigNFCe` | Status/Salvar (F5/F1) no `PDV2030.ini` [NFCe]; certificado/CSC locais. Sem “Registrar DLL” (ACBr embutido) |
+| `uFrmConfiguracaoNFCe` – Configurações NFC-e | `uPDV.UI.ConfigNFCe` | Mesmos campos/legendas do original (caminho, senha, IdToken/CSC, F5/F1/Esc); grava `[NFCe]` no .ini. Sem “Registrar DLL” |
 | `ufrmControleNFCE` – F4 Controle NFC-e | `uPDV.UI.ControleNFCe` | Lista notas do dia sem `CHAVENFCE`. Cancelar/inutilizar/reimprimir ainda pendentes |
+| `uFrmParametro` – M Parâmetros | `uPDV.UI.Parametros` | Senha `Parâmetros` (frm00900); consulta SELECT dos campos do caixa; F4 abre Config NFC-e. Sem escrita no Firebird |
 | `frm00300` (Unt00300) – fechamento da venda | `uPDV.UI.Fechamento` | Vl. Pago (P), formas F1..F10 da barra (F1-D dinheiro, F2-CHP, F3-CAR...), U cancelar. D desconto (pede `frm00900`), F frete, E despesas; B dados do cliente balcão (CODCLI 1/2/3); O observação; C pesquisa de preço. F8 Flexível e F9 TEF ainda avisam. `DBGrid1` virou `TStringGrid` (RxLib depois) e `dbchkNFPaulista` fica oculto (não se aplica ao PA) |
 | `frm00900` (Unt00900) – senha de supervisor | `uPDV.UI.Autorizacao` | Matrícula + senha (EMPREGADO local, maiúsculas); Enter valida; Esc cancela. Usada no desconto do fechamento e na sangria/suprimento quando `SENHASANGSUPR = S` |
 | `frmObservacao` (ufrmObservacao) – OBS no fechamento | `uPDV.UI.Observacao` | Memo (75 chars) + Confirmar/Cancelar; grava `NFSAID.OBS` (40). Tecla O ou botão &OBS |

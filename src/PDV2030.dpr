@@ -45,8 +45,9 @@ uses
   uPDV.UI.Autorizacao in 'ui\uPDV.UI.Autorizacao.pas' {FrmAutorizacao},
   uPDV.UI.Observacao in 'ui\uPDV.UI.Observacao.pas' {FrmObservacao},
   uPDV.UI.EscolherCarga in 'ui\uPDV.UI.EscolherCarga.pas' {FrmEscolherCarga},
-  uPDV.UI.ConfigNFCe in 'ui\uPDV.UI.ConfigNFCe.pas',
-  uPDV.UI.ControleNFCe in 'ui\uPDV.UI.ControleNFCe.pas';
+  uPDV.UI.ConfigNFCe in 'ui\uPDV.UI.ConfigNFCe.pas' {FrmConfigNFCe},
+  uPDV.UI.ControleNFCe in 'ui\uPDV.UI.ControleNFCe.pas',
+  uPDV.UI.Parametros in 'ui\uPDV.UI.Parametros.pas' {FrmParametros};
 
 var
   Config: TPDVConfig;
