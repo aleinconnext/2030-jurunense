@@ -34,3 +34,14 @@ PIS 1,65% / COFINS 7,6% sobre (valor − ICMS).
 - Baixa de estoque (QTESTGER): o 2030 não chama PKG_ESTOQUE; conferir no 1º teste de homologação se o
   WinThor baixa sozinho (PCMOV/PCNFSAID com PCT_ESTOQUE='S').
 - Programa gravado nas notas: `[WinThor] VersaoRotina` do .ini (padrão `PDV2030-JURUNENSE 0.3`).
+
+## Abertura do caixa e Início do Dia (F10)
+
+- **Login** (`uPDV.Repo.Caixa.AbrirSessao`): como o Tfrm00002 do 2030, `UPDATE PARAMETRO SET CODFUNC, DTFIM = NULL,
+  DTINICIO = CURRENT_TIMESTAMP` (+ `POSICAO = 'A'` quando `CONTROLARABERTURACX <> 'S'`) e, on-line,
+  `UPDATE PCCAIXA SET CODFUNCCX = operador`. TIPOIMP e CODVENDEDOR não são trocados no login.
+- **Sair**: não deixa sair com venda iniciada; `PCCAIXA.CODFUNCCX = NULL` e, com controle de abertura, `POSICAO = 'F'`.
+- **F10 Início do Dia**: no caixa NFC-e (TIPOIMP `E`) o 2030 não faz leitura X nem abre ECF; só grava
+  `DATAHORA_PRIMEIRODOCUMENTO_ECF` em PARAMETRO e em PCFILIAL (quando nula ou de outro dia). Recusa operador com código 0.
+- **Suprimento / fundo de troco** é a tecla O (TfrmSuprimento), etapa 7: PCDETALHECUPOM tipo `U` local e,
+  no WinThor, PCVALECX + PCESTCR + PCMOVCR.

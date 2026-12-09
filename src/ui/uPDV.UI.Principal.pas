@@ -21,7 +21,7 @@ uses
   Winapi.Windows, Winapi.Messages, System.SysUtils, System.Classes, System.Types, System.UITypes, Vcl.Graphics,
   Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Buttons, Vcl.ComCtrls, Vcl.Menus,
   System.Generics.Collections,
-  uPDV.Tipos, uPDV.Venda, uPDV.Config, uPDV.Conexoes, uPDV.Repo.Cadastros, uPDV.Servico.VendaBalcao,
+  uPDV.Tipos, uPDV.Venda, uPDV.Config, uPDV.Conexoes, uPDV.Repo.Cadastros, uPDV.Repo.Caixa, uPDV.Servico.VendaBalcao,
   uPDV.UI.Tema, uPDV.UI.VendaAssistida, uPDV.UI.Fechamento;
 
 type
@@ -269,6 +269,7 @@ type
     FServicoVenda: TServicoVendaBalcao;
     procedure CarregarDados;
     procedure FecharVenda1Click(Sender: TObject);
+    procedure InciodoDia1Click(Sender: TObject);
     procedure ValidaNotasnoOracle1Click(Sender: TObject);
     function MontarVenda: TVendaBalcao;
     procedure CarregarCliente(ACodCli: Integer);
@@ -343,6 +344,7 @@ begin
   SpeedButton19.OnClick := FecharVenda1Click;
   SpeedButton20.OnClick := CancelarCupom1Click;
   ValidaNotasnoOracle2.OnClick := ValidaNotasnoOracle1Click;
+  InciodoDia2.OnClick := InciodoDia1Click;
   edCODBARRA.OnKeyDown := edCODBARRAKeyDown;
   edCODBARRA.OnKeyPress := edCODBARRAKeyPress;
   DBEdit5.OnExit := DBEdit5Exit;
@@ -630,6 +632,7 @@ begin
     '  E      cliente        R  vendedor'#13#10 +
     '  U      cancelar venda   Esc  limpar o campo'#13#10 +
     '  S      fechar a venda (pagamento)'#13#10 +
+    '  F10    início do dia'#13#10 +
     '  W      validar/enviar ao WinThor as notas do dia'#13#10 +
     '  F5     atualizar dados'#13#10 +
     '  Ctrl+E consultar pedido de venda assistida'#13#10#13#10 +
@@ -637,7 +640,7 @@ begin
     '  P localizar produto, C pesquisar preço, F profissional, D desconto,'#13#10 +
     '  T suspender, G gaveta, J sangria, O suprimento, Q/H cheque,'#13#10 +
     '  M parâmetros, F4 controle NFC-e, F7 produtos confirmados,'#13#10 +
-    '  F10 início do dia, Ctrl+O orçamento, Ctrl+F12 consultar pedidos, Ctrl+X leitura X'#13#10#13#10 +
+    '  Ctrl+O orçamento, Ctrl+F12 consultar pedidos, Ctrl+X leitura X'#13#10#13#10 +
     'Botão direito do mouse: menu principal.',
     mtInformation, [mbOK], 0);
 end;
@@ -698,7 +701,7 @@ begin
     VK_F10:
       begin
         Key := 0;
-        AvisarIndisponivel('F10', 'Início do dia');
+        InciodoDia1Click(Self);
       end;
     VK_ESCAPE:
       begin
@@ -806,6 +809,50 @@ begin
   AtualizarStatus;
 end;
 
+procedure TFrmPrincipal.InciodoDia1Click(Sender: TObject);
+var
+  R: TResultadoInicioDia;
+  Msg: string;
+begin
+  { F10 - Início do Dia (Tfrm00001.InciodoDia1Click). Caixa com NFC-e: sem leitura X nem abertura de ECF;
+    registra a hora do primeiro documento do dia no PARAMETRO e na PCFILIAL. Ver uPDV.Repo.Caixa. }
+  if FItens.Count > 0 then
+  begin
+    MessageDlg('Não permitido com uma venda aberta.', mtWarning, [mbOK], 0);
+    Exit;
+  end;
+  if FContexto.Operador.CodFunc = 0 then
+  begin
+    MessageDlg('Não é permitido registrar o início do dia com este usuário.'#13#13 +
+      'Código do Usuário igual a 0.', mtWarning, [mbOK], 0);
+    Exit;
+  end;
+  if MessageDlg('Início do dia', mtConfirmation, [mbYes, mbNo], 0) <> mrYes then
+    Exit;
+  Screen.Cursor := crHourGlass;
+  try
+    with TRepoCaixa.Create(FConexoes) do
+    try
+      R := RegistrarInicioDia(FContexto);
+    finally
+      Free;
+    end;
+  finally
+    Screen.Cursor := crDefault;
+  end;
+  if R.GravouLocal then
+    Msg := Format('Início do dia registrado: %s.', [FormatDateTime('dd/mm/yyyy hh:nn:ss', R.DataHoraLocal)])
+  else
+    Msg := Format('O início do dia já estava registrado hoje (%s).',
+      [FormatDateTime('dd/mm/yyyy hh:nn:ss', R.DataHoraLocal)]);
+  if R.WinThorAtualizado then
+    MessageDlg(Msg, mtInformation, [mbOK], 0)
+  else
+    MessageDlg(Msg + #13#10#13#10 + R.MensagemWinThor, mtWarning, [mbOK], 0);
+  AtualizarStatus;
+  FocarCampo(edCODBARRA);
+end;
+
 procedure TFrmPrincipal.ValidaNotasnoOracle1Click(Sender: TObject);
 var
   R: TResumoValidaNotas;
@@ -838,7 +885,28 @@ end;
 
 procedure TFrmPrincipal.FormCloseQuery(Sender: TObject; var CanClose: Boolean);
 begin
-  CanClose := MessageDlg('Deseja sair do PDV?', mtConfirmation, [mbYes, mbNo], 0) = mrYes;
+  { Tfrm00001.FormClose do 2030: não deixa sair com venda iniciada, confirma e fecha a sessão do caixa
+    (PCCAIXA.CODFUNCCX = NULL e, com controle de abertura, PARAMETRO.POSICAO = 'F'). }
+  if FItens.Count > 0 then
+  begin
+    MessageDlg('Não permitido fechar rotina com venda já iniciada!', mtWarning, [mbOK], 0);
+    CanClose := False;
+    Exit;
+  end;
+  CanClose := MessageDlg('Deseja Sair do Sistema?', mtConfirmation, [mbYes, mbNo], 0) = mrYes;
+  if not CanClose then
+    Exit;
+  with TRepoCaixa.Create(FConexoes) do
+  try
+    try
+      FecharSessao(FContexto);
+    except
+      on E: Exception do
+        MessageDlg('Problema fechamento de Caixa: ' + E.Message, mtWarning, [mbOK], 0);
+    end;
+  finally
+    Free;
+  end;
 end;
 
 procedure TFrmPrincipal.BtnMinimizarClick(Sender: TObject);

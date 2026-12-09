@@ -9,7 +9,7 @@ interface
 
 uses
   System.SysUtils, uPDV.Tipos, uPDV.Config, uPDV.Conexoes,
-  uPDV.Repo.Operador, uPDV.Repo.Parametros;
+  uPDV.Repo.Operador, uPDV.Repo.Parametros, uPDV.Repo.Caixa;
 
 type
   TServicoLogin = class
@@ -45,6 +45,7 @@ var
   Repo: TRepoOperador;
   RepoParam: TRepoParametros;
   Reg: TRegistroOperador;
+  RepoCaixa: TRepoCaixa;
 begin
   Result := Default(TContextoPDV);
 
@@ -69,6 +70,20 @@ begin
     RepoParam.Free;
   end;
   Result.Operador := Reg.Operador;
+
+  { Abertura da sessão do caixa, como o login do 2030: PARAMETRO (CODFUNC, DTINICIO, POSICAO) e
+    PCCAIXA.CODFUNCCX no WinThor quando on-line. }
+  RepoCaixa := TRepoCaixa.Create(FConexoes);
+  try
+    try
+      RepoCaixa.AbrirSessao(Result);
+    except
+      on E: Exception do
+        raise EPDVErro.Create('Não foi possível registrar a abertura do caixa no banco local: ' + E.Message);
+    end;
+  finally
+    RepoCaixa.Free;
+  end;
 end;
 
 end.

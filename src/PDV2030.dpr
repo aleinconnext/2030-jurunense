@@ -14,6 +14,7 @@ uses
   uPDV.Repo.Operador in 'repositorios\uPDV.Repo.Operador.pas',
   uPDV.Repo.Cadastros in 'repositorios\uPDV.Repo.Cadastros.pas',
   uPDV.Repo.VendaAssistida in 'repositorios\uPDV.Repo.VendaAssistida.pas',
+  uPDV.Repo.Caixa in 'repositorios\uPDV.Repo.Caixa.pas',
   uPDV.Repo.VendaLocal in 'repositorios\uPDV.Repo.VendaLocal.pas',
   uPDV.Repo.VendaWinThor in 'repositorios\uPDV.Repo.VendaWinThor.pas',
   uPDV.Servico.Login in 'servicos\uPDV.Servico.Login.pas',
