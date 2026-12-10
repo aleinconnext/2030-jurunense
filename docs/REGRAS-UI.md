@@ -59,7 +59,8 @@ Também foram retirados: o botão e o menu de desenvolvedor, memos ocultos de de
 
 | Tela original | Unit nova | Situação na PoC |
 |---|---|---|
-| `frm00002` (Unt00002) – login | `uPDV.UI.Login` | Matrícula, senha, base; F6 Entrar, F7 Cancelar. F8 Parâmetros e F2 Conf.Senha desabilitados |
+| `frm00002` (Unt00002) – login | `uPDV.UI.Login` | Matrícula, senha, base; F6 Entrar, F7 Cancelar. **F8** Parâmetros (senha `Parâmetros` + consulta PARAMETRO). **F2** Conf.Senha (senha ADM no campo Senha → `uPDV.UI.SenhaADM`) |
+| `ufrmsenhaADM` – F2 Conf.Senha | `uPDV.UI.SenhaADM` | Oracle (string/usuário/senha), troca senha ADM, testar conexão; grava `[Oracle]`/`SenhaADM` no .ini e pede reinício. Alterar tnsnames desabilitado |
 | `frm00001` (Unt00001) – tela de venda | `uPDV.UI.Principal` | Layout completo. Lista do cupom (`RxRichEdit1`): cabeçalho Qtd./R$ Total, colunas monoespaçadas. **I** cancela item; **U** cancela venda. **F4** / menu Controle NFC-e; Utilitários → NFC-e → Configurações. Menu: Ctrl+E, Reconectar, S e W |
 | `uFrmConfiguracaoNFCe` – Configurações NFC-e | `uPDV.UI.ConfigNFCe` | Mesmos campos/legendas do original (caminho, senha, IdToken/CSC, F5/F1/Esc); grava `[NFCe]` no .ini. Sem “Registrar DLL” |
 | `ufrmControleNFCE` – F4 Controle NFC-e | `uPDV.UI.ControleNFCe` | Lista notas do dia sem `CHAVENFCE`. Cancelar/inutilizar/reimprimir ainda pendentes |

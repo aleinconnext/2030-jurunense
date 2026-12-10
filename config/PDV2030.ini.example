@@ -25,6 +25,10 @@ VendorLib=C:\instantclient_19_28\oci.dll
 ModoSenha=TextoPlano
 ; Dias para trás na busca de pedidos de venda assistida pendentes
 DiasPedidosVA=30
+; Senha ADM do login F2 Conf.Senha (padrão do 2030: PCINF1979). Digite no campo Senha e pressione F2.
+SenhaADM=PCINF1979
+; Diretório de atualização da rotina (campo da tela F2; opcional)
+DirAtualizacao=
 
 [WinThor]
 ; Identificação gravada em NFSAID/PCNFSAID/PCPEDC.VERSAOROTINA nas vendas enviadas ao WinThor.
