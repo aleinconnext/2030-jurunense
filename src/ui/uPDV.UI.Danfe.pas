@@ -498,6 +498,8 @@ type
       const AVenda: TVendaBalcao; const ADados: TResultadoNFCe);
     procedure PreencherSimulado(const AContexto: TContextoPDV; const AVenda: TVendaBalcao;
       ANumNota: Integer);
+    procedure PrepararBobinaParaTermica(const AVenda: TVendaBalcao);
+    procedure AjustarImagensBobina;
     procedure ImprimirReport(AReport: TppReport; const AImpressora: string = '');
   public
     class procedure ImprimirBobina(AConfig: TPDVConfig; const AContexto: TContextoPDV;
@@ -529,10 +531,11 @@ begin
       Result := Result + C;
 end;
 
-procedure BitmapDoQr(ABmp: TBitmap; const ATexto: string; AEscala: Integer = 3);
+procedure BitmapDoQr(ABmp: TBitmap; const ATexto: string; AEscala: Integer = 2);
 var
   QR: TDelphiZXingQRCode;
   R, C, X, Y: Integer;
+  Mono: TBitmap;
 begin
   QR := TDelphiZXingQRCode.Create;
   try
@@ -540,6 +543,7 @@ begin
     QR.Encoding := qrUTF8BOM;
     QR.QuietZone := 2;
     QR.Update;
+    ABmp.PixelFormat := pf24bit;
     ABmp.SetSize(QR.Columns * AEscala, QR.Rows * AEscala);
     ABmp.Canvas.Brush.Color := clWhite;
     ABmp.Canvas.FillRect(Rect(0, 0, ABmp.Width, ABmp.Height));
@@ -550,6 +554,15 @@ begin
           for Y := 0 to AEscala - 1 do
             for X := 0 to AEscala - 1 do
               ABmp.Canvas.Pixels[C * AEscala + X, R * AEscala + Y] := clBlack;
+    { 1 bit: térmicas (Tanca/EPSON) pintam blocos pretos com bitmap colorido/vazio. }
+    Mono := TBitmap.Create;
+    try
+      Mono.Assign(ABmp);
+      Mono.PixelFormat := pf1bit;
+      ABmp.Assign(Mono);
+    finally
+      Mono.Free;
+    end;
   finally
     QR.Free;
   end;
@@ -565,6 +578,7 @@ begin
   F := TFrmDanfe.Create(nil);
   try
     F.PreencherDoXml(ADados.XmlPath, AContexto, AVenda, ADados);
+    F.PrepararBobinaParaTermica(AVenda);
     F.ImprimirReport(F.ppDanfe_NFCe_Bobina);
   finally
     F.Free;
@@ -579,6 +593,7 @@ begin
   F := TFrmDanfe.Create(nil);
   try
     F.PreencherSimulado(AContexto, AVenda, ANumNota);
+    F.PrepararBobinaParaTermica(AVenda);
     F.ImprimirReport(F.ppDanfe_NFCe_Bobina, AImpressora);
   finally
     F.Free;
@@ -637,8 +652,21 @@ end;
 procedure TFrmDanfe.CopiarQrParaReports;
   procedure Atribuir(AImg: TppImage);
   begin
-    if (AImg <> nil) and (ImagemQrCode.Picture.Graphic <> nil) then
+    if AImg = nil then
+      Exit;
+    if (ImagemQrCode.Picture.Graphic <> nil) then
+    begin
       AImg.Picture.Assign(ImagemQrCode.Picture);
+      AImg.Visible := True;
+      AImg.MaintainAspectRatio := True;
+      AImg.Stretch := True;
+      AImg.Transparent := True;
+    end
+    else
+    begin
+      AImg.Picture.Assign(nil);
+      AImg.Visible := False;
+    end;
   end;
 var
   C: TComponent;
@@ -649,6 +677,95 @@ begin
   C := FindComponent('ppImageQrCode_A4');
   if C is TppImage then
     Atribuir(TppImage(C));
+end;
+
+procedure TFrmDanfe.AjustarImagensBobina;
+  procedure AjustarLogo(AImg: TppImage);
+  begin
+    if AImg = nil then
+      Exit;
+    { Logo vazio com Stretch na térmica vira retângulo preto. }
+    if (AImg.Picture.Graphic = nil) or AImg.Picture.Graphic.Empty then
+    begin
+      AImg.Picture.Assign(nil);
+      AImg.Visible := False;
+    end
+    else
+    begin
+      AImg.Visible := True;
+      AImg.MaintainAspectRatio := True;
+      AImg.Transparent := True;
+    end;
+  end;
+begin
+  AjustarLogo(imgLogoEmpresa_Bobina);
+end;
+
+procedure TFrmDanfe.PrepararBobinaParaTermica(const AVenda: TVendaBalcao);
+  procedure LimparRegiao(AReg: TppRegion);
+  begin
+    if AReg = nil then
+      Exit;
+    AReg.Brush.Style := bsClear;
+    AReg.Pen.Mode := pmCopy;
+    if AReg.Pen.Style = psDot then
+      AReg.Pen.Style := psClear;
+  end;
+var
+  I: Integer;
+  TemDesc, TemOutro, TemFrete, TemTroco: Boolean;
+begin
+  AjustarImagensBobina;
+
+  { Contingência fora na emissão normal/simulada — evita faixa preta e desloca o título. }
+  if ppRegionContingenciaBobina <> nil then
+    ppRegionContingenciaBobina.Visible := False;
+  if ppMemoBobinaTitulo <> nil then
+    ppMemoBobinaTitulo.ShiftRelativeTo := nil;
+
+  TemDesc := AVenda.VlDesconto > 0;
+  TemFrete := AVenda.VlFrete > 0;
+  TemOutro := AVenda.VlDespesas > 0;
+  TemTroco := False;
+  for I := 0 to High(AVenda.Pagamentos) do
+    if AVenda.Pagamentos[I].Troco > 0 then
+      TemTroco := True;
+
+  if ppRegionDescontoBobina <> nil then
+    ppRegionDescontoBobina.Visible := TemDesc;
+  if ppRegionFreteBobina <> nil then
+    ppRegionFreteBobina.Visible := TemFrete;
+  if ppRegionAcrescimoBobina <> nil then
+    ppRegionAcrescimoBobina.Visible := TemOutro;
+  if ppRegionTrocoBobina <> nil then
+    ppRegionTrocoBobina.Visible := TemTroco;
+  if ppRegionDescontoAcrescimoBobina <> nil then
+    ppRegionDescontoAcrescimoBobina.Visible := False;
+  if ppRegion_vOutro_Bobina <> nil then
+    ppRegion_vOutro_Bobina.Visible := False;
+
+  LimparRegiao(ppRegionLegendaProdutoBobina);
+  LimparRegiao(ppRegionContingenciaBobina);
+  LimparRegiao(ppRegionQuantidadeBobina);
+  LimparRegiao(ppRegionDescontoAcrescimoBobina);
+  LimparRegiao(ppRegion_vOutro_Bobina);
+  LimparRegiao(ppRegionTrocoBobina);
+  LimparRegiao(ppRegionDescontoBobina);
+  LimparRegiao(ppRegionFreteBobina);
+  LimparRegiao(ppRegionAcrescimoBobina);
+  if FindComponent('ppRegionAreaQrCodeConsumidorBobina') is TppRegion then
+    LimparRegiao(TppRegion(FindComponent('ppRegionAreaQrCodeConsumidorBobina')));
+  if FindComponent('ppRegionVlrTotalItensBobina') is TppRegion then
+    LimparRegiao(TppRegion(FindComponent('ppRegionVlrTotalItensBobina')));
+  if FindComponent('ppRegionVlrPagarBobina') is TppRegion then
+    LimparRegiao(TppRegion(FindComponent('ppRegionVlrPagarBobina')));
+  if FindComponent('ppRegionSiteBobina') is TppRegion then
+    LimparRegiao(TppRegion(FindComponent('ppRegionSiteBobina')));
+
+  { Margens em mm (Units do report = utMillimeters). }
+  ppDanfe_NFCe_Bobina.PrinterSetup.MarginLeft := 0.5;
+  ppDanfe_NFCe_Bobina.PrinterSetup.MarginRight := 0.5;
+  ppDanfe_NFCe_Bobina.PrinterSetup.PaperWidth := 72;
 end;
 
 procedure TFrmDanfe.ImprimirReport(AReport: TppReport; const AImpressora: string);

@@ -53,15 +53,70 @@ begin
   try
     Application.Initialize;
     CodBarra := '7899589830886'; // AGUARRAS 900ML CODPROD 28
+    CodFunc := 50;
+    Senha := 'SEV2018';
+    Impressora := 'Tanca TP-620';
+    { SOIMPRESSAO = só reimprime DANFE simulado (sem gravar venda).
+      Uso: TesteFechamento.exe SOIMPRESSAO [impressora] }
+    if (ParamCount >= 1) and SameText(ParamStr(1), 'SOIMPRESSAO') then
+    begin
+      if ParamCount >= 2 then
+        Impressora := ParamStr(2);
+      Writeln('=== So impressao DANFE simulado ===');
+      Writeln('Ini: ', ExtractFilePath(ParamStr(0)) + 'PDV2030.ini');
+      Config := TPDVConfig.Create(ExtractFilePath(ParamStr(0)) + 'PDV2030.ini');
+      Config.Carregar;
+      Conexoes := TConexoes.Create(Config);
+      try
+        Conexoes.ConectarLocal;
+        Login := TServicoLogin.Create(Config, Conexoes);
+        try
+          Contexto := Login.Autenticar(CodFunc, Senha);
+        finally
+          Login.Free;
+        end;
+        Cad := TRepoCadastros.Create(Conexoes);
+        try
+          if not Cad.BuscarProduto(CodBarra, Contexto.Parametros.CodFilial,
+            Cad.RegiaoPadrao, Prod) then
+            raise Exception.Create('Produto nao encontrado para simular DANFE.');
+          Venda := Default(TVendaBalcao);
+          Venda.CodCli := 1;
+          Venda.CodVend := 103;
+          Venda.CodPlPag := 1;
+          Venda.CodCob := 'D';
+          Venda.HoraInicio := Now;
+          Item := Default(TItemVenda);
+          Item.Produto := Prod;
+          Item.Qtde := 1;
+          Item.Total := Prod.PVenda;
+          SetLength(Venda.Itens, 1);
+          Venda.Itens[0] := Item;
+          Pag := Default(TPagamentoVenda);
+          Pag.CodCob := 'D';
+          Pag.Descricao := 'DINHEIRO';
+          Pag.Valor := Venda.Total;
+          Pag.ValorEntregue := Venda.Total;
+          SetLength(Venda.Pagamentos, 1);
+          Venda.Pagamentos[0] := Pag;
+          Writeln('Impressora: ', Impressora);
+          TFrmDanfe.ImprimirSimuladoBobina(Config, Contexto, Venda, 128560, Impressora);
+          Writeln('DANFE: job reenviado (layout ajustado).');
+        finally
+          Cad.Free;
+        end;
+      finally
+        Conexoes.Free;
+        Config.Free;
+      end;
+      Exit;
+    end;
     if ParamCount >= 1 then
       CodBarra := ParamStr(1);
-    CodFunc := 50;
     if ParamCount >= 2 then
       CodFunc := StrToIntDef(ParamStr(2), 50);
-    Senha := 'SEV2018';
     if ParamCount >= 3 then
       Senha := ParamStr(3);
-    Impressora := 'Tanca TP-620';
     if ParamCount >= 4 then
       Impressora := ParamStr(4);
 

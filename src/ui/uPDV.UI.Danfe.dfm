@@ -449,7 +449,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer11
         UserName = 'ppRegionLegendaProduto'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         ShiftRelativeTo = ppMemoBobinaTitulo
         Stretch = True
@@ -547,7 +547,7 @@ object FrmDanfe: TFrmDanfe
         UserName = 'ppRegionContingencia'
         Brush.Style = bsClear
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         ShiftRelativeTo = ppmEndereco
         Stretch = True
@@ -817,7 +817,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer11
         UserName = 'ppRegionQuantidade'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         ShiftRelativeTo = ppMemoDescricao
         Stretch = True
@@ -947,7 +947,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer11
         UserName = 'ppRegionDescontoAcrescimo'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         ShiftRelativeTo = ppRegionQuantidadeBobina
         Stretch = True
@@ -1023,7 +1023,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer11
         UserName = 'ppRegion_vOutro'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         ShiftRelativeTo = ppRegionDescontoAcrescimoBobina
         Stretch = True
@@ -1106,7 +1106,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer11
         UserName = 'ppRegionAreaQrCodeConsumidor'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         ShiftRelativeTo = ppRegionSiteBobina
         Stretch = True
@@ -1650,7 +1650,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer11
         UserName = 'ppRegionTroco'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         ShiftRelativeTo = ppSubReport_Divisao_IV
         Stretch = True
@@ -1710,7 +1710,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer11
         UserName = 'ppRegionVlrTotalItens'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         Stretch = True
         mmHeight = 3440
@@ -1770,7 +1770,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer11
         UserName = 'ppRegionDesconto'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         ShiftRelativeTo = ppRegionVlrTotalItensBobina
         Stretch = True
@@ -1830,7 +1830,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer11
         UserName = 'ppRegionFrete'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         ShiftRelativeTo = ppRegionAcrescimoBobina
         Stretch = True
@@ -1891,7 +1891,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer11
         UserName = 'ppRegionAcrescimo'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         ShiftRelativeTo = ppRegionDescontoBobina
         Stretch = True
@@ -1951,7 +1951,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer11
         UserName = 'ppRegionVlrPagar'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         ShiftRelativeTo = ppRegionFreteBobina
         Stretch = True
@@ -2010,7 +2010,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer11
         UserName = 'ppRegionTributos'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         ShiftRelativeTo = ppRegionAreaQrCodeConsumidorBobina
         Stretch = True
@@ -2065,7 +2065,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer11
         UserName = 'ppRegionInfAdic_InfCpl'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         ShiftRelativeTo = ppRegionTributosBobina
         Stretch = True
@@ -2123,7 +2123,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer11
         UserName = 'ppRegion2044'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         ShiftRelativeTo = ppRegionInfAdic_InfCplBobina
         Stretch = True
@@ -2180,7 +2180,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer11
         UserName = 'ppRegionSite'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         ShiftRelativeTo = ppRegionTrocoBobina
         Stretch = True
@@ -3312,7 +3312,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer2
         UserName = 'ppRegionLegendaProduto'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         ShiftRelativeTo = ppMemoBobinaTitulo_A4
         mmHeight = 6073
@@ -3375,7 +3375,7 @@ object FrmDanfe: TFrmDanfe
         UserName = 'ppRegionContingencia'
         Brush.Style = bsClear
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         ShiftRelativeTo = ppRegionEmitente_A4
         Stretch = True
@@ -3431,7 +3431,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer2
         UserName = 'ppRegionEmitente'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         Stretch = True
         mmHeight = 26718
@@ -3679,7 +3679,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer2
         UserName = 'ppRegionQuantidade'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         ShiftRelativeTo = ppMemoDescricao_A4
         Stretch = True
@@ -3809,7 +3809,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer2
         UserName = 'ppRegion_vDesc'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         ShiftRelativeTo = ppRegion_QuantidadeBobina_A4
         Stretch = True
@@ -3885,7 +3885,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer2
         UserName = 'ppRegion_vOutro'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         ShiftRelativeTo = ppRegion_QuantidadeBobina_A4
         Stretch = True
@@ -3968,7 +3968,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer2
         UserName = 'ppRegionAreaQrCodeConsumidor'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         ShiftRelativeTo = ppRegionSiteBobina_A4
         Stretch = True
@@ -4516,7 +4516,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer2
         UserName = 'ppRegionTroco'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         ShiftRelativeTo = ppSubReport1
         Stretch = True
@@ -4576,7 +4576,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer2
         UserName = 'ppRegionVlrTotalItens'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         Stretch = True
         mmHeight = 5000
@@ -4636,7 +4636,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer2
         UserName = 'ppRegionDesconto'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         ShiftRelativeTo = ppRegion7
         Stretch = True
@@ -4696,7 +4696,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer2
         UserName = 'ppRegionFrete'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         ShiftRelativeTo = ppRegionAcrescimo_A4
         Stretch = True
@@ -4755,7 +4755,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer2
         UserName = 'ppRegionAcrescimo'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         ShiftRelativeTo = ppRegionDesconto_A4
         Stretch = True
@@ -4812,7 +4812,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer2
         UserName = 'ppRegionVlrPagar'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         ShiftRelativeTo = ppRegionFrete_A4
         Stretch = True
@@ -4871,7 +4871,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer2
         UserName = 'ppRegionTributos'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         ShiftRelativeTo = ppRegion5
         Stretch = True
@@ -4927,7 +4927,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer2
         UserName = 'ppRegionInfAdic_InfCpl'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         ShiftRelativeTo = ppRegionTributosBobina_A4
         Stretch = True
@@ -4986,7 +4986,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer2
         UserName = 'ppRegion2044'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         ShiftRelativeTo = ppRegionInfAdic_InfCplBobina_A4
         Stretch = True
@@ -5044,7 +5044,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer2
         UserName = 'ppRegionSite'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         ShiftRelativeTo = ppRegionTroco_A4
         Stretch = True
@@ -5225,7 +5225,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer4
         UserName = 'ppRegionLegendaProduto'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         ShiftRelativeTo = ppRegionEmitente_NFCe_Cancelamento_Bobina
         mmHeight = 4208
@@ -5285,7 +5285,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer4
         UserName = 'ppRegionEmitente'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         Stretch = True
         mmHeight = 14800
@@ -5533,7 +5533,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer4
         UserName = 'ppRegionQuantidade'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         ShiftRelativeTo = ppDBMemo12
         Stretch = True
@@ -5663,7 +5663,7 @@ object FrmDanfe: TFrmDanfe
         DesignLayer = ppDesignLayer4
         UserName = 'ppRegionDescontoAcrescimo'
         Caption = ' '
-        Pen.Mode = pmNot
+        Pen.Mode = pmCopy
         Pen.Style = psDot
         ShiftRelativeTo = ppRegion4
         Stretch = True
