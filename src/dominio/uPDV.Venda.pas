@@ -80,6 +80,12 @@ type
     Valor: Currency;         // valor aplicado à venda (CRECEBER.VALOR)
     ValorEntregue: Currency; // valor informado pelo operador (CRECEBER.VLAUX)
     Troco: Currency;
+    { Payment Hub / PIX (CRECEBER.NSUPAGDIGITAL / NUMTRANSPAGDIGITAL). }
+    CarteiraDigital: Boolean;
+    NsuPagDigital: string;
+    NumTransPagDigital: string;
+    ProcessadorTransPagDigital: string;
+    NomeCarteiraDigital: string;
   end;
   TPagamentosVenda = TArray<TPagamentoVenda>;
 

@@ -46,6 +46,8 @@ type
     function NotasPendentes(ADataIni, ADataFim: TDate): TArray<Integer>;
     { Notas do dia sem CHAVENFCE (pendentes de emissão/reenvio SEFAZ) — base do F4. }
     function NotasSemChaveNFCe(AData: TDate): TArray<Integer>;
+    { Pagamentos Hub/PIX da nota (para estorno). }
+    function PagamentosDigitais(ANumNota: Integer): TPagamentosVenda;
   end;
 
 implementation
@@ -111,16 +113,23 @@ const
   SQL_ZERA_NFBASE =
     'UPDATE NFBASE SET VLBASE = 0, VLICM = 0 WHERE NUMNOTA = :NUMNOTA AND ((PERICM = 0) OR (PERICM IS NULL))';
 
-  { Colunas do upCRECEBER.InsertSQL do 2030 usadas no pagamento sem TEF. }
+  { Colunas do upCRECEBER do 2030 + Payment Hub (NSUPAGDIGITAL / NUMTRANSPAGDIGITAL). }
   SQL_INS_CRECEBER =
     'INSERT INTO CRECEBER (NUMNOTA, PREST, CODCLI, CODFILIAL, NUMCX, CODFUNC, DTEMISSAO, DTVENC, VALOR, ' +
     '  CODCOB, VLAUX, CODVEND, VLTXBOLETO, PERCOM, VLLIQCOM, CODSUP, TEF, POS, QTPARCELAS, PARCELAMENTOTEF, ' +
     '  PRESTTEF, FORMAPGTONOECF, VALORPAGORI, VALORCREDITO, CODCLICC, PERCOM2, PERCOM3, PERCOM4, ' +
-    '  CODUSUR2, CODUSUR3, CODUSUR4, ISENTOTXBOLETO, CODCOBSEFAZ, VLTROCO, VLRTOTDESPESASEJUROS, TXPERM) ' +
+    '  CODUSUR2, CODUSUR3, CODUSUR4, ISENTOTXBOLETO, CODCOBSEFAZ, VLTROCO, VLRTOTDESPESASEJUROS, TXPERM, ' +
+    '  NSUPAGDIGITAL, NUMTRANSPAGDIGITAL, PROCESSADORTRANSPAGDIGITAL) ' +
     'VALUES (:NUMNOTA, :PREST, :CODCLI, :CODFILIAL, :NUMCX, :CODFUNC, :DTEMISSAO, :DTVENC, :VALOR, ' +
     '  :CODCOB, :VLAUX, :CODVEND, 0, :PERCOM, :VALOR, :CODSUP, ''N'', ''N'', 0, ''N'', ' +
     '  0, :FORMAPGTONOECF, :VALOR, 0, 0, 0, 0, 0, ' +
-    '  0, 0, 0, ''N'', :CODCOBSEFAZ, :VLTROCO, 0, 0)';
+    '  0, 0, 0, ''N'', :CODCOBSEFAZ, :VLTROCO, 0, 0, ' +
+    '  :NSUPAGDIGITAL, :NUMTRANSPAGDIGITAL, :PROCESSADORTRANSPAGDIGITAL)';
+
+  SQL_PAG_DIGITAL_NOTA =
+    'SELECT PREST, CODCOB, NSUPAGDIGITAL, NUMTRANSPAGDIGITAL, PROCESSADORTRANSPAGDIGITAL, VALOR ' +
+    '  FROM CRECEBER ' +
+    ' WHERE NUMNOTA = :NUMNOTA AND NUMTRANSPAGDIGITAL IS NOT NULL';
 
   SQL_INS_DETALHECUPOM =
     'INSERT INTO PCDETALHECUPOM (CODFILIAL, NUMCAIXA, NUMCAIXAFISCAL, COO, CCF, GNF, CODCOB, VALORPAGO, ' +
@@ -441,6 +450,28 @@ begin
         Q.ParamByName('CODCOBSEFAZ').Clear;
       end;
       Q.ParamByName('VLTROCO').AsFloat := Pg.Troco;
+      if Trim(Pg.NsuPagDigital) <> '' then
+        Q.ParamByName('NSUPAGDIGITAL').AsString := Copy(Pg.NsuPagDigital, 1, 200)
+      else
+      begin
+        Q.ParamByName('NSUPAGDIGITAL').DataType := ftString;
+        Q.ParamByName('NSUPAGDIGITAL').Clear;
+      end;
+      if Trim(Pg.NumTransPagDigital) <> '' then
+        Q.ParamByName('NUMTRANSPAGDIGITAL').AsString := Copy(Pg.NumTransPagDigital, 1, 200)
+      else
+      begin
+        Q.ParamByName('NUMTRANSPAGDIGITAL').DataType := ftString;
+        Q.ParamByName('NUMTRANSPAGDIGITAL').Clear;
+      end;
+      if Trim(Pg.ProcessadorTransPagDigital) <> '' then
+        Q.ParamByName('PROCESSADORTRANSPAGDIGITAL').AsString :=
+          Copy(Pg.ProcessadorTransPagDigital, 1, 100)
+      else
+      begin
+        Q.ParamByName('PROCESSADORTRANSPAGDIGITAL').DataType := ftString;
+        Q.ParamByName('PROCESSADORTRANSPAGDIGITAL').Clear;
+      end;
       Q.ExecSQL;
 
       { GRAVARMEIOSPAGTO antes do detalhe, como o prc_CRECEBER do 2030. }
@@ -628,6 +659,34 @@ begin
     while not Q.Eof do
     begin
       Result := Result + [Q.Fields[0].AsInteger];
+      Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TRepoVendaLocal.PagamentosDigitais(ANumNota: Integer): TPagamentosVenda;
+var
+  Q: TFDQuery;
+  Pg: TPagamentoVenda;
+begin
+  Result := nil;
+  Q := FConexoes.NovaQueryLocal;
+  try
+    Q.SQL.Text := SQL_PAG_DIGITAL_NOTA;
+    Q.ParamByName('NUMNOTA').AsInteger := ANumNota;
+    Q.Open;
+    while not Q.Eof do
+    begin
+      Pg := Default(TPagamentoVenda);
+      Pg.CodCob := Trim(Q.FieldByName('CODCOB').AsString);
+      Pg.Valor := Q.FieldByName('VALOR').AsFloat;
+      Pg.CarteiraDigital := True;
+      Pg.NsuPagDigital := Trim(Q.FieldByName('NSUPAGDIGITAL').AsString);
+      Pg.NumTransPagDigital := Trim(Q.FieldByName('NUMTRANSPAGDIGITAL').AsString);
+      Pg.ProcessadorTransPagDigital := Trim(Q.FieldByName('PROCESSADORTRANSPAGDIGITAL').AsString);
+      Result := Result + [Pg];
       Q.Next;
     end;
   finally

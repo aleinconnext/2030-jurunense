@@ -1,16 +1,17 @@
 ﻿unit uPDV.UI.ControleNFCe;
 
 { F4 / menu Controle NFC-e — base do ufrmControleNFCE do 2030.
-  Lista as notas do dia sem CHAVENFCE (pendentes de emissão). Cancelamento,
-  inutilização e reimpressão DANFE entram quando o certificado estiver ativo. }
+  Lista as notas do dia sem CHAVENFCE (pendentes de emissão).
+  Estorno Payment Hub (PIX) da nota selecionada (BIN 39).
+  Cancelamento/inutilização NFC-e e reimpressão DANFE entram com certificado ativo. }
 
 interface
 
 uses
   Winapi.Windows, System.SysUtils, System.Classes, System.UITypes, System.DateUtils,
   Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, Vcl.ExtCtrls,
-  uPDV.Config, uPDV.Conexoes, uPDV.Tipos, uPDV.Repo.VendaLocal, uPDV.UI.Tema,
-  uPDV.Servico.NFCe;
+  uPDV.Config, uPDV.Conexoes, uPDV.Tipos, uPDV.Venda, uPDV.Repo.VendaLocal, uPDV.UI.Tema,
+  uPDV.Servico.NFCe, uPDV.Servico.PaymentHub;
 
 type
   TFrmControleNFCe = class(TForm)
@@ -22,10 +23,13 @@ type
     lblStatus: TLabel;
     lstNotas: TListBox;
     btnAtualizar: TButton;
+    btnEstornarPix: TButton;
     btnSair: TButton;
     procedure Montar;
     procedure AtualizarLista;
+    function NotaSelecionada: Integer;
     procedure btnAtualizarClick(Sender: TObject);
+    procedure btnEstornarPixClick(Sender: TObject);
     procedure btnSairClick(Sender: TObject);
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
   public
@@ -107,9 +111,17 @@ begin
   btnAtualizar.Caption := 'F5 Atualizar';
   btnAtualizar.OnClick := btnAtualizarClick;
 
+  btnEstornarPix := TButton.Create(Self);
+  btnEstornarPix.Parent := Self;
+  btnEstornarPix.Left := 128;
+  btnEstornarPix.Top := 390;
+  btnEstornarPix.Width := 200;
+  btnEstornarPix.Caption := 'Estornar PIX (Hub)';
+  btnEstornarPix.OnClick := btnEstornarPixClick;
+
   btnSair := TButton.Create(Self);
   btnSair.Parent := Self;
-  btnSair.Left := 128;
+  btnSair.Left := 340;
   btnSair.Top := 390;
   btnSair.Caption := 'Esc Sair';
   btnSair.OnClick := btnSairClick;
@@ -135,9 +147,80 @@ begin
   end;
 end;
 
+function TFrmControleNFCe.NotaSelecionada: Integer;
+var
+  S: string;
+  P: Integer;
+begin
+  Result := 0;
+  if lstNotas.ItemIndex < 0 then
+    Exit;
+  S := lstNotas.Items[lstNotas.ItemIndex];
+  P := Pos('NUMNOTA ', S);
+  if P = 0 then
+    Exit;
+  Result := StrToIntDef(Trim(Copy(S, P + Length('NUMNOTA '), MaxInt)), 0);
+end;
+
 procedure TFrmControleNFCe.btnAtualizarClick(Sender: TObject);
 begin
   AtualizarLista;
+end;
+
+procedure TFrmControleNFCe.btnEstornarPixClick(Sender: TObject);
+var
+  NumNota: Integer;
+  Repo: TRepoVendaLocal;
+  Pags: TPagamentosVenda;
+  Pg: TPagamentoVenda;
+  Hub: TServicoPaymentHub;
+  Res: TResultadoPagHub;
+  OkCount: Integer;
+begin
+  NumNota := NotaSelecionada;
+  if NumNota <= 0 then
+  begin
+    MessageDlg('Selecione uma nota da lista.', mtInformation, [mbOK], 0);
+    Exit;
+  end;
+  if not FContexto.Parametros.UtilizaPaymentHub then
+  begin
+    MessageDlg(TServicoPaymentHub.MensagemHubDesligado, mtWarning, [mbOK], 0);
+    Exit;
+  end;
+
+  Repo := TRepoVendaLocal.Create(FConexoes);
+  try
+    Pags := Repo.PagamentosDigitais(NumNota);
+  finally
+    Repo.Free;
+  end;
+  if Length(Pags) = 0 then
+  begin
+    MessageDlg('A nota não possui pagamento digital (NUMTRANSPAGDIGITAL).', mtInformation, [mbOK], 0);
+    Exit;
+  end;
+  if MessageDlg(Format('Estornar %d pagamento(s) PIX/Hub da nota %d?',
+    [Length(Pags), NumNota]), mtConfirmation, [mbYes, mbNo], 0) <> mrYes then
+    Exit;
+
+  Hub := TServicoPaymentHub.Create;
+  OkCount := 0;
+  try
+    for Pg in Pags do
+    begin
+      Res := Hub.Estornar(FContexto.Parametros, Pg.NumTransPagDigital, Pg.NsuPagDigital,
+        Pg.ProcessadorTransPagDigital);
+      if Res.Sucesso then
+        Inc(OkCount)
+      else
+        MessageDlg(Res.Mensagem, mtWarning, [mbOK], 0);
+    end;
+  finally
+    Hub.Free;
+  end;
+  MessageDlg(Format('Estornos Hub concluídos: %d de %d.', [OkCount, Length(Pags)]),
+    mtInformation, [mbOK], 0);
 end;
 
 procedure TFrmControleNFCe.btnSairClick(Sender: TObject);

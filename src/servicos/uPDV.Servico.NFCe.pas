@@ -29,7 +29,8 @@ type
     procedure MontarNota(AComponente: TACBrNFe; const AContexto: TContextoPDV;
       const AVenda: TVendaBalcao; ANumNota: Integer);
     function MapearCST(const ASitTribut: string): TCSTIcms;
-    function MapearFormaPagto(const ACodCob, ACodCobSefaz: string): TpcnFormaPagamento;
+    function MapearFormaPagto(const ACodCob, ACodCobSefaz: string;
+      ACarteiraDigital, AVinculaPagtoNFe: Boolean; const ANsuDigital: string): TpcnFormaPagamento;
     function SoNumeros(const AValor: string): string;
     function AmbienteEfetivo(const AContexto: TContextoPDV): TACBrTipoAmbiente;
     function SerieEfetiva(const AContexto: TContextoPDV): Integer;
@@ -99,10 +100,15 @@ begin
   Result := StrToCSTICMS(Trim(ASitTribut));
 end;
 
-function TServicoNFCe.MapearFormaPagto(const ACodCob, ACodCobSefaz: string): TpcnFormaPagamento;
+function TServicoNFCe.MapearFormaPagto(const ACodCob, ACodCobSefaz: string;
+  ACarteiraDigital, AVinculaPagtoNFe: Boolean; const ANsuDigital: string): TpcnFormaPagamento;
 var
   C, S: string;
 begin
+  { BIN 39: com VINCULAPAGTONFE=S e NSU digital, tag SEFAZ 99. }
+  if AVinculaPagtoNFe and ACarteiraDigital and (Trim(ANsuDigital) <> '') then
+    Exit(fpOutro);
+
   C := UpperCase(Trim(ACodCob));
   S := Trim(ACodCobSefaz);
   if S = '01' then Exit(fpDinheiro);
@@ -118,6 +124,8 @@ begin
   if S = '17' then Exit(fpPagamentoInstantaneo);
   if S = '18' then Exit(fpSemPagamento);
   if S = '99' then Exit(fpOutro);
+  if ACarteiraDigital or (C = 'PIX') then
+    Exit(fpPagamentoInstantaneo);
   if C = 'D' then
     Result := fpDinheiro
   else if (C = 'CAR') or (C = 'CARTAO') or (C = 'CC') then
@@ -380,8 +388,13 @@ begin
     begin
       with pag.New do
       begin
-        tPag := MapearFormaPagto(Pg.CodCob, Pg.CodCobSefaz);
+        tPag := MapearFormaPagto(Pg.CodCob, Pg.CodCobSefaz, Pg.CarteiraDigital,
+          AContexto.Parametros.VinculaPagtoNFe, Pg.NsuPagDigital);
         vPag := Pg.Valor;
+        { VINCULAPAGTONFE: NSU do pagamento digital na descrição (BIN 39 → tag 99). }
+        if AContexto.Parametros.VinculaPagtoNFe and Pg.CarteiraDigital and
+          (Trim(Pg.NsuPagDigital) <> '') then
+          xPag := Copy('PIX NSU ' + Pg.NsuPagDigital, 1, 60);
       end;
     end;
     if Length(AVenda.Pagamentos) = 0 then

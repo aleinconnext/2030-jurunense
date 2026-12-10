@@ -109,7 +109,7 @@ src/
   infra/        uPDV.Config (lê PDV2030.ini), uPDV.Conexoes (Firebird local + Oracle WinThor)
   repositorios/ SQL: Cadastros, Produtos, Parametros, Operador, Caixa, VendaLocal, VendaWinThor,
                 VendaAssistida, PedidoVA, Importacao, Exportacao
-  servicos/     regras: Login, VendaBalcao, VendaAssistida
+  servicos/     regras: Login, VendaBalcao, VendaAssistida, NFCe, PaymentHub
   ui/           forms (.pas + .dfm gerado), Tema (cores, TDesenhoGrade)
 tools/conversor-dfm/          converter.py (DFM 2030 → DFM VCL Jurunense), declaracoes.py
 config/PDV2030.ini.example    modelo do .ini (copiar para bin\PDV2030.ini, não versionar)
@@ -175,12 +175,14 @@ Pronto (compila limpo; **ainda não testado de verdade pelo usuário**):
 4. **NFC-e** com ACBrNFe: estrutura no fechamento (`uPDV.Servico.NFCe`, `[NFCe]` no .ini, F4 Controle, Configurações,
    PCVENDACONSUM local, grava `CHAVENFCE`). **Ainda falta** A1+CSC de homologação SEFAZ-PA no .ini para transmitir;
    DANFE impresso, contingência completa, cancelar/inutilizar no F4 e comprovantes.
-5. **TEF SiTef** (F9 no fechamento, uFrmCliSiTefInterativo, ufrmMeiosPagto, cancelamento e administrativo).
-   **Bloqueado**: ambiente SiTef de testes (IP, empresa, terminal).
-6. F5: parâmetros PCFILIAL→PARAMETRO, PCCest, DOTZ/POS, PCLIMCREDCOB, PCESTCRCOMPENSACAO.
-7. Venda assistida: V validar RI (ufrmValidarRI), M modificar pedido, T lote, H touch, Y MyShop; impressão da reimpressão.
-8. Trocar grids por **RxLib** (TRxDBGrid) em todas as telas.
-9. Piloto de 1 dia num caixa de homologação comparando com o WinThor. Validação jurídica com a TOTVS (pendente, não bloqueia).
+5. **PIX Payment Hub (rotina 535)** — ver `docs/PIX-PAYMENT-HUB.md` (BIN 39). A 535 parametriza filial/certificado/Hub,
+   **não** impressora. PIX = `COBRANCA.CARTEIRADIGITAL='S'` via API Hub. Credenciais só em PCFILIAL/PARAMETRO.
+6. **TEF SiTef** (F9 no fechamento, uFrmCliSiTefInterativo, ufrmMeiosPagto, cancelamento e administrativo).
+   **Bloqueado**: ambiente SiTef de testes (IP, empresa, terminal). Separado do PIX Hub.
+7. F5: parâmetros PCFILIAL→PARAMETRO (incl. Hub), PCCest, DOTZ/POS, PCLIMCREDCOB, PCESTCRCOMPENSACAO.
+8. Venda assistida: V validar RI (ufrmValidarRI), M modificar pedido, T lote, H touch, Y MyShop; impressão da reimpressão.
+9. Trocar grids por **RxLib** (TRxDBGrid) em todas as telas.
+10. Piloto de 1 dia num caixa de homologação comparando com o WinThor. Validação jurídica com a TOTVS (pendente, não bloqueia).
 
 Fora de escopo (ficam desabilitados no lugar): cheque (Q/H), orçamento (Ctrl+O), pedido normal (Ctrl+F12),
 Menu Fiscal/PAF-ECF, Leitura X e demais funções de ECF.

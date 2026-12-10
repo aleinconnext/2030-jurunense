@@ -16,7 +16,8 @@
     - Cada pagamento entra na grade (Cobrança, Valor, Vencimento). Quando o pago cobre o total, a venda
       é finalizada: grava no banco local e envia ao WinThor (TServicoVendaBalcao).
     - U (ou o botão Cancelar / Esc) volta para a venda sem gravar.
-  Ainda não disponíveis (avisam): F8-Flexível, F9-TEF. }
+  Ainda não disponíveis (avisam): F8-Flexível, F9-TEF (cartão).
+  PIX / carteira digital (CARTEIRADIGITAL=S + UTILIZAPAYMENTHUB): Payment Hub (rotina 535). }
 
 interface
 
@@ -25,7 +26,7 @@ uses
   Data.DB, Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, Vcl.ExtCtrls,
   Vcl.Buttons, Vcl.ComCtrls, FireDAC.Comp.Client, RxDBCtrl,
   uPDV.Tipos, uPDV.Venda, uPDV.Repo.Cadastros, uPDV.Repo.Produtos, uPDV.Servico.Login,
-  uPDV.Servico.VendaBalcao, uPDV.UI.Tema;
+  uPDV.Servico.VendaBalcao, uPDV.Servico.PaymentHub, uPDV.UI.PagamentoHub, uPDV.UI.Tema;
 
 type
   TFrmFechamento = class(TForm)
@@ -346,10 +347,22 @@ begin
   if (AIndice < 0) or (AIndice >= StatusBar1.Panels.Count) then
     Exit;
   Cod := CodCobDoPainel(StatusBar1.Panels[AIndice].Text);
-  if SameText(Cod, 'TEF') or SameText(Cod, 'Flexível') then
+  if SameText(Cod, 'Flexível') then
   begin
     Avisar(Format('F%d', [AIndice + 1]), StatusBar1.Panels[AIndice].Text);
     Exit;
+  end;
+  { F9-TEF no 2030 é pinpad; com Payment Hub (535) a tecla seleciona CODCOB PIX / carteira digital. }
+  if SameText(Cod, 'TEF') then
+  begin
+    if FContexto.Parametros.UtilizaPaymentHub and FCadastros.BuscarCobranca('PIX', Cob) and
+      Cob.CarteiraDigital then
+      Cod := 'PIX'
+    else
+    begin
+      Avisar(Format('F%d', [AIndice + 1]), StatusBar1.Panels[AIndice].Text);
+      Exit;
+    end;
   end;
   if not FCadastros.BuscarCobranca(Cod, Cob) then
   begin
@@ -365,6 +378,8 @@ procedure TFrmFechamento.RegistrarPagamento;
 var
   Valor, Falta: Currency;
   Pg: TPagamentoVenda;
+  HubRes: TResultadoPagHub;
+  ValorHub: Currency;
 begin
   if FFinalizando then
     Exit;
@@ -378,6 +393,56 @@ begin
     edVLPAGO.SelectAll;
     Exit;
   end;
+
+  { PIX / carteira digital via Payment Hub (535). }
+  if FCobrancaAtual.CarteiraDigital then
+  begin
+    if not FContexto.Parametros.UtilizaPaymentHub then
+    begin
+      MessageDlg(TServicoPaymentHub.MensagemHubDesligado, mtWarning, [mbOK], 0);
+      Exit;
+    end;
+    if not TServicoPaymentHub.HubPronto(FContexto.Parametros) then
+    begin
+      MessageDlg(
+        'Filial não está com "Utiliza Payment Hub=Sim" e credenciais válidas na rotina 535.',
+        mtWarning, [mbOK], 0);
+      Exit;
+    end;
+    if Valor > Falta then
+      ValorHub := Falta
+    else
+      ValorHub := Valor;
+    if not TFrmPagamentoHub.Executar(FContexto.Parametros, ValorHub,
+      FCobrancaAtual.NomeCarteiraDigital, HubRes) then
+      Exit;
+    Pg := Default(TPagamentoVenda);
+    Pg.CodCob := FCobrancaAtual.CodCob;
+    Pg.Descricao := FCobrancaAtual.Descricao;
+    Pg.CodCobSefaz := FCobrancaAtual.CodCobSefaz;
+    if Pg.CodCobSefaz = '' then
+      Pg.CodCobSefaz := '17';
+    Pg.Valor := ValorHub;
+    Pg.ValorEntregue := ValorHub;
+    Pg.CarteiraDigital := True;
+    Pg.NsuPagDigital := HubRes.Nsu;
+    Pg.NumTransPagDigital := HubRes.ProcessorTransactionId;
+    if Pg.NumTransPagDigital = '' then
+      Pg.NumTransPagDigital := HubRes.TransactionId;
+    Pg.ProcessadorTransPagDigital := HubRes.Processador;
+    Pg.NomeCarteiraDigital := HubRes.NomeCarteira;
+    if Pg.NomeCarteiraDigital = '' then
+      Pg.NomeCarteiraDigital := FCobrancaAtual.NomeCarteiraDigital;
+    FVenda.Pagamentos := FVenda.Pagamentos + [Pg];
+    AtualizarGrade;
+    AtualizarValores;
+    if Restante <= 0 then
+      Finalizar
+    else
+      edVLPAGO.SelectAll;
+    Exit;
+  end;
+
   Pg := Default(TPagamentoVenda);
   Pg.CodCob := FCobrancaAtual.CodCob;
   Pg.Descricao := FCobrancaAtual.Descricao;
@@ -436,9 +501,27 @@ begin
 end;
 
 procedure TFrmFechamento.Cancelar;
+var
+  Hub: TServicoPaymentHub;
+  Pg: TPagamentoVenda;
 begin
   if FFinalizando then
     Exit;
+  { Estorna PIX já aprovados nesta tela antes de descartar o fechamento. }
+  Hub := nil;
+  for Pg in FVenda.Pagamentos do
+    if Pg.CarteiraDigital and (Trim(Pg.NumTransPagDigital) <> '') then
+    begin
+      if Hub = nil then
+        Hub := TServicoPaymentHub.Create;
+      try
+        Hub.Estornar(FContexto.Parametros, Pg.NumTransPagDigital, Pg.NsuPagDigital,
+          Pg.ProcessadorTransPagDigital);
+      except
+        { Melhor esforço. }
+      end;
+    end;
+  Hub.Free;
   ModalResult := mrCancel;
 end;
 

@@ -82,6 +82,13 @@ begin
   RepoParam := TRepoParametros.Create(FConexoes);
   try
     Result.Parametros := RepoParam.Carregar;
+    { Com WinThor on-line, espelha Hub/535 (PCFILIAL) no PARAMETRO e recarrega. }
+    try
+      if RepoParam.AtualizarHubDoWinThor(Result.Parametros.CodFilial) then
+        Result.Parametros := RepoParam.Carregar;
+    except
+      { Off-line ou colunas Hub ausentes: segue com o que já está no Firebird. }
+    end;
   finally
     RepoParam.Free;
   end;

@@ -99,6 +99,9 @@ const
 
 implementation
 
+uses
+  uPDV.Repo.Parametros;
+
 type
   { Tabela do 2030 em 0x2EC2240 (15 entradas: flag, DTINI, DTFIM, PARAMETRO.ULTIMAATU*). Só as quatro
     cargas com data têm colunas de data; as demais são só o flag. }
@@ -1420,6 +1423,19 @@ begin
     raise EPDVErro.Create('Rotina está trabalhando offline!');
 
   LerParametrosLocais;
+  { Espelho Hub/535 (PCFILIAL → PARAMETRO), antes das demais cargas. }
+  try
+    with TRepoParametros.Create(FConexoes) do
+    try
+      if AtualizarHubDoWinThor(FCodFilial) then
+        Informar('Payment Hub (rotina 535) atualizado no PARAMETRO local');
+    finally
+      Free;
+    end;
+  except
+    on E: Exception do
+      FErros.Add('Payment Hub / 535: ' + E.Message);
+  end;
   { Timer1Timer: grava o início da carga em PARAMETRO.DATAHORAULTIMACARGA (o valor anterior fica em
     FUltimaCarga, usado nos filtros de promoção vigente das cargas de preço). }
   FConexoes.Local.StartTransaction;

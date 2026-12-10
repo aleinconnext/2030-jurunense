@@ -102,9 +102,27 @@ Código: `uPDV.Servico.NFCe` + `[NFCe]` no `.ini` + telas Config/Controle; com `
 
 ---
 
+### Fase 3b — PIX Payment Hub (rotina 535) — conforme BIN 39
+
+**Referência:** `docs/PIX-PAYMENT-HUB.md` + `PCINF2030MG.BIN` 39.00.00.048.
+A rotina **535** parametriza filial/certificado/Hub — **não** impressora fiscal. PIX = carteira digital (`CARTEIRADIGITAL=S`), não SiTef.
+
+**Insumos:** `UTILIZAPAYMENTHUB=S` e credenciais Hub na 535 (BDTESTE); rede até `HUBBASEURL`.
+
+| # | Item | Critério de pronto |
+|---|------|--------------------|
+| 3b.1 | Carga Hub em `PARAMETRO` / contexto (login + F5 Oracle→local) | Flag e URL visíveis em Parâmetros (sem senha) |
+| 3b.2 | Cliente `uPDV.Servico.PaymentHub` (token, link, status, refund) | Mensagens alinhadas ao BIN |
+| 3b.3 | Fechamento: CODCOB digital → modal QR + polling | Dinheiro intacto; PIX só após APPROVED |
+| 3b.4 | `NSUPAGDIGITAL` / `NUMTRANSPAGDIGITAL` local + PCPREST | Após gravaonline/W no Oracle |
+| 3b.5 | `VINCULAPAGTONFE` no XML NFC-e | Tag 99 + NSU quando flag S |
+| 3b.6 | Estorno Hub no cancelamento | Sem título órfão |
+
+---
+
 ### Fase 4 — TEF SiTef 🔒 bloqueado até ambiente
 
-**Insumos seus:** IP SiTef de testes, empresa, terminal, pinpad.
+**Insumos seus:** IP SiTef de testes, empresa, terminal, pinpad. Cartão/TEF — separado do PIX Hub.
 
 | # | Item | Critério de pronto |
 |---|------|--------------------|
@@ -128,11 +146,13 @@ Código: `uPDV.Servico.NFCe` + `[NFCe]` no `.ini` + telas Config/Controle; com `
 ```
 0. Merge PR 3
       ↓
-1. Teste real homologação (com sua autorização)  ← ESTAMOS AQUI
+1. Teste real homologação (com sua autorização)
       ↓
 2. Bugs do teste + F5 restante + VA essencial
       ↓
 3. NFC-e (quando A1 + CSC)
+      ↓
+3b. PIX Payment Hub / 535 (BIN 39)  ← em implementação
       ↓
 4. TEF SiTef (quando ambiente de testes)
       ↓
@@ -150,6 +170,7 @@ Código: `uPDV.Servico.NFCe` + `[NFCe]` no `.ini` + telas Config/Controle; com `
 | ~22,7 mil produtos sem região/tributação: mostrar com aviso? | UX da bipagem | Aguardando você |
 | NUMPEDECF na VA / commit antes da procedure | Ajuste fino Fase 1.7 | Confirmar no 1º teste |
 | Certificado A1 + CSC homologação PA | Libera Fase 3 | Você fornece |
+| Credenciais Payment Hub na 535 (filial de teste) | Libera teste da Fase 3b | Conferir BDTESTE / 535 |
 | Ambiente SiTef de testes | Libera Fase 4 | Você fornece |
 
 ---
@@ -166,3 +187,4 @@ Cheque (Q/H), orçamento (Ctrl+O), pedido normal (Ctrl+F12), Menu Fiscal / PAF-E
 |------|--------|
 | 09/12/2026 | Plano criado. Fases 0–5. Próximo foco: Fase 1 (teste) após autorização; PR 3 em aberto. |
 | 09/12/2026 | Fase 1 parcial: 1.1–1.4 e 1.8 OK (nota 128557 → WinThor 28340963). Pendente 1.5–1.7. Fix VERSAOROTINA. |
+| 10/12/2026 | Fase 3b PIX Hub/535: doc `PIX-PAYMENT-HUB.md`; 535 = filial/Hub (não impressora); PIX antes do TEF no roadmap. |
