@@ -93,8 +93,7 @@
         <VerInfo_Locale>1033</VerInfo_Locale>
         <VerInfo_Keys>CompanyName=;FileDescription=$(MSBuildProjectName);FileVersion=1.0.0.0;InternalName=;LegalCopyright=;LegalTrademarks=;OriginalFilename=;ProductName=$(MSBuildProjectName);ProductVersion=1.0.0.0;Comments=;ProgramID=com.embarcadero.$(MSBuildProjectName)</VerInfo_Keys>
         <Icon_MainIcon>PDV2030_Icon.ico</Icon_MainIcon>
-        <UWP_DelphiLogo44>..\assets\icons\PCSIS2030_Icon.ico</UWP_DelphiLogo44>
-        <UWP_DelphiLogo150>..\assets\icons\PCSIS2030_Icon.ico</UWP_DelphiLogo150>
+        <DCC_ExeOutput>C:\Executaveis</DCC_ExeOutput>
     </PropertyGroup>
     <ItemGroup>
         <DelphiCompile Include="$(MainSource)">
@@ -118,6 +117,7 @@
         <DCCReference Include="servicos\uPDV.Servico.Login.pas"/>
         <DCCReference Include="servicos\uPDV.Servico.VendaAssistida.pas"/>
         <DCCReference Include="servicos\uPDV.Servico.VendaBalcao.pas"/>
+        <DCCReference Include="servicos\uPDV.Servico.NFCe.pas"/>
         <DCCReference Include="ui\uPDV.UI.Tema.pas"/>
         <DCCReference Include="ui\uPDV.UI.Login.pas">
             <Form>FrmLogin</Form>
@@ -174,6 +174,13 @@
         <DCCReference Include="ui\uPDV.UI.EscolherCarga.pas">
             <Form>FrmEscolherCarga</Form>
         </DCCReference>
+        <DCCReference Include="ui\uPDV.UI.ConfigNFCe.pas">
+            <Form>FrmConfigNFCe</Form>
+        </DCCReference>
+        <DCCReference Include="ui\uPDV.UI.ControleNFCe.pas"/>
+        <DCCReference Include="ui\uPDV.UI.Parametros.pas">
+            <Form>FrmParametros</Form>
+        </DCCReference>
         <BuildConfiguration Include="Base">
             <Key>Base</Key>
         </BuildConfiguration>
@@ -205,7 +212,14 @@
                 <Platform value="Win64">False</Platform>
             </Platforms>
             <Deployment Version="4">
-                <DeployFile LocalName="..\assets\icons\PCSIS2030_Icon.ico" Configuration="Debug" Class="UWP_DelphiLogo44">
+                <DeployFile LocalName="$(BDS)\bin\Artwork\Windows\UWP\delphi_UwpDefault_150.png" Configuration="Debug" Class="UWP_DelphiLogo150">
+                    <Platform Name="Win32">
+                        <RemoteDir>Assets\</RemoteDir>
+                        <RemoteName>Logo150x150.png</RemoteName>
+                        <Overwrite>true</Overwrite>
+                    </Platform>
+                </DeployFile>
+                <DeployFile LocalName="$(BDS)\bin\Artwork\Windows\UWP\delphi_UwpDefault_44.png" Configuration="Debug" Class="UWP_DelphiLogo44">
                     <Platform Name="Win32">
                         <RemoteDir>Assets\</RemoteDir>
                         <RemoteName>Logo44x44.png</RemoteName>
