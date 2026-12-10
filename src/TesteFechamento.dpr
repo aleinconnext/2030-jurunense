@@ -1,14 +1,16 @@
 ﻿program TesteFechamento;
 
-{ Harness de console: mesma trilha do fechamento (S) → TServicoVendaBalcao.Finalizar.
-  Uso (pasta bin): TesteFechamento.exe
-  Autorizado pelo usuário em 10/12/2026 para validar gravação local + envio ao WinThor. }
+{ Harness de console: mesma trilha do fechamento (S) → TServicoVendaBalcao.Finalizar
+  + simulação de DANFE NFC-e na impressora térmica (sem SEFAZ se Habilitado=N).
+  Uso (pasta bin): TesteFechamento.exe [codbarra] [codfunc] [senha] [impressora]
+  Autorizado pelo usuário em 10/12/2026. }
 
 {$APPTYPE CONSOLE}
 
 uses
   System.SysUtils,
   System.Math,
+  Vcl.Forms,
   Data.DB,
   FireDAC.Stan.Param,
   FireDAC.Comp.Client,
@@ -24,7 +26,8 @@ uses
   uPDV.Repo.VendaWinThor in 'repositorios\uPDV.Repo.VendaWinThor.pas',
   uPDV.Servico.Login in 'servicos\uPDV.Servico.Login.pas',
   uPDV.Servico.NFCe in 'servicos\uPDV.Servico.NFCe.pas',
-  uPDV.Servico.VendaBalcao in 'servicos\uPDV.Servico.VendaBalcao.pas';
+  uPDV.Servico.VendaBalcao in 'servicos\uPDV.Servico.VendaBalcao.pas',
+  uPDV.UI.Danfe in 'ui\uPDV.UI.Danfe.pas';
 
 var
   Config: TPDVConfig;
@@ -45,8 +48,10 @@ var
   CodBarra: string;
   CodFunc: Integer;
   Senha: string;
+  Impressora: string;
 begin
   try
+    Application.Initialize;
     CodBarra := '7899589830886'; // AGUARRAS 900ML CODPROD 28
     if ParamCount >= 1 then
       CodBarra := ParamStr(1);
@@ -56,6 +61,9 @@ begin
     Senha := 'SEV2018';
     if ParamCount >= 3 then
       Senha := ParamStr(3);
+    Impressora := 'Tanca TP-620';
+    if ParamCount >= 4 then
+      Impressora := ParamStr(4);
 
     Writeln('=== Teste Fechamento PDV -> WinThor ===');
     { Usa o mesmo PDV2030.ini do executavel principal (nao versionar). }
@@ -227,6 +235,25 @@ begin
           finally
             Q.Free;
           end;
+        end;
+
+        Writeln('--- Impressao DANFE (simulada) ---');
+        Writeln('Impressora: ', Impressora);
+        try
+          if Res.NFCe.Autorizada and (Trim(Res.NFCe.XmlPath) <> '') then
+          begin
+            Writeln('NFC-e autorizada: imprimindo DANFE real do XML...');
+            TFrmDanfe.ImprimirBobina(Config, Contexto, Venda, Res.NFCe);
+          end
+          else
+          begin
+            Writeln('NFC-e nao emitida (sem A1/CSC): imprimindo DANFE SIMULADO...');
+            TFrmDanfe.ImprimirSimuladoBobina(Config, Contexto, Venda, Res.NumNota, Impressora);
+          end;
+          Writeln('DANFE: job enviado para a impressora.');
+        except
+          on E: Exception do
+            Writeln('DANFE FALHOU: ', E.Message);
         end;
 
         if Res.EnviadaWinThor then
