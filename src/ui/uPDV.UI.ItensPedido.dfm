@@ -72,7 +72,7 @@ object FrmItensPedido: TFrmItensPedido
         ShowHint = True
       end
     end
-    object DBGrid1: TStringGrid
+    object DBGrid1: TRxDBGrid
       Left = 5
       Top = 49
       Width = 690
@@ -85,11 +85,7 @@ object FrmItensPedido: TFrmItensPedido
       Font.Style = [fsBold]
       ParentFont = False
       TabOrder = 0
-      ColCount = 8
-      FixedCols = 0
-      RowCount = 2
-      Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goColSizing, goRowSelect]
-      DefaultRowHeight = 22
+      Options = [dgTitles, dgColumnResize, dgColLines, dgRowLines, dgTabs, dgRowSelect, dgConfirmDelete, dgCancelOnExit]
     end
   end
 end

@@ -2,7 +2,7 @@
 
 { O - Forma de Pagamento definida no pedido (venda assistida). O .dfm é o frmFormaPagtoPedido
   (ufrmFormaPagtoPedido) do 2030 convertido pelo tools/conversor-dfm: moldura TWallpaperRotinaPC -> TPanel com a
-  faixa de título em azul Jurunense; DBGrid1 -> TStringGrid com as colunas do original e os títulos dos campos
+  faixa de título em azul Jurunense; DBGrid1 = TRxDBGrid com as colunas do original e os títulos dos campos
   (DisplayLabel do qryFormaPagtoPedido).
 
   Como no 2030 (TfrmFormaPagtoPedido.Exibir / fontes\untFormaPagtoPedido.pas): PCPRESTPEDIDO + PCCOB do pedido,
@@ -12,9 +12,9 @@
 interface
 
 uses
-  Winapi.Windows, Winapi.Messages, System.SysUtils, System.Classes, System.UITypes, Vcl.Graphics,
-  Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Buttons, Vcl.Grids,
-  uPDV.Repo.PedidoVA, uPDV.UI.Tema;
+  Winapi.Windows, Winapi.Messages, System.SysUtils, System.Classes, System.UITypes, Data.DB,
+  Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Buttons,
+  FireDAC.Comp.Client, RxDBCtrl, uPDV.Repo.PedidoVA, uPDV.UI.Tema;
 
 type
   TFrmFormaPagtoPedido = class(TForm)
@@ -22,8 +22,9 @@ type
     pnTituloRotina: TPanel;
     lblTituloRotina: TLabel;
     btnFecharRotina: TSpeedButton;
-    DBGrid1: TStringGrid;
+    DBGrid1: TRxDBGrid;
   private
+    FMem: TFDMemTable;
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure btnFecharRotinaClick(Sender: TObject);
     procedure Carregar(const APrest: TArray<TPrestPedidoVA>);
@@ -66,23 +67,30 @@ procedure TFrmFormaPagtoPedido.Carregar(const APrest: TArray<TPrestPedidoVA>);
 var
   I: Integer;
 begin
-  TDesenhoGrade.Configurar(DBGrid1, [
+  FMem := TDesenhoGrade.Configurar(DBGrid1, [
     Coluna('CODCOB', 'Cód. Cob.', 59),
     Coluna('COBRANCA', 'Cobrança', 154),
     Coluna('QTPARCELAS', 'Qtd.Parcelas', 91, taRightJustify),
     Coluna('DTVENC', 'Data Vencimento', 109),
     Coluna('VALOR', 'Valor', 116, taRightJustify)]);
-  DBGrid1.RowCount := Length(APrest) + 1;
-  if Length(APrest) = 0 then
-    DBGrid1.RowCount := 2;
-  for I := 0 to High(APrest) do
-  begin
-    DBGrid1.Cells[0, I + 1] := APrest[I].CodCob;
-    DBGrid1.Cells[1, I + 1] := APrest[I].Cobranca;
-    DBGrid1.Cells[2, I + 1] := FormatFloat('0', APrest[I].QtParcelas);
-    if APrest[I].DtVenc > 0 then
-      DBGrid1.Cells[3, I + 1] := DateToStr(APrest[I].DtVenc);
-    DBGrid1.Cells[4, I + 1] := FormatFloat('#0.00', APrest[I].Valor); // DisplayFormat do qryFormaPagtoPedidoVALOR
+  LimparGrade(DBGrid1);
+  FMem.DisableControls;
+  try
+    for I := 0 to High(APrest) do
+    begin
+      FMem.Append;
+      FMem.FieldByName('CODCOB').AsString := APrest[I].CodCob;
+      FMem.FieldByName('COBRANCA').AsString := APrest[I].Cobranca;
+      FMem.FieldByName('QTPARCELAS').AsString := FormatFloat('0', APrest[I].QtParcelas);
+      if APrest[I].DtVenc > 0 then
+        FMem.FieldByName('DTVENC').AsString := DateToStr(APrest[I].DtVenc);
+      FMem.FieldByName('VALOR').AsString := FormatFloat('#0.00', APrest[I].Valor);
+      FMem.Post;
+    end;
+    if not FMem.IsEmpty then
+      FMem.First;
+  finally
+    FMem.EnableControls;
   end;
   ActiveControl := DBGrid1;
 end;

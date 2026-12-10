@@ -1,8 +1,8 @@
 ﻿unit uPDV.UI.LocalizarProduto;
 
 { P - Localizar Produto. O .dfm é o frm00102 (Unt00102) do 2030 convertido pelo tools/conversor-dfm:
-  mesmos componentes, posições, fontes e legendas; fundo azul Jurunense. DBGrid1 virou TStringGrid
-  (TDesenhoGrade, linhas zebradas como o aoZebrarGrid).
+  mesmos componentes, posições, fontes e legendas; fundo azul Jurunense. DBGrid1 = TRxDBGrid
+  (TDesenhoGrade + TFDMemTable, zebrado RowColorsUse como o aoZebrarGrid).
 
   Como no 2030 (fontes\analise\Unt00102.asm.txt):
     - FormShow: Região (fnpRegiao) = PARAMETRO.NUMREGIAOTRIBUTACAO.
@@ -14,9 +14,9 @@
 interface
 
 uses
-  Winapi.Windows, Winapi.Messages, System.SysUtils, System.Classes, System.UITypes, Vcl.Graphics,
-  Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Buttons, Vcl.Grids,
-  uPDV.Repo.Produtos, uPDV.UI.Tema;
+  Winapi.Windows, Winapi.Messages, System.SysUtils, System.Classes, System.UITypes, Data.DB,
+  Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Buttons,
+  FireDAC.Comp.Client, RxDBCtrl, uPDV.Repo.Produtos, uPDV.UI.Tema;
 
 type
   TFrmLocalizarProduto = class(TForm)
@@ -31,13 +31,14 @@ type
     Label1: TLabel;
     Label5: TLabel;
     edDESCRICAO: TEdit;
-    DBGrid1: TStringGrid;
+    DBGrid1: TRxDBGrid;
     fnpRegiao: TEdit;
     Edit1: TEdit;
   private
     FRepo: TRepoProdutos;
     FFiltro: TFiltroLocalizarProduto;
     FProdutos: TProdutosPesquisa;
+    FMem: TFDMemTable;
     FCodBarra: string;
     procedure FormShow(Sender: TObject);
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
@@ -93,7 +94,7 @@ begin
   BtnMinimizar.OnClick := BtnMinimizarClick;
   btnFechar.OnClick := btnFecharClick;
   fnpRegiao.NumbersOnly := True;
-  TDesenhoGrade.Configurar(DBGrid1, [
+  FMem := TDesenhoGrade.Configurar(DBGrid1, [
     Coluna('CODPROD', 'Cod.Prod.', 58, taRightJustify),
     Coluna('CODBARRA', 'Cod.Barra', 100, taRightJustify),
     Coluna('DESCRICAO', 'Descrição', 280),
@@ -105,7 +106,6 @@ begin
     Coluna('IAT', 'IAT', 25),
     Coluna('Aliquota', 'Aliquota', 45),
     Coluna('IPPT', 'IPPT', 30)]);
-  DBGrid1.RowCount := 2;
 end;
 
 procedure TFrmLocalizarProduto.FormShow(Sender: TObject);
@@ -174,29 +174,32 @@ begin
   finally
     Screen.Cursor := crDefault;
   end;
+  LimparGrade(DBGrid1);
   if Length(FProdutos) = 0 then
-  begin
-    DBGrid1.RowCount := 2;
-    DBGrid1.Rows[1].Clear;
     Exit;
+  FMem.DisableControls;
+  try
+    for I := 0 to High(FProdutos) do
+    begin
+      P := FProdutos[I];
+      FMem.Append;
+      FMem.FieldByName('CODPROD').AsString := IntToStr(P.CodProd);
+      FMem.FieldByName('CODBARRA').AsString := FormatFloat('0', P.CodBarra);
+      FMem.FieldByName('DESCRICAO').AsString := P.Descricao;
+      FMem.FieldByName('EMBALAGEM').AsString := P.Embalagem;
+      FMem.FieldByName('UNIDADE').AsString := P.Unidade;
+      FMem.FieldByName('PVENDA').AsString := FormatFloat(',0.00', P.PVenda);
+      FMem.FieldByName('MARCA').AsString := P.Marca;
+      FMem.FieldByName('QTUNITCX').AsString := FormatFloat('0.###', P.QtUnitCx);
+      FMem.FieldByName('IAT').AsString := 'A';  // qryPRODUTOIAT (campo calculado, sempre 'A')
+      FMem.FieldByName('Aliquota').AsString := P.Aliquota;
+      FMem.FieldByName('IPPT').AsString := 'T'; // qryPRODUTOIPPT (campo calculado, sempre 'T')
+      FMem.Post;
+    end;
+    FMem.First;
+  finally
+    FMem.EnableControls;
   end;
-  DBGrid1.RowCount := Length(FProdutos) + 1;
-  for I := 0 to High(FProdutos) do
-  begin
-    P := FProdutos[I];
-    DBGrid1.Cells[0, I + 1] := IntToStr(P.CodProd);
-    DBGrid1.Cells[1, I + 1] := FormatFloat('0', P.CodBarra);
-    DBGrid1.Cells[2, I + 1] := P.Descricao;
-    DBGrid1.Cells[3, I + 1] := P.Embalagem;
-    DBGrid1.Cells[4, I + 1] := P.Unidade;
-    DBGrid1.Cells[5, I + 1] := FormatFloat(',0.00', P.PVenda);
-    DBGrid1.Cells[6, I + 1] := P.Marca;
-    DBGrid1.Cells[7, I + 1] := FormatFloat('0.###', P.QtUnitCx);
-    DBGrid1.Cells[8, I + 1] := 'A';  // qryPRODUTOIAT (campo calculado, sempre 'A')
-    DBGrid1.Cells[9, I + 1] := P.Aliquota;
-    DBGrid1.Cells[10, I + 1] := 'T'; // qryPRODUTOIPPT (campo calculado, sempre 'T')
-  end;
-  DBGrid1.Row := 1;
   if DBGrid1.CanFocus then
     DBGrid1.SetFocus;
 end;
@@ -205,7 +208,7 @@ procedure TFrmLocalizarProduto.Escolher;
 var
   I: Integer;
 begin
-  I := DBGrid1.Row - 1;
+  I := IndiceLinhaGrade(DBGrid1);
   if (I < 0) or (I > High(FProdutos)) then
     Exit;
   FCodBarra := FormatFloat('0', FProdutos[I].CodBarra);

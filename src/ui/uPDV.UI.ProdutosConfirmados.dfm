@@ -78,7 +78,7 @@ object FrmProdutosConfirmados: TFrmProdutosConfirmados
       Width = 754
       Height = 333
       TabOrder = 0
-      object DBGrid1: TStringGrid
+      object DBGrid1: TRxDBGrid
         Left = 1
         Top = 1
         Width = 752
@@ -92,11 +92,7 @@ object FrmProdutosConfirmados: TFrmProdutosConfirmados
         Font.Style = []
         ParentFont = False
         TabOrder = 0
-        ColCount = 7
-        FixedCols = 0
-        RowCount = 2
-        Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goColSizing, goRowSelect]
-        DefaultRowHeight = 22
+        Options = [dgTitles, dgColumnResize, dgColLines, dgRowLines, dgTabs, dgRowSelect, dgConfirmDelete, dgCancelOnExit]
       end
     end
   end

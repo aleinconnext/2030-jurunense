@@ -64,7 +64,7 @@ inherited FrmFormaPagtoPedido: TFrmFormaPagtoPedido
         ShowHint = True
       end
     end
-    object DBGrid1: TStringGrid
+    object DBGrid1: TRxDBGrid
       Left = 5
       Top = 49
       Width = 625
@@ -77,11 +77,7 @@ inherited FrmFormaPagtoPedido: TFrmFormaPagtoPedido
       Font.Style = [fsBold]
       ParentFont = False
       TabOrder = 0
-      ColCount = 5
-      FixedCols = 0
-      RowCount = 2
-      Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goColSizing, goRowSelect]
-      DefaultRowHeight = 22
+      Options = [dgTitles, dgColumnResize, dgColLines, dgRowLines, dgTabs, dgRowSelect, dgConfirmDelete, dgCancelOnExit]
     end
   end
 end

@@ -1,4 +1,4 @@
-﻿object FrmParametros: TFrmParametros
+object FrmParametros: TFrmParametros
   Left = 0
   Top = 0
   BorderIcons = [biSystemMenu]
@@ -45,18 +45,13 @@
     Font.Style = [fsBold]
     ParentFont = False
   end
-  object grdParametros: TStringGrid
+  object grdParametros: TRxDBGrid
     Left = 16
     Top = 56
     Width = 688
     Height = 448
-    ColCount = 2
-    DefaultRowHeight = 22
-    FixedCols = 1
-    Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goRowSelect, goThumbTracking]
+    Options = [dgTitles, dgColumnResize, dgColLines, dgRowLines, dgTabs, dgRowSelect, dgConfirmDelete, dgCancelOnExit]
     TabOrder = 0
-    ColWidths = (
-      220
-      450)
+    ReadOnly = True
   end
 end

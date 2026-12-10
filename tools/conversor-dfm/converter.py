@@ -49,10 +49,13 @@ MAPA = {
     'TcxButton':         ('TBitBtn', {'Caption'}, []),
     'TRxRichEdit':       ('TRichEdit', {'HideScrollBars', 'HideSelection', 'ReadOnly', 'ScrollBars'}, []),
     'TDBLookupComboBox': ('TComboBox', set(), [('Style', 'csDropDownList')]),
-    'TDBGrid':           ('TStringGrid', set(), []),
+    'TDBGrid':           ('TRxDBGrid', {
+        'Options', 'TitleFont.Charset', 'TitleFont.Color', 'TitleFont.Height',
+        'TitleFont.Name', 'TitleFont.Style', 'ReadOnly', 'FixedCols'}, []),
     'TDBCheckBox':       ('TCheckBox', {'Caption'}, []),
 }
-GRID_OPCOES = '[goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goColSizing, goRowSelect]'
+# Opções padrão do TRxDBGrid (herda TDBGridOptions); DataSource é ligado em runtime via TDesenhoGrade.
+RXGRID_OPCOES = '[dgTitles, dgColumnResize, dgColLines, dgRowLines, dgTabs, dgRowSelect, dgConfirmDelete, dgCancelOnExit]'
 
 def png_hex(path, largura):
     im = Image.open(path).convert('RGBA')
@@ -158,10 +161,12 @@ def limpar(o, remover_nomes, colunas, eventos):
                                  'largura': int(d.get('Width', '64')),
                                  'alinh': d.get('Title.Alignment', 'taLeftJustify')})
             colunas[o.name] = cols
-            add = [('ColCount', str(max(len(cols), 1))), ('FixedCols', '0'), ('RowCount', '2'),
-                   ('Options', GRID_OPCOES)]
-            if (o.getv('Font.Height') or '-11') == '-24':
-                add.append(('DefaultRowHeight', '30'))
+            # Mantém Columns do DFM original (TRxDBGrid = TDBGrid da RxLib); Options padrão Rx.
+            opcoes = o.getv('Options') or RXGRID_OPCOES
+            add = [('Options', opcoes), ('ReadOnly', 'True')]
+            # Colunas ficam no children/props Columns — dfmparse guarda como prop multilinha
+            if o.get('Columns') is not None:
+                permitidas = permitidas | {'Columns'}
         o.props = [(k, v) for k, v in o.props if k in permitidas]
         for k, val in add:
             o.setp(k, val)

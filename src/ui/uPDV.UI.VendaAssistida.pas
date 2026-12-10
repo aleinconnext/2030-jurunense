@@ -2,7 +2,7 @@
 
 { Venda assistida. O .dfm é o fVendaAssistida do 2030 convertido para VCL padrão (mesmas posições,
   tamanhos, Anchors, fontes, legendas e teclas). Troca de componentes de terceiros (ver docs/REGRAS-UI.md):
-  TDBGrid -> TStringGrid com as mesmas colunas; TDBEdit/TCurrencyEdit/TFnpNumericEdit -> TEdit;
+  TDBGrid -> TRxDBGrid (TDesenhoGrade + TFDMemTable); TDBEdit/TCurrencyEdit/TFnpNumericEdit -> TEdit;
   TDateEdit -> TDateTimePicker; TcxButton -> TBitBtn; TPesquisarEditButton -> rótulo + código + "..." +
   descrição, nas mesmas posições.
 
@@ -16,8 +16,9 @@
 interface
 
 uses
-  Winapi.Windows, System.SysUtils, System.Classes, System.UITypes, Vcl.Graphics, Vcl.Controls, Vcl.Forms,
-  Vcl.Dialogs, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Buttons, Vcl.ComCtrls, Vcl.Grids, Vcl.Menus,
+  Winapi.Windows, System.SysUtils, System.Classes, System.UITypes, Data.DB, Vcl.Graphics,
+  Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Buttons, Vcl.ComCtrls,
+  Vcl.Menus, FireDAC.Comp.Client, RxDBCtrl,
   uPDV.Tipos, uPDV.Config, uPDV.Conexoes, uPDV.Repo.Operador, uPDV.Repo.Produtos, uPDV.Repo.PedidoVA,
   uPDV.Servico.VendaAssistida, uPDV.UI.Tema;
 
@@ -58,7 +59,7 @@ type
     edtDATAFIM: TDateTimePicker;
     BtnLocalizar: TBitBtn;
     fnpNUMPED: TEdit;
-    dbGridPedido: TStringGrid;
+    dbGridPedido: TRxDBGrid;
     DBEdit2: TEdit;
     DBEdit4: TEdit;
     DBEdit1: TEdit;
@@ -68,7 +69,7 @@ type
     btnVALIDAR_RI: TBitBtn;
     btnMODIFICARPEDIDO: TBitBtn;
     btnFormaPagtoPedido: TBitBtn;
-    DBGrid1: TStringGrid;
+    DBGrid1: TRxDBGrid;
     btnAlterarLote: TBitBtn;
     btnVisualizarItens: TBitBtn;
     btnAcionarTelaTouch: TBitBtn;
@@ -88,6 +89,8 @@ type
     FPedidos: TPedidosVAResumo;
     FRepoPedido: TRepoPedidoVA;
     FProdutos: TRepoProdutos;
+    FMemPedidos: TFDMemTable;
+    FMemPagto: TFDMemTable;
     function ExigirPedido(out APedido: TPedidoVAResumo): Boolean;
     procedure btnVisualizarItensClick(Sender: TObject);
     procedure btnFormaPagtoPedidoClick(Sender: TObject);
@@ -109,7 +112,7 @@ type
     procedure btnFecharClick(Sender: TObject);
     procedure BtnMinimizarClick(Sender: TObject);
     procedure btnMaximizarClick(Sender: TObject);
-    procedure dbGridPedidoSelectCell(Sender: TObject; ACol, ARow: Integer; var CanSelect: Boolean);
+    procedure PedidosDataChange(Sender: TObject; Field: TField);
     procedure edtClienteExit(Sender: TObject);
   public
     destructor Destroy; override;
@@ -174,14 +177,13 @@ begin
   btnFechar.OnClick := btnFecharClick;
   BtnMinimizar.OnClick := BtnMinimizarClick;
   btnMaximizar.OnClick := btnMaximizarClick;
-  dbGridPedido.OnSelectCell := dbGridPedidoSelectCell;
   edtCliente.OnExit := edtClienteExit;
   btnVisualizarItens.OnClick := btnVisualizarItensClick;
   btnFormaPagtoPedido.OnClick := btnFormaPagtoPedidoClick;
   sbDadosClienteBalcao.OnClick := sbDadosClienteBalcaoClick;
 
   { Colunas visíveis do dbGridPedido e do DBGrid1 (recebimentos) do 2030, com os títulos dos campos. }
-  TDesenhoGrade.Configurar(dbGridPedido, [
+  FMemPedidos := TDesenhoGrade.Configurar(dbGridPedido, [
     Coluna('DATA', 'Dt.Pedido', 64),
     Coluna('CLIENTE', 'Cliente', 200),
     Coluna('NUMPED', 'NºPedido', 97, taRightJustify),
@@ -198,11 +200,12 @@ begin
     Coluna('CEPENT', 'CEP', 75),
     Coluna('COMPLEMENTOENT', 'Complemento', 200),
     Coluna('TIPOFJ', 'Tipo Cli.', 53)]);
-  TDesenhoGrade.Configurar(DBGrid1, [
+  FMemPagto := TDesenhoGrade.Configurar(DBGrid1, [
     Coluna('lkCOBRANCA', 'Moeda', 160),
     Coluna('VLTXBOLETO', 'tx Boleto', 75, taRightJustify),
     Coluna('VLAUX', 'Valor', 107, taRightJustify),
     Coluna('DTVENC', 'Vencto', 110, taCenter)]);
+  dbGridPedido.DataSource.OnDataChange := PedidosDataChange;
 
   { Funções do 2030 fora do escopo da PoC: ficam no lugar, desabilitadas. }
   btnVALIDAR_RI.Enabled := False;
@@ -246,34 +249,36 @@ begin
     Screen.Cursor := crDefault;
   end;
 
-  dbGridPedido.RowCount := Length(FPedidos) + 1;
-  if Length(FPedidos) = 0 then
-  begin
-    dbGridPedido.RowCount := 2;
-    dbGridPedido.Rows[1].Clear;
+  LimparGrade(dbGridPedido);
+  FMemPedidos.DisableControls;
+  try
+    for I := 0 to High(FPedidos) do
+    begin
+      P := FPedidos[I];
+      FMemPedidos.Append;
+      FMemPedidos.FieldByName('DATA').AsString := DateToStr(P.Data);
+      FMemPedidos.FieldByName('CLIENTE').AsString := P.Cliente;
+      FMemPedidos.FieldByName('NUMPED').AsString := IntToStr(P.NumPed);
+      FMemPedidos.FieldByName('NUMPEDCLI').AsString := P.NumPedCli;
+      FMemPedidos.FieldByName('VLATEND').AsString := FormatarValor(P.VlAtend);
+      FMemPedidos.FieldByName('VLFRETE').AsString := FormatarValor(P.VlFrete);
+      FMemPedidos.FieldByName('VLOUTRASDESP').AsString := FormatarValor(P.VlOutrasDesp);
+      FMemPedidos.FieldByName('POSICAO').AsString := P.Posicao;
+      FMemPedidos.FieldByName('CONDVENDA').AsString := IntToStr(P.CondVenda);
+      FMemPedidos.FieldByName('ENDERENT').AsString := P.EnderEnt;
+      FMemPedidos.FieldByName('NUMEROENT').AsString := P.NumeroEnt;
+      FMemPedidos.FieldByName('BAIRROENT').AsString := P.BairroEnt;
+      FMemPedidos.FieldByName('MUNICENT').AsString := P.MunicEnt;
+      FMemPedidos.FieldByName('CEPENT').AsString := P.CepEnt;
+      FMemPedidos.FieldByName('COMPLEMENTOENT').AsString := P.ComplementoEnt;
+      FMemPedidos.FieldByName('TIPOFJ').AsString := P.TipoFJ;
+      FMemPedidos.Post;
+    end;
+    if not FMemPedidos.IsEmpty then
+      FMemPedidos.First;
+  finally
+    FMemPedidos.EnableControls;
   end;
-  for I := 0 to High(FPedidos) do
-  begin
-    P := FPedidos[I];
-    dbGridPedido.Rows[I + 1].Clear;
-    dbGridPedido.Cells[0, I + 1] := DateToStr(P.Data);
-    dbGridPedido.Cells[1, I + 1] := P.Cliente;
-    dbGridPedido.Cells[2, I + 1] := IntToStr(P.NumPed);
-    dbGridPedido.Cells[3, I + 1] := P.NumPedCli;
-    dbGridPedido.Cells[4, I + 1] := FormatarValor(P.VlAtend);
-    dbGridPedido.Cells[5, I + 1] := FormatarValor(P.VlFrete);
-    dbGridPedido.Cells[6, I + 1] := FormatarValor(P.VlOutrasDesp);
-    dbGridPedido.Cells[7, I + 1] := P.Posicao;
-    dbGridPedido.Cells[8, I + 1] := IntToStr(P.CondVenda);
-    dbGridPedido.Cells[9, I + 1] := P.EnderEnt;
-    dbGridPedido.Cells[10, I + 1] := P.NumeroEnt;
-    dbGridPedido.Cells[11, I + 1] := P.BairroEnt;
-    dbGridPedido.Cells[12, I + 1] := P.MunicEnt;
-    dbGridPedido.Cells[13, I + 1] := P.CepEnt;
-    dbGridPedido.Cells[14, I + 1] := P.ComplementoEnt;
-    dbGridPedido.Cells[15, I + 1] := P.TipoFJ;
-  end;
-  dbGridPedido.Row := 1;
 
   if Length(FPedidos) = 0 then
     Mensagem('Nenhum pedido de venda assistida aguardando o caixa no período.')
@@ -286,7 +291,7 @@ function TFrmVendaAssistida.PedidoSelecionado(out APedido: TPedidoVAResumo): Boo
 var
   Linha: Integer;
 begin
-  Linha := dbGridPedido.Row - 1;
+  Linha := IndiceLinhaGrade(dbGridPedido);
   Result := (Linha >= 0) and (Linha <= High(FPedidos));
   if Result then
     APedido := FPedidos[Linha];
@@ -300,8 +305,7 @@ begin
   DBEdit3.Text := '';
   DBEdit6.Text := '';
   DBEdit5.Text := '';
-  DBGrid1.RowCount := 2;
-  DBGrid1.Rows[1].Clear;
+  LimparGrade(DBGrid1);
   CurrencyEdit1.Text := FormatarValor(0);
   edVLTROCO.Text := FormatarValor(0);
   Label2.Caption := '';
@@ -326,11 +330,13 @@ begin
   DBEdit6.Text := P.CodCob;
   DBEdit5.Text := P.Cobranca;
 
-  DBGrid1.RowCount := 2;
-  DBGrid1.Cells[0, 1] := Trim(P.CodCob + ' - ' + P.Cobranca);
-  DBGrid1.Cells[1, 1] := FormatarValor(0);
-  DBGrid1.Cells[2, 1] := FormatarValor(P.VlAtend);
-  DBGrid1.Cells[3, 1] := DateToStr(Date);
+  LimparGrade(DBGrid1);
+  FMemPagto.Append;
+  FMemPagto.FieldByName('lkCOBRANCA').AsString := Trim(P.CodCob + ' - ' + P.Cobranca);
+  FMemPagto.FieldByName('VLTXBOLETO').AsString := FormatarValor(0);
+  FMemPagto.FieldByName('VLAUX').AsString := FormatarValor(P.VlAtend);
+  FMemPagto.FieldByName('DTVENC').AsString := DateToStr(Date);
+  FMemPagto.Post;
   CurrencyEdit1.Text := FormatarValor(P.VlAtend);
   edVLTROCO.Text := FormatarValor(0);
 
@@ -557,15 +563,10 @@ begin
     WindowState := wsMaximized;
 end;
 
-procedure TFrmVendaAssistida.dbGridPedidoSelectCell(Sender: TObject; ACol, ARow: Integer;
-  var CanSelect: Boolean);
+procedure TFrmVendaAssistida.PedidosDataChange(Sender: TObject; Field: TField);
 begin
-  { OnSelectCell roda antes de Row mudar; adia a atualização dos campos. }
-  TThread.ForceQueue(nil,
-    procedure
-    begin
-      MostrarPedido;
-    end);
+  if Field = nil then
+    MostrarPedido;
 end;
 
 procedure TFrmVendaAssistida.edtClienteExit(Sender: TObject);

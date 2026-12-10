@@ -945,7 +945,7 @@ object FrmFechamento: TFrmFechamento
     Alignment = taRightJustify
     Text = ''
   end
-  object DBGrid1: TStringGrid
+  object DBGrid1: TRxDBGrid
     Left = 17
     Top = 312
     Width = 540
@@ -959,11 +959,7 @@ object FrmFechamento: TFrmFechamento
     Font.Style = [fsBold]
     ParentFont = False
     TabOrder = 7
-    ColCount = 3
-    FixedCols = 0
-    RowCount = 2
-    Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goColSizing, goRowSelect]
-    DefaultRowHeight = 30
+    Options = [dgTitles, dgColumnResize, dgColLines, dgRowLines, dgTabs, dgRowSelect, dgConfirmDelete, dgCancelOnExit]
   end
   object CurrencyEdit1: TEdit
     Left = 207

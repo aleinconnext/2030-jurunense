@@ -793,7 +793,7 @@ inherited FrmVendaAssistida: TFrmVendaAssistida
     NumbersOnly = True
     Text = ''
   end
-  object dbGridPedido: TStringGrid
+  object dbGridPedido: TRxDBGrid
     Left = 3
     Top = 150
     Width = 733
@@ -806,10 +806,7 @@ inherited FrmVendaAssistida: TFrmVendaAssistida
     Font.Style = [fsBold]
     ParentFont = False
     TabOrder = 9
-    ColCount = 16
-    FixedCols = 0
-    RowCount = 2
-    Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goColSizing, goRowSelect]
+    Options = [dgTitles, dgColumnResize, dgColLines, dgRowLines, dgTabs, dgRowSelect, dgConfirmDelete, dgCancelOnExit]
   end
   object DBEdit2: TEdit
     Left = 6
@@ -970,7 +967,7 @@ inherited FrmVendaAssistida: TFrmVendaAssistida
     ParentFont = False
     TabOrder = 18
   end
-  object DBGrid1: TStringGrid
+  object DBGrid1: TRxDBGrid
     Left = 3
     Top = 366
     Width = 550
@@ -986,11 +983,7 @@ inherited FrmVendaAssistida: TFrmVendaAssistida
     Font.Style = [fsBold]
     ParentFont = False
     TabOrder = 19
-    ColCount = 4
-    FixedCols = 0
-    RowCount = 2
-    Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goColSizing, goRowSelect]
-    DefaultRowHeight = 30
+    Options = [dgTitles, dgColumnResize, dgColLines, dgRowLines, dgTabs, dgRowSelect, dgConfirmDelete, dgCancelOnExit]
   end
   object btnAlterarLote: TBitBtn
     Left = 316

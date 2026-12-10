@@ -9,19 +9,20 @@
 interface
 
 uses
-  Winapi.Windows, System.SysUtils, System.Classes, System.UITypes,
-  Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, Vcl.Grids,
-  uPDV.Config, uPDV.Conexoes, uPDV.Tipos, uPDV.Servico.Login, uPDV.UI.Tema,
-  uPDV.UI.Autorizacao, uPDV.UI.ConfigNFCe;
+  Winapi.Windows, System.SysUtils, System.Classes, System.UITypes, Data.DB,
+  Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls,
+  FireDAC.Comp.Client, RxDBCtrl, uPDV.Config, uPDV.Conexoes, uPDV.Tipos,
+  uPDV.Servico.Login, uPDV.UI.Tema, uPDV.UI.Autorizacao, uPDV.UI.ConfigNFCe;
 
 type
   TFrmParametros = class(TForm)
     lblTitulo: TLabel;
     Label1: TLabel;
-    grdParametros: TStringGrid;
+    grdParametros: TRxDBGrid;
   private
     FConfig: TPDVConfig;
     FContexto: TContextoPDV;
+    FMem: TFDMemTable;
     procedure Preparar;
     procedure CarregarGrade;
     procedure Adicionar(const ANome, AValor: string);
@@ -60,19 +61,17 @@ begin
   Color := JURU_AZUL;
   KeyPreview := True;
   OnKeyDown := FormKeyDown;
-  grdParametros.Cells[0, 0] := 'Campo';
-  grdParametros.Cells[1, 0] := 'Valor';
-  grdParametros.RowCount := 1;
+  FMem := TDesenhoGrade.Configurar(grdParametros, [
+    Coluna('CAMPO', 'Campo', 220),
+    Coluna('VALOR', 'Valor', 450)]);
 end;
 
 procedure TFrmParametros.Adicionar(const ANome, AValor: string);
-var
-  R: Integer;
 begin
-  R := grdParametros.RowCount;
-  grdParametros.RowCount := R + 1;
-  grdParametros.Cells[0, R] := ANome;
-  grdParametros.Cells[1, R] := AValor;
+  FMem.Append;
+  FMem.FieldByName('CAMPO').AsString := ANome;
+  FMem.FieldByName('VALOR').AsString := AValor;
+  FMem.Post;
 end;
 
 procedure TFrmParametros.CarregarGrade;
@@ -80,37 +79,44 @@ var
   P: TParametrosPDV;
 begin
   P := FContexto.Parametros;
-  grdParametros.RowCount := 1;
-  Adicionar('— Empresa —', '');
-  Adicionar('CODFILIAL', P.CodFilial);
-  Adicionar('EMPRESA', P.Empresa);
-  Adicionar('CPFCNPJ', P.CpfCnpj);
-  Adicionar('IE', P.IE);
-  Adicionar('ESTADO', P.Estado);
-  Adicionar('— Endereço —', '');
-  Adicionar('ENDERECO', P.Endereco);
-  Adicionar('NUMERO', P.Numero);
-  Adicionar('BAIRRO', P.Bairro);
-  Adicionar('CIDADE', P.Cidade);
-  Adicionar('CEP', P.Cep);
-  Adicionar('TELEFONE', P.Telefone);
-  Adicionar('CODIBGECIDADE', IntToStr(P.CodIbgeCidade));
-  Adicionar('— Caixa / NFC-e —', '');
-  Adicionar('NUMCX', IntToStr(P.NumCx));
-  Adicionar('NUMCXFISCAL', IntToStr(P.NumCxFiscal));
-  Adicionar('AMBIENTE', P.AmbienteNFCe);
-  Adicionar('TIPOIMPNFCE', P.TipoImpNFCe);
-  Adicionar('REGIME', P.Regime);
-  Adicionar('CANCELARITEM', P.CancelarItem);
-  Adicionar('CANCELARVENDA', P.CancelarVenda);
-  Adicionar('ULTIMOCUPOMTV8', P.UltimoCupomTV8);
-  Adicionar('USAVENDAASSISTIDA', BoolToStr(P.UsaVendaAssistida, True));
-  Adicionar('— .ini [NFCe] —', '');
-  Adicionar('Habilitado', BoolToStr(FConfig.NFCe.Habilitado, True));
-  Adicionar('Ambiente (.ini)', FConfig.NFCe.Ambiente);
-  Adicionar('Certificado', FConfig.NFCe.Certificado);
-  Adicionar('IdCSC', FConfig.NFCe.IdCSC);
-  Adicionar('Status', FConfig.NFCe.ResumoStatus);
+  LimparGrade(grdParametros);
+  FMem.DisableControls;
+  try
+    Adicionar('— Empresa —', '');
+    Adicionar('CODFILIAL', P.CodFilial);
+    Adicionar('EMPRESA', P.Empresa);
+    Adicionar('CPFCNPJ', P.CpfCnpj);
+    Adicionar('IE', P.IE);
+    Adicionar('ESTADO', P.Estado);
+    Adicionar('— Endereço —', '');
+    Adicionar('ENDERECO', P.Endereco);
+    Adicionar('NUMERO', P.Numero);
+    Adicionar('BAIRRO', P.Bairro);
+    Adicionar('CIDADE', P.Cidade);
+    Adicionar('CEP', P.Cep);
+    Adicionar('TELEFONE', P.Telefone);
+    Adicionar('CODIBGECIDADE', IntToStr(P.CodIbgeCidade));
+    Adicionar('— Caixa / NFC-e —', '');
+    Adicionar('NUMCX', IntToStr(P.NumCx));
+    Adicionar('NUMCXFISCAL', IntToStr(P.NumCxFiscal));
+    Adicionar('AMBIENTE', P.AmbienteNFCe);
+    Adicionar('TIPOIMPNFCE', P.TipoImpNFCe);
+    Adicionar('REGIME', P.Regime);
+    Adicionar('CANCELARITEM', P.CancelarItem);
+    Adicionar('CANCELARVENDA', P.CancelarVenda);
+    Adicionar('ULTIMOCUPOMTV8', P.UltimoCupomTV8);
+    Adicionar('USAVENDAASSISTIDA', BoolToStr(P.UsaVendaAssistida, True));
+    Adicionar('— .ini [NFCe] —', '');
+    Adicionar('Habilitado', BoolToStr(FConfig.NFCe.Habilitado, True));
+    Adicionar('Ambiente (.ini)', FConfig.NFCe.Ambiente);
+    Adicionar('Certificado', FConfig.NFCe.Certificado);
+    Adicionar('IdCSC', FConfig.NFCe.IdCSC);
+    Adicionar('Status', FConfig.NFCe.ResumoStatus);
+    if not FMem.IsEmpty then
+      FMem.First;
+  finally
+    FMem.EnableControls;
+  end;
 end;
 
 procedure TFrmParametros.FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);

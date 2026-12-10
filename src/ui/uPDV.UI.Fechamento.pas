@@ -22,8 +22,8 @@ interface
 
 uses
   Winapi.Windows, Winapi.Messages, System.SysUtils, System.Classes, System.Math, System.UITypes,
-  Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Buttons,
-  Vcl.ComCtrls, Vcl.Grids,
+  Data.DB, Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, Vcl.ExtCtrls,
+  Vcl.Buttons, Vcl.ComCtrls, FireDAC.Comp.Client, RxDBCtrl,
   uPDV.Tipos, uPDV.Venda, uPDV.Repo.Cadastros, uPDV.Repo.Produtos, uPDV.Servico.Login,
   uPDV.Servico.VendaBalcao, uPDV.UI.Tema;
 
@@ -78,7 +78,7 @@ type
     edVLPAGO: TEdit;
     edVLTROCO: TEdit;
     edVLPAGAR: TEdit;
-    DBGrid1: TStringGrid;
+    DBGrid1: TRxDBGrid;
     CurrencyEdit1: TEdit;
     edVLOUTRAS: TEdit;
     edPERDESC: TEdit;
@@ -97,6 +97,7 @@ type
     FVenda: TVendaBalcao;
     FCobrancaAtual: TCobranca;
     FResultado: TResultadoVendaBalcao;
+    FMemPagto: TFDMemTable;
     FFinalizando: Boolean;
     FNomeCliente: string;
     FValorObrigaCpf: Currency;
@@ -219,7 +220,7 @@ begin
   edVlDespesas.OnExit := edVlDespesasExit;
   edVlDespesas.OnKeyPress := RodapeKeyPress;
 
-  TDesenhoGrade.Configurar(DBGrid1, [
+  FMemPagto := TDesenhoGrade.Configurar(DBGrid1, [
     Coluna('lkCOBRANCA', 'Cobrança', 300),
     Coluna('VLAUX', 'Valor', 130, taRightJustify),
     Coluna('DTVENC', 'Vencimento', 106, taCenter)]);
@@ -299,18 +300,22 @@ procedure TFrmFechamento.AtualizarGrade;
 var
   I: Integer;
 begin
+  LimparGrade(DBGrid1);
   if Length(FVenda.Pagamentos) = 0 then
-  begin
-    DBGrid1.RowCount := 2;
-    DBGrid1.Rows[1].Clear;
-  end
-  else
-    DBGrid1.RowCount := Length(FVenda.Pagamentos) + 1;
-  for I := 0 to High(FVenda.Pagamentos) do
-  begin
-    DBGrid1.Cells[0, I + 1] := FVenda.Pagamentos[I].Descricao;
-    DBGrid1.Cells[1, I + 1] := FormatFloat(',0.00', FVenda.Pagamentos[I].ValorEntregue);
-    DBGrid1.Cells[2, I + 1] := FormatDateTime('dd/mm/yyyy', Date);
+    Exit;
+  FMemPagto.DisableControls;
+  try
+    for I := 0 to High(FVenda.Pagamentos) do
+    begin
+      FMemPagto.Append;
+      FMemPagto.FieldByName('lkCOBRANCA').AsString := FVenda.Pagamentos[I].Descricao;
+      FMemPagto.FieldByName('VLAUX').AsString := FormatFloat(',0.00', FVenda.Pagamentos[I].ValorEntregue);
+      FMemPagto.FieldByName('DTVENC').AsString := FormatDateTime('dd/mm/yyyy', Date);
+      FMemPagto.Post;
+    end;
+    FMemPagto.First;
+  finally
+    FMemPagto.EnableControls;
   end;
 end;
 
