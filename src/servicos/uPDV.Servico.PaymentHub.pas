@@ -101,13 +101,22 @@ begin
 end;
 
 function TServicoPaymentHub.TokenUrl(const AParametros: TParametrosPDV): string;
+var
+  T: string;
 begin
+  { Na 535, "Acess Token URL" costuma ir em HUBTOKEN (URL RAC) ou HUBAPI. }
   if Trim(AParametros.HubApi) <> '' then
   begin
     Result := Trim(AParametros.HubApi);
     Exit;
   end;
-  { Access Token URL da 535/Auto-Serviço — caminho usual no Hub TOTVS. }
+  T := Trim(AParametros.HubToken);
+  if (T <> '') and
+     ((Pos('http://', LowerCase(T)) = 1) or (Pos('https://', LowerCase(T)) = 1)) then
+  begin
+    Result := T;
+    Exit;
+  end;
   Result := BaseUrl(AParametros) + '/oauth/token';
 end;
 
@@ -132,11 +141,18 @@ begin
   for N in ANomes do
   begin
     V := AObj.Values[N];
-    if V = nil then
+    if (V = nil) or (V is TJSONNull) then
       Continue;
     if V is TJSONString then
-      Exit(TJSONString(V).Value);
-    Exit(V.Value);
+      Result := Trim(TJSONString(V).Value)
+    else
+      Result := Trim(V.Value);
+    if (Result = '') or SameText(Result, 'null') then
+    begin
+      Result := '';
+      Continue;
+    end;
+    Exit;
   end;
 end;
 
@@ -185,8 +201,10 @@ begin
   if (FAccessToken <> '') and (Now < FTokenExpira) then
     Exit(FAccessToken);
 
-  { Se HUBTOKEN parece um JWT/Bearer já emitido, usa até falhar. }
-  if (Trim(AParametros.HubToken) <> '') and (Pos('http', LowerCase(AParametros.HubToken)) = 0) and
+  { Se HUBTOKEN parece um JWT/Bearer (e nao e URL RAC), usa ate falhar. }
+  if (Trim(AParametros.HubToken) <> '') and
+     (Pos('http://', LowerCase(AParametros.HubToken)) <> 1) and
+     (Pos('https://', LowerCase(AParametros.HubToken)) <> 1) and
      (Length(AParametros.HubToken) > 20) then
   begin
     FAccessToken := Trim(AParametros.HubToken);
@@ -358,17 +376,17 @@ begin
   Metodo := Trim(ANomeCarteira);
   if Metodo = '' then
     Metodo := 'pix';
-
+  { BIN/RAC: currency + externalTransactionId (sem pontos). }
   Body := Format(
-    '{"amount":%s,"value":%s,"paymentMethod":"%s","method":"%s",' +
-    '"externalBusinessUnitId":"%s","externalPosId":"%s","wallet":"%s"}',
+    '{"amount":%s,"currency":"BRL","paymentMethod":"%s",' +
+    '"externalBusinessUnitId":"%s","externalPosId":"%s",' +
+    '"externalTransactionId":"PDV%s%s"}',
     [StringReplace(FormatFloat('0.00', AValor), ',', '.', []),
-     StringReplace(FormatFloat('0.00', AValor), ',', '.', []),
-     StringReplace(Metodo, '"', '', [rfReplaceAll]),
      StringReplace(Metodo, '"', '', [rfReplaceAll]),
      StringReplace(ACodFilial, '"', '', [rfReplaceAll]),
      IntToStr(ANumCx),
-     StringReplace(Metodo, '"', '', [rfReplaceAll])]);
+     FormatDateTime('yyyymmddhhnnss', Now),
+     IntToStr(Random(9000) + 1000)]);
 
   try
     if not Enviar(AParametros, 'POST', 'api/v2/payment/link', Body, Code, Resp) then
@@ -408,6 +426,8 @@ begin
     Result.Nsu := ExtrairJsonStr(Nested, ['NSU', 'nsu', 'authorizationCode', 'cAut']);
     if Result.Nsu = '' then
       Result.Nsu := Result.TransactionId;
+    if Result.Nsu = '' then
+      Result.Nsu := Result.ProcessorTransactionId;
     Result.Processador := ExtrairJsonStr(Nested, ['processorName', 'processor', 'acquirer']);
     Result.NomeCarteira := ExtrairJsonStr(Nested, ['wallet', 'Carteira', 'paymentMethod']);
     if Result.NomeCarteira = '' then
