@@ -8,10 +8,8 @@
   - Enter: SELECT POSICAO, CONDVENDA, VENDAASSISTIDA, VLTOTAL FROM PCPEDC (TV7 ou TV1). Sem pedido:
     'Pedido não localizado.'; posição diferente de F (faturado) e M (montado): 'Pedido não está montado e também
     não esta faturado.'.
-  - Pedido válido: o 2030 reemite o cupom da parte RI (EmitirCupomFiscalRI, PCNFSAID SERIEECF 'X' dos últimos 3
-    dias), o relatório da venda TV8 (EmitirRelatoriodaVendaTV8) e, se o operador confirmar, o comprovante de
-    pagamento não fiscal no ECF (RegistrarRecebimentoNaofiscal, VLTOTAL menos a parte RI). Esses três dependem da
-    NFC-e e da impressora, que ainda não estão no PDV reduzido: a tela avisa e não imprime.
+  - Pedido válido: imprime o relatório TV8 (ReportBuilder); cupom RI NFC-e e comprovante de pagamento
+    ainda avisam (dependem de emissão/impressora fiscal completa).
   - C: pesquisa de preço (frm00100), bloqueada por PARAMETRO.PERMITIPESQUISAPRECO = 'N'. Esc fecha. }
 
 interface
@@ -19,7 +17,8 @@ interface
 uses
   Winapi.Windows, Winapi.Messages, System.SysUtils, System.Classes, System.UITypes, Vcl.Graphics,
   Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Buttons,
-  uPDV.Repo.PedidoVA, uPDV.Repo.Produtos, uPDV.UI.Tema, uPDV.UI.PesquisaPreco;
+  uPDV.Conexoes, uPDV.Repo.PedidoVA, uPDV.Repo.Produtos, uPDV.UI.Tema, uPDV.UI.PesquisaPreco,
+  uPDV.UI.ReportsTV8;
 
 type
   TFrmReimpressaoVA = class(TForm)
@@ -33,6 +32,7 @@ type
     Label2: TLabel;
     edtNumPed: TEdit;
   private
+    FConexoes: TConexoes;
     FRepo: TRepoPedidoVA;
     FProdutos: TRepoProdutos;
     FCodFilial: string;
@@ -43,20 +43,22 @@ type
     procedure BtnMinimizarClick(Sender: TObject);
     procedure btnFecharClick(Sender: TObject);
   public
-    class procedure Executar(ARepo: TRepoPedidoVA; AProdutos: TRepoProdutos; const ACodFilial: string);
+    class procedure Executar(AConexoes: TConexoes; ARepo: TRepoPedidoVA; AProdutos: TRepoProdutos;
+      const ACodFilial: string);
   end;
 
 implementation
 
 {$R *.dfm}
 
-class procedure TFrmReimpressaoVA.Executar(ARepo: TRepoPedidoVA; AProdutos: TRepoProdutos;
-  const ACodFilial: string);
+class procedure TFrmReimpressaoVA.Executar(AConexoes: TConexoes; ARepo: TRepoPedidoVA;
+  AProdutos: TRepoProdutos; const ACodFilial: string);
 var
   F: TFrmReimpressaoVA;
 begin
   F := TFrmReimpressaoVA.Create(Application);
   try
+    F.FConexoes := AConexoes;
     F.FRepo := ARepo;
     F.FProdutos := AProdutos;
     F.FCodFilial := ACodFilial;
@@ -96,10 +98,16 @@ begin
     edtNumPed.SelectAll;
     Exit;
   end;
-  MessageDlg(Format('Pedido %d localizado (posição %s, R$ %s).'#13#13 +
-    'A reimpressão do cupom da parte RI, do relatório da venda TV8 e do comprovante de pagamento ainda não ' +
-    'está disponível nesta versão do PDV: depende da NFC-e e da impressora.',
-    [NumPed, Pedido.Posicao, FormatFloat(',0.00', Pedido.VlTotal)]), mtInformation, [mbOK], 0);
+  try
+    TFrmReportsTV8.ImprimirBobina(FConexoes, NumPed);
+    MensagemInforma(Format(
+      'Pedido %d: relatório TV8 enviado à impressão.'#13#13 +
+      'A reimpressão do cupom RI (NFC-e) e do comprovante de pagamento ainda não está completa nesta versão.',
+      [NumPed]));
+  except
+    on E: Exception do
+      MensagemInforma('Não foi possível imprimir o relatório TV8:'#13#13 + E.Message);
+  end;
   edtNumPed.SelectAll;
 end;
 

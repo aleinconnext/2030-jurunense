@@ -32,7 +32,7 @@ uses
   uPDV.UI.PesquisaPreco, uPDV.UI.ProdutosConfirmados, uPDV.UI.ValorCaixa, uPDV.UI.Sangria, uPDV.UI.Suprimento,
   uPDV.UI.CaixaSuspenso, uPDV.Servico.Login, uPDV.Repo.Importacao, uPDV.Repo.Exportacao, uPDV.UI.Importacao,
   uPDV.Repo.PedidoVA, uPDV.UI.ReimpressaoVA, uPDV.UI.Autorizacao, uPDV.UI.EscolherCarga,
-  uPDV.UI.ConfigNFCe, uPDV.UI.ControleNFCe, uPDV.UI.Parametros;
+  uPDV.UI.ConfigNFCe, uPDV.UI.ControleNFCe, uPDV.UI.Parametros, uPDV.UI.RelatorioVendas;
 
 type
   TFrmPrincipal = class(TForm)
@@ -331,6 +331,7 @@ type
     procedure ControleNFCe1Click(Sender: TObject);
     procedure ConfiguracoesNFCe1Click(Sender: TObject);
     procedure Parametros1Click(Sender: TObject);
+    procedure Vendas1Click(Sender: TObject);
   public
     destructor Destroy; override;
     { Cria a tela como formulário principal da aplicação (Application.Run fica no .dpr). }
@@ -392,6 +393,7 @@ begin
   ValidaNotasnoOracle2.OnClick := ValidaNotasnoOracle1Click;
   InciodoDia2.OnClick := InciodoDia1Click;
   FimdoDia1.OnClick := FimdoDia1Click;
+  Vendas1.OnClick := Vendas1Click;
   edCODBARRA.OnKeyDown := edCODBARRAKeyDown;
   edCODBARRA.OnKeyPress := edCODBARRAKeyPress;
   DBEdit5.OnExit := DBEdit5Exit;
@@ -927,7 +929,7 @@ begin
   end;
   Repo := TRepoPedidoVA.Create(FConexoes);
   try
-    TFrmReimpressaoVA.Executar(Repo, FProdutos, FContexto.Parametros.CodFilial);
+    TFrmReimpressaoVA.Executar(FConexoes, Repo, FProdutos, FContexto.Parametros.CodFilial);
   finally
     Repo.Free;
   end;
@@ -1535,6 +1537,20 @@ begin
   Login := TServicoLogin.Create(FConfig, FConexoes);
   try
     TFrmParametros.Executar(FConfig, Login, FContexto);
+  finally
+    Login.Free;
+  end;
+  FocarCampo(edCODBARRA);
+end;
+
+procedure TFrmPrincipal.Vendas1Click(Sender: TObject);
+var
+  Login: TServicoLogin;
+begin
+  { Menu "Vendas do caixa" (ufrmRelatorioVendas): exige WinThor on-line. }
+  Login := TServicoLogin.Create(FConfig, FConexoes);
+  try
+    TFrmRelatorioVendas.Executar(FConexoes, Login, FContexto);
   finally
     Login.Free;
   end;

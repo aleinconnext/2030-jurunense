@@ -11,7 +11,7 @@ interface
 
 uses
   System.SysUtils, uPDV.Tipos, uPDV.Venda, uPDV.Config, uPDV.Conexoes, uPDV.Repo.VendaLocal,
-  uPDV.Repo.VendaWinThor, uPDV.Servico.NFCe;
+  uPDV.Repo.VendaWinThor, uPDV.Servico.NFCe, uPDV.UI.Danfe;
 
 type
   TServicoVendaBalcao = class
@@ -95,6 +95,15 @@ begin
     on E: Exception do
       Result.NFCe.Mensagem := Result.NFCe.Mensagem + #13#10 +
         'Não gravou CHAVENFCE no Firebird: ' + E.Message;
+  end;
+
+  if Result.NFCe.Autorizada and FConfig.NFCe.ImprimirDANFE then
+  try
+    TFrmDanfe.ImprimirBobina(FConfig, AContexto, Venda, Result.NFCe);
+  except
+    on E: Exception do
+      Result.NFCe.Mensagem := Result.NFCe.Mensagem + #13#10 +
+        'DANFE: ' + E.Message;
   end;
 
   if not FConexoes.WinThorDisponivel then

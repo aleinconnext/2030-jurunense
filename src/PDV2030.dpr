@@ -47,7 +47,11 @@ uses
   uPDV.UI.EscolherCarga in 'ui\uPDV.UI.EscolherCarga.pas' {FrmEscolherCarga},
   uPDV.UI.ConfigNFCe in 'ui\uPDV.UI.ConfigNFCe.pas' {FrmConfigNFCe},
   uPDV.UI.ControleNFCe in 'ui\uPDV.UI.ControleNFCe.pas',
-  uPDV.UI.Parametros in 'ui\uPDV.UI.Parametros.pas' {FrmParametros};
+  uPDV.UI.Parametros in 'ui\uPDV.UI.Parametros.pas' {FrmParametros},
+  uPDV.UI.Danfe in 'ui\uPDV.UI.Danfe.pas' {FrmDanfe},
+  uPDV.UI.RelatorioVendas in 'ui\uPDV.UI.RelatorioVendas.pas' {FrmRelatorioVendas},
+  uPDV.UI.ReportsTV8 in 'ui\uPDV.UI.ReportsTV8.pas' {FrmReportsTV8},
+  uPDV.UI.ReportsNFCe in 'ui\uPDV.UI.ReportsNFCe.pas' {FrmReportsNFCe};
 
 var
   Config: TPDVConfig;

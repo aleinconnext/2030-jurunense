@@ -43,7 +43,8 @@ As cores ficam em `src/ui/uPDV.UI.Tema.pas`.
 | `TDateEdit` (Rx) | `TDateTimePicker` | |
 | `TRxRichEdit` | `TRichEdit` | |
 | `TDBLookupComboBox` | `TComboBox` (`csDropDownList`) | |
-| `TDBGrid` | `TStringGrid` | Mesmas colunas visíveis, títulos e larguras (`TDesenhoGrade`) |
+| `TDBGrid` | `TRxDBGrid` (+ `TFDMemTable`/`TDataSource` via `TDesenhoGrade` ou query FireDAC) | Mesmas colunas, títulos e larguras; zebrado Jurunense |
+| `TppReport` / pipelines ReportBuilder | mantidos no `.dfm` | DANFE NFC-e, Relatório de Vendas, TV8, gerenciais NFC-e |
 | `TcxButton` (DevExpress) | `TBitBtn`; no login, `TSpeedButton` plano com a imagem da ação | Login: mesma imagem 48x48 do `cxImageList1` |
 | `TPesquisarEditButton` (WinThor) | `TLabel` + `TEdit` (código) + `TSpeedButton` "..." + `TEdit` (descrição) | Mesmas posições do componente original |
 | `TdxPNGImage` | `TPngImage` | |
@@ -70,7 +71,11 @@ Também foram retirados: o botão e o menu de desenvolvedor, memos ocultos de de
 | `frmItensPedido` (ufrmItensPedido) – I Itens do pedido | `uPDV.UI.ItensPedido` | Só consulta: filial, tipo de entrega, filial de retirada, produto, preço, quantidade e data de entrega do pedido (SELECT do .dfm original); Esc fecha |
 | `frmFormaPagtoPedido` (ufrmFormaPagtoPedido) – O Forma de pagamento do pedido | `uPDV.UI.FormaPagtoPedido` | Só consulta: PCPRESTPEDIDO + PCCOB (cobrança, parcelas, vencimento, valor); Esc fecha |
 | `frmClienteBALCAO` (ufrmClienteBALCAO) – B Dados Cliente Consumidor Final | `uPDV.UI.ClienteBalcao` | Só cliente 1, 2 ou 3. Razão social e CPF/CNPJ obrigatórios (dígito conferido), grava PCVENDACONSUM do TV7 (e do TV8 se já existir); Enter passa de campo. O PCVENDACONSUM local (destinatário da NFC-e) entra com a NFC-e |
-| `frmReimpressaoVendaAssistida` – menu "Reimpressão da Venda Assistida" | `uPDV.UI.ReimpressaoVA` | Número do pedido + Enter confere o pedido (TV7/TV1, posição F ou M) com as mensagens do 2030; C pesquisa preço; Esc fecha. A reimpressão em si (cupom RI, relatório TV8, comprovante de pagamento) depende da NFC-e e da impressora e ainda só avisa |
+| `frmReimpressaoVendaAssistida` – menu "Reimpressão da Venda Assistida" | `uPDV.UI.ReimpressaoVA` | Número do pedido + Enter confere o pedido (TV7/TV1, posição F ou M); imprime relatório TV8 (`uPDV.UI.ReportsTV8`); cupom RI NFC-e e comprovante ainda pendentes; C pesquisa preço; Esc fecha |
+| `ufrmRelatorioVendas` – menu "Vendas do caixa" | `uPDV.UI.RelatorioVendas` | Por vendas / por contas a receber; reports `ppReport1/2/3` + `ppTermico`; Oracle SELECT; senha supervisor na impressão; off-line bloqueia |
+| `uFrmDanfe` – DANFE NFC-e | `uPDV.UI.Danfe` | Bobina/A4/cancelamento (reports RB); QR via ACBrDelphiZXing; chamado após emissão se `[NFCe] ImprimirDANFE=S` |
+| (reports) `ppRelatorioTV8` / A4 | `uPDV.UI.ReportsTV8` | Extraídos de `fVendaAssistida.dfm` |
+| (reports) `ppRelatoriosNFCE` / A4 | `uPDV.UI.ReportsNFCe` | Extraídos de `Unt00001.dfm`; prontos para o Controle NFC-e |
 | `frm00102` (Unt00102) – P Localizar Produto | `uPDV.UI.LocalizarProduto` | Descrição (`edDESCRICAO`) ou código (`Edit1`) + Enter pesquisa; Enter na grade devolve o código de barras ao campo da venda; Esc fecha. O `TFnpNumericEdit` da região virou `TEdit` numérico. O form herdava de `ThrdBase` e virou `TForm` com a fonte da base |
 | `frm00100` (Unt00100) – C pesquisa de preço | `uPDV.UI.PesquisaPreco` | Código + Enter mostra descrição, embalagem, unidade, qt. por caixa e preço, com a foto do produto ou o logo da loja; Esc fecha. O DFM vem de `2030-eng-reversa\fontes` (não existe em `Rotina2030_v36-main`) |
 | `frmItemPedido` (ufrmItemPedido) – F7 Produtos Confirmados | `uPDV.UI.ProdutosConfirmados` | Só consulta: itens da venda atual do último para o primeiro (Item, Cód. barra, Cód. prod., Descrição, Embalagem, QT, PVENDA); Esc ou R fecha |

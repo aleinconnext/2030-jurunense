@@ -96,7 +96,7 @@ Código: `uPDV.Servico.NFCe` + `[NFCe]` no `.ini` + telas Config/Controle; com `
 | # | Item | Critério de pronto |
 |---|------|--------------------|
 | 3.1 | Config ACBrNFe no .ini (sem versionar certificado) | ✅ estrutura; emite quando A1+CSC forem preenchidos |
-| 3.2 | Emissão no fechamento + DANFE + contingência | ✅ emissão/gravação CHAVE; DANFE/contingência parcial |
+| 3.2 | Emissão no fechamento + DANFE + contingência | ✅ emissão/gravação CHAVE; DANFE bobina ligado (`ImprimirDANFE=S`); contingência parcial |
 | 3.3 | PCVENDACONSUM local; F4 Controle NFC-e; cancelamento | ✅ consumidor + lista F4; cancelar/inutilizar pendente |
 | 3.4 | Impressão comprovantes (sangria/suprimento/reimpressão VA) | Pendente |
 

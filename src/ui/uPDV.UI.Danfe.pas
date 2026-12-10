@@ -511,8 +511,8 @@ implementation
 {$R *.dfm}
 
 uses
-  ACBrNFe, ACBrNFe.Classes, pcnConversao, pcnConversaoNFe, ACBrDelphiZXingQRCode,
-  ppTypes;
+  ACBrBase, ACBrNFe, ACBrNFeNotasFiscais, ACBrNFe.Classes, ACBrDFe.Conversao,
+  pcnConversaoNFe, ACBrDelphiZXingQRCode, ppTypes;
 
 function SoDigitos(const S: string): string;
 var
@@ -644,160 +644,161 @@ end;
 procedure TFrmDanfe.PreencherDoXml(const AXmlPath: string; const AContexto: TContextoPDV;
   const AVenda: TVendaBalcao; const ADados: TResultadoNFCe);
 var
-  NFe: TACBrNFe;
+  NFeComp: TACBrNFe;
   Nota: NotaFiscal;
-  Ide: IdeNFe;
-  Emit: Emit;
-  Dest: Dest;
-  Det: DetCollectionItem;
-  Pag: TpagCollectionItem;
+  ItemDet: TDetCollectionItem;
+  ItemPag: TpagCollectionItem;
   I: Integer;
   Endereco: string;
-  TotProd, TotDesc, TotOutro, TotNota: Currency;
+  TotProd, TotDesc, TotOutro, TotNota, VlTroco: Currency;
 begin
   LimparDatasets;
-  NFe := TACBrNFe.Create(nil);
+  VlTroco := 0;
+  for I := 0 to High(AVenda.Pagamentos) do
+    VlTroco := VlTroco + AVenda.Pagamentos[I].Troco;
+
+  NFeComp := TACBrNFe.Create(nil);
   try
-    NFe.NotasFiscais.Clear;
-    NFe.NotasFiscais.LoadFromFile(AXmlPath, False);
-    if NFe.NotasFiscais.Count = 0 then
+    NFeComp.NotasFiscais.Clear;
+    NFeComp.NotasFiscais.LoadFromFile(AXmlPath, False);
+    if NFeComp.NotasFiscais.Count = 0 then
       raise Exception.Create('Não foi possível ler o XML da NFC-e.');
-    Nota := NFe.NotasFiscais.Items[0];
-    Ide := Nota.NFe.Ide;
-    Emit := Nota.NFe.Emit;
-    Dest := Nota.NFe.Dest;
+    Nota := NFeComp.NotasFiscais.Items[0];
 
-    Endereco := Format('%s, %s, %s, %s-%s',
-      [Emit.EnderEmit.xLgr, Emit.EnderEmit.nro, Emit.EnderEmit.xBairro,
-       Emit.EnderEmit.xMun, Emit.EnderEmit.UF]);
-
-    cds_ide.Append;
-    if Assigned(cds_ide.FindField('emit_CNPJ')) then
-      cds_ide.FieldByName('emit_CNPJ').AsString := SoDigitos(Emit.CNPJCPF);
-    if Assigned(cds_ide.FindField('emit_xNome')) then
-      cds_ide.FieldByName('emit_xNome').AsString := Emit.xNome;
-    if Assigned(cds_ide.FindField('emit_xFant')) then
-      cds_ide.FieldByName('emit_xFant').AsString := Emit.xFant;
-    if Assigned(cds_ide.FindField('emit_endereco')) then
-      cds_ide.FieldByName('emit_endereco').AsString := Endereco;
-    if Assigned(cds_ide.FindField('emit_fone')) then
-      cds_ide.FieldByName('emit_fone').AsString := Emit.EnderEmit.fone;
-    if Assigned(cds_ide.FindField('emit_IE')) then
-      cds_ide.FieldByName('emit_IE').AsString := Emit.IE;
-    if Assigned(cds_ide.FindField('infNFeSupl_qrCode')) then
-      cds_ide.FieldByName('infNFeSupl_qrCode').AsString := Nota.NFe.infNFeSupl.qrCode;
-    if Assigned(cds_ide.FindField('infNFe_ID')) then
-      cds_ide.FieldByName('infNFe_ID').AsString := ADados.Chave;
-    if Assigned(cds_ide.FindField('nNF')) then
-      cds_ide.FieldByName('nNF').AsString := IntToStr(Ide.nNF);
-    if Assigned(cds_ide.FindField('serie')) then
-      cds_ide.FieldByName('serie').AsString := IntToStr(Ide.serie);
-    if Assigned(cds_ide.FindField('dEmi')) then
-      cds_ide.FieldByName('dEmi').AsDateTime := Ide.dEmi;
-    if Assigned(cds_ide.FindField('numero')) then
-      cds_ide.FieldByName('numero').AsString :=
-        Format('NFC-e nº %d Série %d', [Ide.nNF, Ide.serie]);
-    if Assigned(cds_ide.FindField('procNFe_nProt')) then
-      cds_ide.FieldByName('procNFe_nProt').AsString := ADados.Protocolo;
-    if Assigned(cds_ide.FindField('Montado_Protocolo')) then
-      cds_ide.FieldByName('Montado_Protocolo').AsString :=
-        'Protocolo de autorização ' + ADados.Protocolo;
-    if Assigned(cds_ide.FindField('Montado_DhAutorizacao')) then
-      cds_ide.FieldByName('Montado_DhAutorizacao').AsString :=
-        'Data autorização ' + FormatDateTime('dd/mm/yyyy hh:nn:ss', Now);
-    if Assigned(cds_ide.FindField('Montado_Ambiente')) then
+    with Nota.NFe do
     begin
-      if Ide.tpAmb = taHomologacao then
-        cds_ide.FieldByName('Montado_Ambiente').AsString :=
-          'EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO – SEM VALOR FISCAL'
-      else
-        cds_ide.FieldByName('Montado_Ambiente').AsString := '';
-    end;
-    if Assigned(cds_ide.FindField('pag_vTroco')) then
-      cds_ide.FieldByName('pag_vTroco').AsFloat := AVenda.Troco;
-    if Assigned(cds_ide.FindField('dadosconsumidor')) then
-    begin
-      if Trim(Dest.xNome) = '' then
-        cds_ide.FieldByName('dadosconsumidor').AsString := 'CONSUMIDOR NÃO IDENTIFICADO'
-      else
-        cds_ide.FieldByName('dadosconsumidor').AsString :=
-          Format('CONSUMIDOR - %s %s', [Dest.CNPJCPF, Dest.xNome]);
-    end;
-    if Assigned(cds_ide.FindField('Dest_CNPJCPF')) then
-      cds_ide.FieldByName('Dest_CNPJCPF').AsString := Dest.CNPJCPF;
-    if Assigned(cds_ide.FindField('Dest_xNome')) then
-      cds_ide.FieldByName('Dest_xNome').AsString := Dest.xNome;
-    if Assigned(cds_ide.FindField('infAdic_infCpl')) then
-      cds_ide.FieldByName('infAdic_infCpl').AsString := Trim(AVenda.Obs);
-    if Assigned(cds_ide.FindField('InfContribuinte')) then
-      cds_ide.FieldByName('InfContribuinte').AsString :=
-        Format('Cx: %d Op: %s', [AContexto.Parametros.NumCx, AContexto.Operador.Nome]);
-    cds_ide.Post;
+      Endereco := Format('%s, %s, %s, %s-%s',
+        [Emit.EnderEmit.xLgr, Emit.EnderEmit.nro, Emit.EnderEmit.xBairro,
+         Emit.EnderEmit.xMun, Emit.EnderEmit.UF]);
 
-    TotProd := 0;
-    TotDesc := 0;
-    TotOutro := 0;
-    for I := 0 to Nota.NFe.Det.Count - 1 do
-    begin
-      Det := Nota.NFe.Det.Items[I];
-      cds_det.Append;
-      if Assigned(cds_det.FindField('prod_cProd')) then
-        cds_det.FieldByName('prod_cProd').AsString := Det.Prod.cProd;
-      if Assigned(cds_det.FindField('prod_cEAN')) then
-        cds_det.FieldByName('prod_cEAN').AsString := Det.Prod.cEAN;
-      if Assigned(cds_det.FindField('prod_xProd')) then
-        cds_det.FieldByName('prod_xProd').AsString := Det.Prod.xProd;
-      if Assigned(cds_det.FindField('prod_uCom')) then
-        cds_det.FieldByName('prod_uCom').AsString := Det.Prod.uCom;
-      if Assigned(cds_det.FindField('prod_qCom')) then
-        cds_det.FieldByName('prod_qCom').AsFloat := Det.Prod.qCom;
-      if Assigned(cds_det.FindField('prod_vUnCom')) then
-        cds_det.FieldByName('prod_vUnCom').AsFloat := Det.Prod.vUnCom;
-      if Assigned(cds_det.FindField('prod_vProd')) then
-        cds_det.FieldByName('prod_vProd').AsFloat := Det.Prod.vProd;
-      if Assigned(cds_det.FindField('vDesc')) then
-        cds_det.FieldByName('vDesc').AsFloat := Det.Prod.vDesc;
-      if Assigned(cds_det.FindField('vOutro')) then
-        cds_det.FieldByName('vOutro').AsFloat := Det.Prod.vOutro;
-      if Assigned(cds_det.FindField('prod_nItem')) then
-        cds_det.FieldByName('prod_nItem').AsInteger := Det.Prod.nItem;
-      if Assigned(cds_det.FindField('prod_item')) then
-        cds_det.FieldByName('prod_item').AsString := IntToStr(Det.Prod.nItem);
-      cds_det.Post;
-      TotProd := TotProd + Det.Prod.vProd;
-      TotDesc := TotDesc + Det.Prod.vDesc;
-      TotOutro := TotOutro + Det.Prod.vOutro;
+      cds_ide.Append;
+      if Assigned(cds_ide.FindField('emit_CNPJ')) then
+        cds_ide.FieldByName('emit_CNPJ').AsString := SoDigitos(Emit.CNPJCPF);
+      if Assigned(cds_ide.FindField('emit_xNome')) then
+        cds_ide.FieldByName('emit_xNome').AsString := Emit.xNome;
+      if Assigned(cds_ide.FindField('emit_xFant')) then
+        cds_ide.FieldByName('emit_xFant').AsString := Emit.xFant;
+      if Assigned(cds_ide.FindField('emit_endereco')) then
+        cds_ide.FieldByName('emit_endereco').AsString := Endereco;
+      if Assigned(cds_ide.FindField('emit_fone')) then
+        cds_ide.FieldByName('emit_fone').AsString := Emit.EnderEmit.fone;
+      if Assigned(cds_ide.FindField('emit_IE')) then
+        cds_ide.FieldByName('emit_IE').AsString := Emit.IE;
+      if Assigned(cds_ide.FindField('infNFeSupl_qrCode')) then
+        cds_ide.FieldByName('infNFeSupl_qrCode').AsString := infNFeSupl.qrCode;
+      if Assigned(cds_ide.FindField('infNFe_ID')) then
+        cds_ide.FieldByName('infNFe_ID').AsString := ADados.Chave;
+      if Assigned(cds_ide.FindField('nNF')) then
+        cds_ide.FieldByName('nNF').AsString := IntToStr(Ide.nNF);
+      if Assigned(cds_ide.FindField('serie')) then
+        cds_ide.FieldByName('serie').AsString := IntToStr(Ide.serie);
+      if Assigned(cds_ide.FindField('dEmi')) then
+        cds_ide.FieldByName('dEmi').AsDateTime := Ide.dEmi;
+      if Assigned(cds_ide.FindField('numero')) then
+        cds_ide.FieldByName('numero').AsString :=
+          Format('NFC-e nº %d Série %d', [Ide.nNF, Ide.serie]);
+      if Assigned(cds_ide.FindField('procNFe_nProt')) then
+        cds_ide.FieldByName('procNFe_nProt').AsString := ADados.Protocolo;
+      if Assigned(cds_ide.FindField('Montado_Protocolo')) then
+        cds_ide.FieldByName('Montado_Protocolo').AsString :=
+          'Protocolo de autorização ' + ADados.Protocolo;
+      if Assigned(cds_ide.FindField('Montado_DhAutorizacao')) then
+        cds_ide.FieldByName('Montado_DhAutorizacao').AsString :=
+          'Data autorização ' + FormatDateTime('dd/mm/yyyy hh:nn:ss', Now);
+      if Assigned(cds_ide.FindField('Montado_Ambiente')) then
+      begin
+        if Ide.tpAmb = taHomologacao then
+          cds_ide.FieldByName('Montado_Ambiente').AsString :=
+            'EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO – SEM VALOR FISCAL'
+        else
+          cds_ide.FieldByName('Montado_Ambiente').AsString := '';
+      end;
+      if Assigned(cds_ide.FindField('pag_vTroco')) then
+        cds_ide.FieldByName('pag_vTroco').AsFloat := VlTroco;
+      if Assigned(cds_ide.FindField('dadosconsumidor')) then
+      begin
+        if Trim(Dest.xNome) = '' then
+          cds_ide.FieldByName('dadosconsumidor').AsString := 'CONSUMIDOR NÃO IDENTIFICADO'
+        else
+          cds_ide.FieldByName('dadosconsumidor').AsString :=
+            Format('CONSUMIDOR - %s %s', [Dest.CNPJCPF, Dest.xNome]);
+      end;
+      if Assigned(cds_ide.FindField('Dest_CNPJCPF')) then
+        cds_ide.FieldByName('Dest_CNPJCPF').AsString := Dest.CNPJCPF;
+      if Assigned(cds_ide.FindField('Dest_xNome')) then
+        cds_ide.FieldByName('Dest_xNome').AsString := Dest.xNome;
+      if Assigned(cds_ide.FindField('infAdic_infCpl')) then
+        cds_ide.FieldByName('infAdic_infCpl').AsString := Trim(AVenda.Obs);
+      if Assigned(cds_ide.FindField('InfContribuinte')) then
+        cds_ide.FieldByName('InfContribuinte').AsString :=
+          Format('Cx: %d Op: %s', [AContexto.Parametros.NumCx, AContexto.Operador.Nome]);
+      cds_ide.Post;
+
+      TotProd := 0;
+      TotDesc := 0;
+      TotOutro := 0;
+      for I := 0 to Det.Count - 1 do
+      begin
+        ItemDet := Det.Items[I];
+        cds_det.Append;
+        if Assigned(cds_det.FindField('prod_cProd')) then
+          cds_det.FieldByName('prod_cProd').AsString := ItemDet.Prod.cProd;
+        if Assigned(cds_det.FindField('prod_cEAN')) then
+          cds_det.FieldByName('prod_cEAN').AsString := ItemDet.Prod.cEAN;
+        if Assigned(cds_det.FindField('prod_xProd')) then
+          cds_det.FieldByName('prod_xProd').AsString := ItemDet.Prod.xProd;
+        if Assigned(cds_det.FindField('prod_uCom')) then
+          cds_det.FieldByName('prod_uCom').AsString := ItemDet.Prod.uCom;
+        if Assigned(cds_det.FindField('prod_qCom')) then
+          cds_det.FieldByName('prod_qCom').AsFloat := ItemDet.Prod.qCom;
+        if Assigned(cds_det.FindField('prod_vUnCom')) then
+          cds_det.FieldByName('prod_vUnCom').AsFloat := ItemDet.Prod.vUnCom;
+        if Assigned(cds_det.FindField('prod_vProd')) then
+          cds_det.FieldByName('prod_vProd').AsFloat := ItemDet.Prod.vProd;
+        if Assigned(cds_det.FindField('vDesc')) then
+          cds_det.FieldByName('vDesc').AsFloat := ItemDet.Prod.vDesc;
+        if Assigned(cds_det.FindField('vOutro')) then
+          cds_det.FieldByName('vOutro').AsFloat := ItemDet.Prod.vOutro;
+        if Assigned(cds_det.FindField('prod_nItem')) then
+          cds_det.FieldByName('prod_nItem').AsInteger := I + 1;
+        if Assigned(cds_det.FindField('prod_item')) then
+          cds_det.FieldByName('prod_item').AsString := IntToStr(I + 1);
+        cds_det.Post;
+        TotProd := TotProd + ItemDet.Prod.vProd;
+        TotDesc := TotDesc + ItemDet.Prod.vDesc;
+        TotOutro := TotOutro + ItemDet.Prod.vOutro;
+      end;
+
+      for I := 0 to pag.Count - 1 do
+      begin
+        ItemPag := pag.Items[I];
+        cds_pag.Append;
+        if Assigned(cds_pag.FindField('tPag')) then
+          cds_pag.FieldByName('tPag').AsString := FormaPagamentoToDescricao(ItemPag.tPag, '');
+        if Assigned(cds_pag.FindField('vPag')) then
+          cds_pag.FieldByName('vPag').AsFloat := ItemPag.vPag;
+        cds_pag.Post;
+      end;
+
+      TotNota := Total.ICMSTot.vNF;
+      cds_total.Append;
+      if Assigned(cds_total.FindField('vProd')) then
+        cds_total.FieldByName('vProd').AsFloat := TotProd;
+      if Assigned(cds_total.FindField('vDesc')) then
+        cds_total.FieldByName('vDesc').AsFloat := TotDesc;
+      if Assigned(cds_total.FindField('vOutro')) then
+        cds_total.FieldByName('vOutro').AsFloat := TotOutro;
+      if Assigned(cds_total.FindField('vNF')) then
+        cds_total.FieldByName('vNF').AsFloat := TotNota;
+      cds_total.Post;
+
+      GerarQrCode(infNFeSupl.qrCode);
+      if Trim(infNFeSupl.qrCode) = '' then
+        GerarQrCode(ADados.QRCode);
     end;
-
-    for I := 0 to Nota.NFe.pag.Count - 1 do
-    begin
-      Pag := Nota.NFe.pag.Items[I];
-      cds_pag.Append;
-      if Assigned(cds_pag.FindField('tPag')) then
-        cds_pag.FieldByName('tPag').AsString := FormaPagamentoToStr(Pag.tPag);
-      if Assigned(cds_pag.FindField('vPag')) then
-        cds_pag.FieldByName('vPag').AsFloat := Pag.vPag;
-      cds_pag.Post;
-    end;
-
-    TotNota := Nota.NFe.Total.ICMSTot.vNF;
-    cds_total.Append;
-    if Assigned(cds_total.FindField('vProd')) then
-      cds_total.FieldByName('vProd').AsFloat := TotProd;
-    if Assigned(cds_total.FindField('vDesc')) then
-      cds_total.FieldByName('vDesc').AsFloat := TotDesc;
-    if Assigned(cds_total.FindField('vOutro')) then
-      cds_total.FieldByName('vOutro').AsFloat := TotOutro;
-    if Assigned(cds_total.FindField('vNF')) then
-      cds_total.FieldByName('vNF').AsFloat := TotNota;
-    cds_total.Post;
-
-    GerarQrCode(Nota.NFe.infNFeSupl.qrCode);
-    if Trim(Nota.NFe.infNFeSupl.qrCode) = '' then
-      GerarQrCode(ADados.QRCode);
     CopiarQrParaReports;
   finally
-    NFe.Free;
+    NFeComp.Free;
   end;
 end;
 
