@@ -36,9 +36,9 @@ Cobranças elegíveis: `COBRANCA.CARTEIRADIGITAL = 'S'` (ex.: `CODCOB=PIX`, `COD
 
 | Método | Rota |
 |--------|------|
-| Token | OAuth `grant_type` + `username`/`password`/`client_id`/`client_secret` → `access_token` |
-| Carteiras | `GET api/v2/payment/link/methods/availables` |
-| Criar link/QR | `POST api/v2/payment/link` |
+| Token | URL em `HUBTOKEN` (RAC `.../connect/token`); OAuth `grant_type=password` + user/pass/client → `access_token` |
+| Carteiras | `GET api/v2/payment/link/methods/availables` (pode 404 no ambiente atual) |
+| Criar link/QR | `POST api/v2/payment/link` com `amount`, `currency=BRL`, `paymentMethod`, `externalBusinessUnitId`, `externalPosId`, `externalTransactionId` (sem `.`) |
 | Status | `GET api/v2/payment/link/{externalBusinessUnitId}/pos/{externalPosId}/transaction/{processorTransactionId}` |
 | Estorno | `POST api/v2/payment/refund` |
 | Auxiliar | `/api/pagamentopix/v1/` (`paymentLink`, `paymentInvoice/pdf`) |

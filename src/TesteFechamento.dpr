@@ -49,6 +49,9 @@ var
   CodFunc: Integer;
   Senha: string;
   Impressora: string;
+  Barras: TArray<string>;
+  I: Integer;
+  NItens: Integer;
 begin
   try
     Application.Initialize;
@@ -56,13 +59,14 @@ begin
     CodFunc := 50;
     Senha := 'SEV2018';
     Impressora := 'Tanca TP-620';
-    { SOIMPRESSAO = só reimprime DANFE simulado (sem gravar venda).
-      Uso: TesteFechamento.exe SOIMPRESSAO [impressora] }
+    { SOIMPRESSAO = só imprime DANFE simulado (sem gravar venda).
+      Uso: TesteFechamento.exe SOIMPRESSAO [impressora]
+      Monta 4 itens reais do Firebird e manda para a térmica. }
     if (ParamCount >= 1) and SameText(ParamStr(1), 'SOIMPRESSAO') then
     begin
       if ParamCount >= 2 then
         Impressora := ParamStr(2);
-      Writeln('=== So impressao DANFE simulado ===');
+      Writeln('=== So impressao DANFE simulado (4 itens) ===');
       Writeln('Ini: ', ExtractFilePath(ParamStr(0)) + 'PDV2030.ini');
       Config := TPDVConfig.Create(ExtractFilePath(ParamStr(0)) + 'PDV2030.ini');
       Config.Carregar;
@@ -77,21 +81,41 @@ begin
         end;
         Cad := TRepoCadastros.Create(Conexoes);
         try
-          if not Cad.BuscarProduto(CodBarra, Contexto.Parametros.CodFilial,
-            Cad.RegiaoPadrao, Prod) then
-            raise Exception.Create('Produto nao encontrado para simular DANFE.');
+          Barras := TArray<string>.Create(
+            '7899589830886',   { AGUARRAS 900ML }
+            '7891009798400',   { MARTELETE SKIL }
+            '7891009833293',   { SERRA CIRCULAR }
+            '7899425573595');  { MOTOBOMBA }
           Venda := Default(TVendaBalcao);
           Venda.CodCli := 1;
-          Venda.CodVend := 103;
+          Venda.CodVend := Contexto.Parametros.CodVendedor;
+          if Venda.CodVend <= 0 then
+            Venda.CodVend := 103;
           Venda.CodPlPag := 1;
           Venda.CodCob := 'D';
+          Venda.NumRegiao := Cad.RegiaoPadrao;
           Venda.HoraInicio := Now;
-          Item := Default(TItemVenda);
-          Item.Produto := Prod;
-          Item.Qtde := 1;
-          Item.Total := Prod.PVenda;
-          SetLength(Venda.Itens, 1);
-          Venda.Itens[0] := Item;
+          SetLength(Venda.Itens, 0);
+          for I := 0 to High(Barras) do
+          begin
+            if not Cad.BuscarProduto(Barras[I], Contexto.Parametros.CodFilial,
+              Cad.RegiaoPadrao, Prod) then
+            begin
+              Writeln('Ignorado (sem preco/regiao): ', Barras[I]);
+              Continue;
+            end;
+            Item := Default(TItemVenda);
+            Item.Produto := Prod;
+            Item.Qtde := 1;
+            Item.Total := Prod.PVenda;
+            NItens := Length(Venda.Itens);
+            SetLength(Venda.Itens, NItens + 1);
+            Venda.Itens[NItens] := Item;
+            Writeln(Format('Item %d: %d %s R$ %s',
+              [NItens + 1, Prod.CodProd, Prod.Descricao, FormatFloat(',0.00', Prod.PVenda)]));
+          end;
+          if Length(Venda.Itens) = 0 then
+            raise Exception.Create('Nenhum produto valido para simular o DANFE.');
           Pag := Default(TPagamentoVenda);
           Pag.CodCob := 'D';
           Pag.Descricao := 'DINHEIRO';
@@ -99,9 +123,10 @@ begin
           Pag.ValorEntregue := Venda.Total;
           SetLength(Venda.Pagamentos, 1);
           Venda.Pagamentos[0] := Pag;
-          Writeln('Impressora: ', Impressora);
+          Writeln(Format('Total: R$ %s | Impressora: %s',
+            [FormatFloat(',0.00', Venda.Total), Impressora]));
           TFrmDanfe.ImprimirSimuladoBobina(Config, Contexto, Venda, 128560, Impressora);
-          Writeln('DANFE: job reenviado (layout ajustado).');
+          Writeln('DANFE: job enviado com ', Length(Venda.Itens), ' itens.');
         finally
           Cad.Free;
         end;

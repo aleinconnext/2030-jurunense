@@ -32,7 +32,8 @@ uses
   uPDV.UI.PesquisaPreco, uPDV.UI.ProdutosConfirmados, uPDV.UI.ValorCaixa, uPDV.UI.Sangria, uPDV.UI.Suprimento,
   uPDV.UI.CaixaSuspenso, uPDV.Servico.Login, uPDV.Repo.Importacao, uPDV.Repo.Exportacao, uPDV.UI.Importacao,
   uPDV.Repo.PedidoVA, uPDV.UI.ReimpressaoVA, uPDV.UI.Autorizacao, uPDV.UI.EscolherCarga,
-  uPDV.UI.ConfigNFCe, uPDV.UI.ControleNFCe, uPDV.UI.Parametros, uPDV.UI.RelatorioVendas;
+  uPDV.UI.ConfigNFCe, uPDV.UI.ControleNFCe, uPDV.UI.Parametros, uPDV.UI.RelatorioVendas,
+  Vcl.Imaging.pngimage;
 
 type
   TFrmPrincipal = class(TForm)
