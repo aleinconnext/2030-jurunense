@@ -32,3 +32,7 @@ __pycache__/
 
 # Referência local do 2030 (árvore grande); não versionar. Os demais docs/*.md entram no git.
 /docs/Rotina2030_v36-main/
+
+# Binários / dumps do PCINF2030 (GitHub limita a 100 MB; não versionar)
+*.BIN
+/docs/39.00.00.048_PCINF2030MG/
