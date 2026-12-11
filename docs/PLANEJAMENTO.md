@@ -81,7 +81,7 @@ artefatos bloqueantes.
 | # | Item | Critério de pronto | Bloqueio |
 |---|------|--------------------|----------|
 | 2.1 | Corrigir bugs encontrados na Fase 1 (um PR por tema) | Compila limpo; reteste do fluxo quebrado | ~~Fase 1~~ VERSAOROTINA + NUMTRANSITEM feitos |
-| 2.2 | F5 restante: PCFILIAL→PARAMETRO, PCCest, DOTZ/POS, PCLIMCREDCOB, PCESTCRCOMPENSACAO | Flags ATUALIZA* cobertas ou documentadas como fora | — |
+| 2.2 | F5 restante: PCFILIAL→PARAMETRO, PCCest, DOTZ/POS, PCLIMCREDCOB, PCESTCRCOMPENSACAO | ✅ CEST/DOTZ/LimCred/POS + Hub; falta FILIAL completo e PCESTCRCOMPENSACAO | — |
 | 2.3 | Venda assistida: V validar RI, M modificar, T lote (só o que o v36 exige no fluxo Jurunense) | Telas do v36; funções fora de escopo desabilitadas no lugar | — |
 
 H touch / Y MyShop: só se a loja usar; senão permanecem desabilitados.
@@ -97,8 +97,8 @@ Código: `uPDV.Servico.NFCe` + `[NFCe]` no `.ini` + telas Config/Controle; com `
 |---|------|--------------------|
 | 3.1 | Config ACBrNFe no .ini (sem versionar certificado) | ✅ estrutura; emite quando A1+CSC forem preenchidos |
 | 3.2 | Emissão no fechamento + DANFE + contingência | ✅ emissão/gravação CHAVE; DANFE bobina ligado (`ImprimirDANFE=S`); contingência parcial |
-| 3.3 | PCVENDACONSUM local; F4 Controle NFC-e; cancelamento | ✅ consumidor + lista F4; cancelar/inutilizar pendente |
-| 3.4 | Impressão comprovantes (sangria/suprimento/reimpressão VA) | Pendente |
+| 3.3 | PCVENDACONSUM local; F4 Controle NFC-e; cancelamento | ✅ consumidor + F4 (listas, cancelar/inutilizar ACBr, estorno PIX) |
+| 3.4 | Impressão comprovantes (sangria/suprimento/reimpressão VA) | ✅ J/O na impressora Windows; VA TV8 + senha supervisor |
 
 ---
 

@@ -46,6 +46,12 @@ type
     function NotasPendentes(ADataIni, ADataFim: TDate): TArray<Integer>;
     { Notas do dia sem CHAVENFCE (pendentes de emissão/reenvio SEFAZ) — base do F4. }
     function NotasSemChaveNFCe(AData: TDate): TArray<Integer>;
+    { Notas do dia com CHAVENFCE (autorizadas) — cancelamento no F4. }
+    function NotasComChaveNFCe(AData: TDate): TArray<Integer>;
+    { Chave/protocolo da nota para evento de cancelamento. }
+    function DadosNFCeNota(ANumNota: Integer; out AChave, AProtocolo: string): Boolean;
+    { Marca cancelamento local após evento SEFAZ aceito. }
+    procedure MarcarCanceladaNFCe(ANumNota: Integer; const AProtocoloCancel: string);
     { Pagamentos Hub/PIX da nota (para estorno). }
     function PagamentosDigitais(ANumNota: Integer): TPagamentosVenda;
   end;
@@ -167,6 +173,20 @@ const
     '   AND DTCANCEL IS NULL AND CONDVENDA = 1 AND ESPECIE = ''NF'' ' +
     '   AND (CHAVENFCE IS NULL OR TRIM(CHAVENFCE) = '''') ' +
     ' ORDER BY NUMNOTA';
+
+  SQL_COM_CHAVE =
+    'SELECT NUMNOTA FROM NFSAID ' +
+    ' WHERE DTSAIDA BETWEEN :DTINI AND :DTFIM ' +
+    '   AND DTCANCEL IS NULL AND CONDVENDA = 1 AND ESPECIE = ''NF'' ' +
+    '   AND CHAVENFCE IS NOT NULL AND TRIM(CHAVENFCE) <> '''' ' +
+    ' ORDER BY NUMNOTA';
+
+  SQL_DADOS_NFCE =
+    'SELECT CHAVENFCE, PROTOCOLONFCE FROM NFSAID WHERE NUMNOTA = :NUMNOTA';
+
+  SQL_CANCELAR_NFCE =
+    'UPDATE NFSAID SET DTCANCEL = CURRENT_TIMESTAMP, SITUACAONFCE = ''101'', ' +
+    '       PROTOCOLONFCE = COALESCE(:PROTOCOLO, PROTOCOLONFCE) WHERE NUMNOTA = :NUMNOTA';
 
 constructor TRepoVendaLocal.Create(AConexoes: TConexoes);
 begin
@@ -660,6 +680,71 @@ begin
     begin
       Result := Result + [Q.Fields[0].AsInteger];
       Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TRepoVendaLocal.NotasComChaveNFCe(AData: TDate): TArray<Integer>;
+var
+  Q: TFDQuery;
+begin
+  Result := nil;
+  Q := FConexoes.NovaQueryLocal;
+  try
+    Q.SQL.Text := SQL_COM_CHAVE;
+    Q.ParamByName('DTINI').AsDateTime := DateOf(AData);
+    Q.ParamByName('DTFIM').AsDateTime := DateOf(AData) + EncodeTime(23, 59, 59, 0);
+    Q.Open;
+    while not Q.Eof do
+    begin
+      Result := Result + [Q.Fields[0].AsInteger];
+      Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TRepoVendaLocal.DadosNFCeNota(ANumNota: Integer; out AChave, AProtocolo: string): Boolean;
+var
+  Q: TFDQuery;
+begin
+  AChave := '';
+  AProtocolo := '';
+  Result := False;
+  Q := FConexoes.NovaQueryLocal;
+  try
+    Q.SQL.Text := SQL_DADOS_NFCE;
+    Q.ParamByName('NUMNOTA').AsInteger := ANumNota;
+    Q.Open;
+    if Q.IsEmpty then
+      Exit;
+    AChave := Trim(Q.FieldByName('CHAVENFCE').AsString);
+    AProtocolo := Trim(Q.FieldByName('PROTOCOLONFCE').AsString);
+    Result := AChave <> '';
+  finally
+    Q.Free;
+  end;
+end;
+
+procedure TRepoVendaLocal.MarcarCanceladaNFCe(ANumNota: Integer; const AProtocoloCancel: string);
+var
+  Q: TFDQuery;
+begin
+  Q := FConexoes.NovaQueryLocal;
+  try
+    FConexoes.Local.StartTransaction;
+    try
+      Q.SQL.Text := SQL_CANCELAR_NFCE;
+      Q.ParamByName('NUMNOTA').AsInteger := ANumNota;
+      Q.ParamByName('PROTOCOLO').AsString := Copy(Trim(AProtocoloCancel), 1, 20);
+      Q.ExecSQL;
+      FConexoes.Local.Commit;
+    except
+      FConexoes.Local.Rollback;
+      raise;
     end;
   finally
     Q.Free;

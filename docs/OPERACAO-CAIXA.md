@@ -110,13 +110,12 @@ fora o ajuste de `PCESTCRCOMPENSACAO` que o 2030 faz no fim do helper.
 
 No 2030, com NFC-e, sai um relatório gerencial (prc_EmiteRelatorioNFCE 'SANGRIA'/'SUPRIMENTO') com
 `VALOR: R$`, `COO`, data/hora, caixa, caixa fiscal e funcionário, e uma 2ª via quando
-`PARAMETRO.EMITIR2VIASSANGRIA = 'S'`. **Enquanto o PDV novo não emite NFC-e**, o mesmo texto aparece numa
-mensagem depois da gravação, avisando que o comprovante (e a 2ª via, se ligada) ainda não é impresso.
+`PARAMETRO.EMITIR2VIASSANGRIA = 'S'`. No PDV Jurunense o mesmo texto vai para a **impressora padrão do
+Windows** (térmica); com `EMITIR2VIASSANGRIA = S` imprime duas vezes.
 
 ### Fora por enquanto
 
 - ECF (TIPOIMP diferente de 'E'): `PCDOCEMITIDOS`, comandos de sangria/suprimento na impressora fiscal.
-- Senha de supervisor (`SENHASANGSUPR`).
 - `prc_GERAARQUIVO` que o 2030 chama depois de gravar sangria/suprimento quando um parâmetro está ligado.
 - O relatório fiscal do dia que o frm00001 executa ao fechar a tela.
 - O alerta de sangria (frmAlertaSangria, aviso piscante quando o dinheiro passa do limite).

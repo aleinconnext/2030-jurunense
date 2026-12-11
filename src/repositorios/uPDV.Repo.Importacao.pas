@@ -70,6 +70,8 @@ type
     procedure CargaComissaoPlano;
     procedure CargaComissaoRCA;
     procedure CargaPermissao131;
+    { Cargas sempre (como Permissão 131): CEST, DOTZ, limcred cob, equipamento POS. }
+    procedure CargaComplementar;
   public
     constructor Create(AConexoes: TConexoes; const AParametros: TParametrosPDV);
     destructor Destroy; override;
@@ -542,6 +544,24 @@ const
     '   AND PCLIB.CODTABELA = 4 ' +
     '   AND (PCEMPR.CODSETOR = (SELECT CODSETOROPERCX FROM PCCONSUM) ' +
     '        OR PCEMPR.CODSETOR = (SELECT CODSETORFISCALCX FROM PCCONSUM))';
+
+  { ---------------------------------------------------------------- Cargas complementares (sempre) }
+  SQL_ORA_PCLIMCREDCOB =
+    'SELECT CODCLI, CODCOB, NVL(LIMCRED, 0) LIMCRED, NVL(LIMCREDANT, 0) LIMCREDANT, ' +
+    '       DTULTALTERACAO, DTVENCLIMCRED FROM PCLIMCREDCOB';
+
+  SQL_ORA_PCDOTZC =
+    'SELECT CODDOTZ, DTINICIO, DTFINAL, CODFILIAL, CODLOJADOTZ, CODPROMOCAODOTZ, CODPARCEIRODOTZ, ' +
+    '       FATORCONVERSAODOTZ, NOMEEMPRESADOTZ, VALORPONTODOTZ FROM PCDOTZC';
+
+  SQL_ORA_PCCEST =
+    'SELECT CODIGO, CODCEST, DESCRICAOCEST, NCM, CODCONTROLE560 FROM PCCEST';
+
+  SQL_ORA_PCCESTPRODUTO =
+    'SELECT CODCESTPROD, CODSEQCEST, CODPROD, TIPOPROD FROM PCCESTPRODUTO';
+
+  SQL_ORA_PCEQUIPAMENTOPOS =
+    'SELECT CODEQUIPAMENTOPOS, DESCRICAO, NUMEROSERIE, ADIQUIRENTE FROM PCEQUIPAMENTOPOS';
 
 { ============================================================================================ }
 
@@ -1415,6 +1435,19 @@ begin
     'DELETE FROM PCBANCOCAIXA');
 end;
 
+procedure TRepoImportacao.CargaComplementar;
+begin
+  { Unt20001: AtualizaPCDOTZC, PCLIMCREDCOB, CEST e POS — no PDV Jurunense rodam sempre no F5. }
+  Copiar('Limite crédito por cobrança', SQL_ORA_PCLIMCREDCOB, nil, 'PCLIMCREDCOB', mgInserir, '',
+    'DELETE FROM PCLIMCREDCOB');
+  Copiar('DOTZ', SQL_ORA_PCDOTZC, nil, 'PCDOTZC', mgInserir, '', 'DELETE FROM PCDOTZC');
+  Copiar('CEST', SQL_ORA_PCCEST, nil, 'PCCEST', mgInserir, '', 'DELETE FROM PCCEST');
+  Copiar('CEST produto', SQL_ORA_PCCESTPRODUTO, nil, 'PCCESTPRODUTO', mgInserir, '',
+    'DELETE FROM PCCESTPRODUTO');
+  Copiar('Equipamento POS', SQL_ORA_PCEQUIPAMENTOPOS, nil, 'PCEQUIPAMENTOPOS', mgInserir, '',
+    'DELETE FROM PCEQUIPAMENTOPOS');
+end;
+
 function TRepoImportacao.Importar(AProgresso: TProgressoCarga): string;
 begin
   FProgresso := AProgresso;
@@ -1465,6 +1498,7 @@ begin
   Etapa('Comissão por Plano', CargaComissaoPlano);
   Etapa('Comissão por RCA', CargaComissaoRCA);
   Etapa('Permissão 131', CargaPermissao131);
+  Etapa('Complementar (CEST/DOTZ/LimCred/POS)', CargaComplementar);
 
   Result := FErros.Text;
 end;
