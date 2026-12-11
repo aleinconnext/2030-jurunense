@@ -52,6 +52,10 @@ type
 
     ModoSenha: TModoSenha;
     DiasPedidosVA: Integer;
+    { Senha ADM do login F2 (BuscaSenhaADM do 2030; padrão PCINF1979). }
+    SenhaADM: string;
+    { Diretório de atualização da rotina (campo da tela Conf.Senha). }
+    DirAtualizacao: string;
     { Gravado em NFSAID/PCNFSAID/PCPEDC.VERSAOROTINA. O 2030 grava 'PCINF2030MG.BIN <versão>'. }
     VersaoRotina: string;
     NFCe: TConfigNFCe;
@@ -59,6 +63,8 @@ type
     constructor Create(const AArquivo: string);
     class function CarregarPadrao: TPDVConfig;
     procedure Carregar;
+    { Persiste [Oracle] + SenhaADM/DirAtualizacao no .ini (F2 Conf.Senha). }
+    procedure SalvarOracleESenhaADM;
     property Arquivo: string read FArquivo;
   end;
 
@@ -136,6 +142,11 @@ begin
     else
       ModoSenha := msTextoPlano;
     DiasPedidosVA := Ini.ReadInteger('PDV', 'DiasPedidosVA', 30);
+    { Mesmo padrão do BuscaSenhaADM do 2030 (PCINF1979). }
+    SenhaADM := UpperCase(Trim(Ini.ReadString('PDV', 'SenhaADM', 'PCINF1979')));
+    if SenhaADM = '' then
+      SenhaADM := 'PCINF1979';
+    DirAtualizacao := Trim(Ini.ReadString('PDV', 'DirAtualizacao', ''));
     { PCPEDC aceita 40; PCNFSAID só 20 — o gravaonline corta em 20 no INSERT da nota. }
     VersaoRotina := Copy(Ini.ReadString('WinThor', 'VersaoRotina', VERSAO_ROTINA_PADRAO), 1, 40);
 
@@ -157,6 +168,23 @@ begin
       NFCe.PathXML := IncludeTrailingPathDelimiter(ExtractFilePath(FArquivo)) + 'nfce\xml';
     if NFCe.PathPDF = '' then
       NFCe.PathPDF := IncludeTrailingPathDelimiter(ExtractFilePath(FArquivo)) + 'nfce\pdf';
+  finally
+    Ini.Free;
+  end;
+end;
+
+procedure TPDVConfig.SalvarOracleESenhaADM;
+var
+  Ini: TMemIniFile;
+begin
+  Ini := TMemIniFile.Create(FArquivo);
+  try
+    Ini.WriteString('Oracle', 'Banco', OraBanco);
+    Ini.WriteString('Oracle', 'Usuario', OraUsuario);
+    Ini.WriteString('Oracle', 'Senha', OraSenha);
+    Ini.WriteString('PDV', 'SenhaADM', SenhaADM);
+    Ini.WriteString('PDV', 'DirAtualizacao', DirAtualizacao);
+    Ini.UpdateFile;
   finally
     Ini.Free;
   end;

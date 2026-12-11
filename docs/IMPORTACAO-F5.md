@@ -118,12 +118,20 @@ DTINI até hoje.
 - Texto maior que a coluna local é cortado no tamanho da coluna (o 2030 daria erro de conversão).
 - DTOFERTAINI/DTOFERTAFIM vão como data (o 2030 lia texto 'YYYY/MM/DD').
 
-## Fora do primeiro corte (documentado, não importado)
+## Cargas complementares (sempre no F5, como Permissão 131)
 
-- Parâmetros PCFILIAL → PARAMETRO (AtualizaFILIAL; inclui certificado/senhas).
-- PCCest / PCCestProduto.
-- DOTZ (PCDOTZC), adquirente de cartão, equipamento POS.
-- PCLIMCREDCOB.
+| Destino Firebird | Origem Oracle | Observação |
+|---|---|---|
+| PCLIMCREDCOB | PCLIMCREDCOB | Limite de crédito por cobrança |
+| PCDOTZC | PCDOTZC | Programa DOTZ |
+| PCCEST / PCCESTPRODUTO | mesmas | CEST fiscal |
+| PCEQUIPAMENTOPOS | PCEQUIPAMENTOPOS | Equipamento POS |
+| PARAMETRO (Hub) | PCFILIAL | Só bloco Payment Hub / 535 (já no login + F5) |
+
+## Ainda fora / parcial
+
+- Parâmetros PCFILIAL → PARAMETRO completo (AtualizaFILIAL; certificado/senhas — não espelhar segredos).
+- Adquirente de cartão (PCADQUIRENTECARTAO) além do POS.
 - Mensagem de cobrança com descrição maior que 16 caracteres (só faz sentido no ECF).
 - Erro "Qde unit.Embalagem(Venda) zerado ou nulo" do preço por região: aqui a embalagem sem venda por
   embalagem vai com QTUNIT 1.

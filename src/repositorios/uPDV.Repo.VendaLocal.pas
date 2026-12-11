@@ -46,6 +46,14 @@ type
     function NotasPendentes(ADataIni, ADataFim: TDate): TArray<Integer>;
     { Notas do dia sem CHAVENFCE (pendentes de emissão/reenvio SEFAZ) — base do F4. }
     function NotasSemChaveNFCe(AData: TDate): TArray<Integer>;
+    { Notas do dia com CHAVENFCE (autorizadas) — cancelamento no F4. }
+    function NotasComChaveNFCe(AData: TDate): TArray<Integer>;
+    { Chave/protocolo da nota para evento de cancelamento. }
+    function DadosNFCeNota(ANumNota: Integer; out AChave, AProtocolo: string): Boolean;
+    { Marca cancelamento local após evento SEFAZ aceito. }
+    procedure MarcarCanceladaNFCe(ANumNota: Integer; const AProtocoloCancel: string);
+    { Pagamentos Hub/PIX da nota (para estorno). }
+    function PagamentosDigitais(ANumNota: Integer): TPagamentosVenda;
   end;
 
 implementation
@@ -111,16 +119,23 @@ const
   SQL_ZERA_NFBASE =
     'UPDATE NFBASE SET VLBASE = 0, VLICM = 0 WHERE NUMNOTA = :NUMNOTA AND ((PERICM = 0) OR (PERICM IS NULL))';
 
-  { Colunas do upCRECEBER.InsertSQL do 2030 usadas no pagamento sem TEF. }
+  { Colunas do upCRECEBER do 2030 + Payment Hub (NSUPAGDIGITAL / NUMTRANSPAGDIGITAL). }
   SQL_INS_CRECEBER =
     'INSERT INTO CRECEBER (NUMNOTA, PREST, CODCLI, CODFILIAL, NUMCX, CODFUNC, DTEMISSAO, DTVENC, VALOR, ' +
     '  CODCOB, VLAUX, CODVEND, VLTXBOLETO, PERCOM, VLLIQCOM, CODSUP, TEF, POS, QTPARCELAS, PARCELAMENTOTEF, ' +
     '  PRESTTEF, FORMAPGTONOECF, VALORPAGORI, VALORCREDITO, CODCLICC, PERCOM2, PERCOM3, PERCOM4, ' +
-    '  CODUSUR2, CODUSUR3, CODUSUR4, ISENTOTXBOLETO, CODCOBSEFAZ, VLTROCO, VLRTOTDESPESASEJUROS, TXPERM) ' +
+    '  CODUSUR2, CODUSUR3, CODUSUR4, ISENTOTXBOLETO, CODCOBSEFAZ, VLTROCO, VLRTOTDESPESASEJUROS, TXPERM, ' +
+    '  NSUPAGDIGITAL, NUMTRANSPAGDIGITAL, PROCESSADORTRANSPAGDIGITAL) ' +
     'VALUES (:NUMNOTA, :PREST, :CODCLI, :CODFILIAL, :NUMCX, :CODFUNC, :DTEMISSAO, :DTVENC, :VALOR, ' +
     '  :CODCOB, :VLAUX, :CODVEND, 0, :PERCOM, :VALOR, :CODSUP, ''N'', ''N'', 0, ''N'', ' +
     '  0, :FORMAPGTONOECF, :VALOR, 0, 0, 0, 0, 0, ' +
-    '  0, 0, 0, ''N'', :CODCOBSEFAZ, :VLTROCO, 0, 0)';
+    '  0, 0, 0, ''N'', :CODCOBSEFAZ, :VLTROCO, 0, 0, ' +
+    '  :NSUPAGDIGITAL, :NUMTRANSPAGDIGITAL, :PROCESSADORTRANSPAGDIGITAL)';
+
+  SQL_PAG_DIGITAL_NOTA =
+    'SELECT PREST, CODCOB, NSUPAGDIGITAL, NUMTRANSPAGDIGITAL, PROCESSADORTRANSPAGDIGITAL, VALOR ' +
+    '  FROM CRECEBER ' +
+    ' WHERE NUMNOTA = :NUMNOTA AND NUMTRANSPAGDIGITAL IS NOT NULL';
 
   SQL_INS_DETALHECUPOM =
     'INSERT INTO PCDETALHECUPOM (CODFILIAL, NUMCAIXA, NUMCAIXAFISCAL, COO, CCF, GNF, CODCOB, VALORPAGO, ' +
@@ -158,6 +173,20 @@ const
     '   AND DTCANCEL IS NULL AND CONDVENDA = 1 AND ESPECIE = ''NF'' ' +
     '   AND (CHAVENFCE IS NULL OR TRIM(CHAVENFCE) = '''') ' +
     ' ORDER BY NUMNOTA';
+
+  SQL_COM_CHAVE =
+    'SELECT NUMNOTA FROM NFSAID ' +
+    ' WHERE DTSAIDA BETWEEN :DTINI AND :DTFIM ' +
+    '   AND DTCANCEL IS NULL AND CONDVENDA = 1 AND ESPECIE = ''NF'' ' +
+    '   AND CHAVENFCE IS NOT NULL AND TRIM(CHAVENFCE) <> '''' ' +
+    ' ORDER BY NUMNOTA';
+
+  SQL_DADOS_NFCE =
+    'SELECT CHAVENFCE, PROTOCOLONFCE FROM NFSAID WHERE NUMNOTA = :NUMNOTA';
+
+  SQL_CANCELAR_NFCE =
+    'UPDATE NFSAID SET DTCANCEL = CURRENT_TIMESTAMP, SITUACAONFCE = ''101'', ' +
+    '       PROTOCOLONFCE = COALESCE(:PROTOCOLO, PROTOCOLONFCE) WHERE NUMNOTA = :NUMNOTA';
 
 constructor TRepoVendaLocal.Create(AConexoes: TConexoes);
 begin
@@ -441,6 +470,28 @@ begin
         Q.ParamByName('CODCOBSEFAZ').Clear;
       end;
       Q.ParamByName('VLTROCO').AsFloat := Pg.Troco;
+      if Trim(Pg.NsuPagDigital) <> '' then
+        Q.ParamByName('NSUPAGDIGITAL').AsString := Copy(Pg.NsuPagDigital, 1, 200)
+      else
+      begin
+        Q.ParamByName('NSUPAGDIGITAL').DataType := ftString;
+        Q.ParamByName('NSUPAGDIGITAL').Clear;
+      end;
+      if Trim(Pg.NumTransPagDigital) <> '' then
+        Q.ParamByName('NUMTRANSPAGDIGITAL').AsString := Copy(Pg.NumTransPagDigital, 1, 200)
+      else
+      begin
+        Q.ParamByName('NUMTRANSPAGDIGITAL').DataType := ftString;
+        Q.ParamByName('NUMTRANSPAGDIGITAL').Clear;
+      end;
+      if Trim(Pg.ProcessadorTransPagDigital) <> '' then
+        Q.ParamByName('PROCESSADORTRANSPAGDIGITAL').AsString :=
+          Copy(Pg.ProcessadorTransPagDigital, 1, 100)
+      else
+      begin
+        Q.ParamByName('PROCESSADORTRANSPAGDIGITAL').DataType := ftString;
+        Q.ParamByName('PROCESSADORTRANSPAGDIGITAL').Clear;
+      end;
       Q.ExecSQL;
 
       { GRAVARMEIOSPAGTO antes do detalhe, como o prc_CRECEBER do 2030. }
@@ -628,6 +679,99 @@ begin
     while not Q.Eof do
     begin
       Result := Result + [Q.Fields[0].AsInteger];
+      Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TRepoVendaLocal.NotasComChaveNFCe(AData: TDate): TArray<Integer>;
+var
+  Q: TFDQuery;
+begin
+  Result := nil;
+  Q := FConexoes.NovaQueryLocal;
+  try
+    Q.SQL.Text := SQL_COM_CHAVE;
+    Q.ParamByName('DTINI').AsDateTime := DateOf(AData);
+    Q.ParamByName('DTFIM').AsDateTime := DateOf(AData) + EncodeTime(23, 59, 59, 0);
+    Q.Open;
+    while not Q.Eof do
+    begin
+      Result := Result + [Q.Fields[0].AsInteger];
+      Q.Next;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TRepoVendaLocal.DadosNFCeNota(ANumNota: Integer; out AChave, AProtocolo: string): Boolean;
+var
+  Q: TFDQuery;
+begin
+  AChave := '';
+  AProtocolo := '';
+  Result := False;
+  Q := FConexoes.NovaQueryLocal;
+  try
+    Q.SQL.Text := SQL_DADOS_NFCE;
+    Q.ParamByName('NUMNOTA').AsInteger := ANumNota;
+    Q.Open;
+    if Q.IsEmpty then
+      Exit;
+    AChave := Trim(Q.FieldByName('CHAVENFCE').AsString);
+    AProtocolo := Trim(Q.FieldByName('PROTOCOLONFCE').AsString);
+    Result := AChave <> '';
+  finally
+    Q.Free;
+  end;
+end;
+
+procedure TRepoVendaLocal.MarcarCanceladaNFCe(ANumNota: Integer; const AProtocoloCancel: string);
+var
+  Q: TFDQuery;
+begin
+  Q := FConexoes.NovaQueryLocal;
+  try
+    FConexoes.Local.StartTransaction;
+    try
+      Q.SQL.Text := SQL_CANCELAR_NFCE;
+      Q.ParamByName('NUMNOTA').AsInteger := ANumNota;
+      Q.ParamByName('PROTOCOLO').AsString := Copy(Trim(AProtocoloCancel), 1, 20);
+      Q.ExecSQL;
+      FConexoes.Local.Commit;
+    except
+      FConexoes.Local.Rollback;
+      raise;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+function TRepoVendaLocal.PagamentosDigitais(ANumNota: Integer): TPagamentosVenda;
+var
+  Q: TFDQuery;
+  Pg: TPagamentoVenda;
+begin
+  Result := nil;
+  Q := FConexoes.NovaQueryLocal;
+  try
+    Q.SQL.Text := SQL_PAG_DIGITAL_NOTA;
+    Q.ParamByName('NUMNOTA').AsInteger := ANumNota;
+    Q.Open;
+    while not Q.Eof do
+    begin
+      Pg := Default(TPagamentoVenda);
+      Pg.CodCob := Trim(Q.FieldByName('CODCOB').AsString);
+      Pg.Valor := Q.FieldByName('VALOR').AsFloat;
+      Pg.CarteiraDigital := True;
+      Pg.NsuPagDigital := Trim(Q.FieldByName('NSUPAGDIGITAL').AsString);
+      Pg.NumTransPagDigital := Trim(Q.FieldByName('NUMTRANSPAGDIGITAL').AsString);
+      Pg.ProcessadorTransPagDigital := Trim(Q.FieldByName('PROCESSADORTRANSPAGDIGITAL').AsString);
+      Result := Result + [Pg];
       Q.Next;
     end;
   finally

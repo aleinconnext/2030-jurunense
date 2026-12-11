@@ -9,7 +9,7 @@
 interface
 
 uses
-  Winapi.Windows, System.SysUtils, System.Classes, System.UITypes, Data.DB,
+  Winapi.Windows, System.SysUtils, System.StrUtils, System.Classes, System.UITypes, Data.DB,
   Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls,
   FireDAC.Comp.Client, RxDBCtrl, uPDV.Config, uPDV.Conexoes, uPDV.Tipos,
   uPDV.Servico.Login, uPDV.UI.Tema, uPDV.UI.Autorizacao, uPDV.UI.ConfigNFCe;
@@ -106,6 +106,16 @@ begin
     Adicionar('CANCELARVENDA', P.CancelarVenda);
     Adicionar('ULTIMOCUPOMTV8', P.UltimoCupomTV8);
     Adicionar('USAVENDAASSISTIDA', BoolToStr(P.UsaVendaAssistida, True));
+    Adicionar('— Payment Hub (rotina 535) —', '');
+    Adicionar('UTILIZAPAYMENTHUB', BoolToStr(P.UtilizaPaymentHub, True));
+    Adicionar('HUBBASEURL', P.HubBaseUrl);
+    Adicionar('HUBUSERNAME', P.HubUserName);
+    Adicionar('HUBCLIENTID', P.HubClientId);
+    Adicionar('HUBAPI', P.HubApi);
+    Adicionar('HUBTOKEN', IfThen(Trim(P.HubToken) <> '', '(preenchido)', ''));
+    Adicionar('HUBPASSWORD', IfThen(Trim(P.HubPassword) <> '', '(preenchido)', ''));
+    Adicionar('HUBCLIENTSECRET', IfThen(Trim(P.HubClientSecret) <> '', '(preenchido)', ''));
+    Adicionar('VINCULAPAGTONFE', BoolToStr(P.VinculaPagtoNFe, True));
     Adicionar('— .ini [NFCe] —', '');
     Adicionar('Habilitado', BoolToStr(FConfig.NFCe.Habilitado, True));
     Adicionar('Ambiente (.ini)', FConfig.NFCe.Ambiente);

@@ -29,7 +29,8 @@ type
     procedure MontarNota(AComponente: TACBrNFe; const AContexto: TContextoPDV;
       const AVenda: TVendaBalcao; ANumNota: Integer);
     function MapearCST(const ASitTribut: string): TCSTIcms;
-    function MapearFormaPagto(const ACodCob, ACodCobSefaz: string): TpcnFormaPagamento;
+    function MapearFormaPagto(const ACodCob, ACodCobSefaz: string;
+      ACarteiraDigital, AVinculaPagtoNFe: Boolean; const ANsuDigital: string): TpcnFormaPagamento;
     function SoNumeros(const AValor: string): string;
     function AmbienteEfetivo(const AContexto: TContextoPDV): TACBrTipoAmbiente;
     function SerieEfetiva(const AContexto: TContextoPDV): Integer;
@@ -40,6 +41,12 @@ type
     { Emite a NFC-e da venda já numerada. Não grava no banco — o chamador persiste o resultado. }
     function Emitir(const AContexto: TContextoPDV; const AVenda: TVendaBalcao;
       ANumNota: Integer): TResultadoNFCe;
+    { Evento de cancelamento (teCancelamento). Exige A1+CSC e nota autorizada. }
+    function Cancelar(const AContexto: TContextoPDV; const AChave, AProtocolo,
+      AJustificativa: string): TResultadoNFCe;
+    { Inutilização de faixa de numeração. }
+    function Inutilizar(const AContexto: TContextoPDV; ASerie, ANumIni, ANumFim: Integer;
+      const AJustificativa: string): TResultadoNFCe;
   end;
 
 implementation
@@ -99,10 +106,15 @@ begin
   Result := StrToCSTICMS(Trim(ASitTribut));
 end;
 
-function TServicoNFCe.MapearFormaPagto(const ACodCob, ACodCobSefaz: string): TpcnFormaPagamento;
+function TServicoNFCe.MapearFormaPagto(const ACodCob, ACodCobSefaz: string;
+  ACarteiraDigital, AVinculaPagtoNFe: Boolean; const ANsuDigital: string): TpcnFormaPagamento;
 var
   C, S: string;
 begin
+  { BIN 39: com VINCULAPAGTONFE=S e NSU digital, tag SEFAZ 99. }
+  if AVinculaPagtoNFe and ACarteiraDigital and (Trim(ANsuDigital) <> '') then
+    Exit(fpOutro);
+
   C := UpperCase(Trim(ACodCob));
   S := Trim(ACodCobSefaz);
   if S = '01' then Exit(fpDinheiro);
@@ -118,6 +130,8 @@ begin
   if S = '17' then Exit(fpPagamentoInstantaneo);
   if S = '18' then Exit(fpSemPagamento);
   if S = '99' then Exit(fpOutro);
+  if ACarteiraDigital or (C = 'PIX') then
+    Exit(fpPagamentoInstantaneo);
   if C = 'D' then
     Result := fpDinheiro
   else if (C = 'CAR') or (C = 'CARTAO') or (C = 'CC') then
@@ -380,8 +394,13 @@ begin
     begin
       with pag.New do
       begin
-        tPag := MapearFormaPagto(Pg.CodCob, Pg.CodCobSefaz);
+        tPag := MapearFormaPagto(Pg.CodCob, Pg.CodCobSefaz, Pg.CarteiraDigital,
+          AContexto.Parametros.VinculaPagtoNFe, Pg.NsuPagDigital);
         vPag := Pg.Valor;
+        { VINCULAPAGTONFE: NSU do pagamento digital na descrição (BIN 39 → tag 99). }
+        if AContexto.Parametros.VinculaPagtoNFe and Pg.CarteiraDigital and
+          (Trim(Pg.NsuPagDigital) <> '') then
+          xPag := Copy('PIX NSU ' + Pg.NsuPagDigital, 1, 60);
       end;
     end;
     if Length(AVenda.Pagamentos) = 0 then
@@ -451,6 +470,117 @@ begin
       begin
         Result.Autorizada := False;
         Result.Mensagem := 'Falha na emissão da NFC-e: ' + E.Message;
+      end;
+    end;
+  finally
+    NFe.Free;
+  end;
+end;
+
+function TServicoNFCe.Cancelar(const AContexto: TContextoPDV; const AChave, AProtocolo,
+  AJustificativa: string): TResultadoNFCe;
+var
+  NFe: TACBrNFe;
+  Just: string;
+begin
+  Result := Default(TResultadoNFCe);
+  if not FConfig.NFCe.ProntoParaEmitir then
+  begin
+    Result.Mensagem := FConfig.NFCe.ResumoStatus;
+    Exit;
+  end;
+  Just := Trim(AJustificativa);
+  if Length(Just) < 15 then
+  begin
+    Result.Mensagem := 'Justificativa do cancelamento deve ter ao menos 15 caracteres.';
+    Exit;
+  end;
+  if Trim(AChave) = '' then
+  begin
+    Result.Mensagem := 'Chave da NFC-e não informada.';
+    Exit;
+  end;
+
+  Result.TentouEmitir := True;
+  NFe := TACBrNFe.Create(nil);
+  try
+    try
+      ConfigurarComponente(NFe, AContexto);
+      NFe.EventoNFe.Evento.Clear;
+      with NFe.EventoNFe.Evento.New do
+      begin
+        InfEvento.chNFe := OnlyNumber(AChave);
+        InfEvento.CNPJ := SoNumeros(AContexto.Parametros.CpfCnpj);
+        InfEvento.dhEvento := Now;
+        InfEvento.tpEvento := teCancelamento;
+        InfEvento.detEvento.xJust := Just;
+        InfEvento.detEvento.nProt := Trim(AProtocolo);
+      end;
+      NFe.EnviarEvento(1);
+      Result.Autorizada := (NFe.WebServices.EnvEvento.cStat = 128) or
+        (NFe.WebServices.EnvEvento.EventoRetorno.retEvento.Count > 0);
+      if NFe.WebServices.EnvEvento.EventoRetorno.retEvento.Count > 0 then
+      begin
+        Result.Protocolo := NFe.WebServices.EnvEvento.EventoRetorno.retEvento.Items[0].RetInfEvento.nProt;
+        Result.Situacao := IntToStr(NFe.WebServices.EnvEvento.EventoRetorno.retEvento.Items[0].RetInfEvento.cStat);
+        Result.Autorizada := NFe.WebServices.EnvEvento.EventoRetorno.retEvento.Items[0].RetInfEvento.cStat = 135;
+      end;
+      Result.Chave := OnlyNumber(AChave);
+      Result.Mensagem := Format('Cancelamento: %s', [NFe.WebServices.EnvEvento.xMotivo]);
+    except
+      on E: Exception do
+      begin
+        Result.Autorizada := False;
+        Result.Mensagem := 'Falha no cancelamento da NFC-e: ' + E.Message;
+      end;
+    end;
+  finally
+    NFe.Free;
+  end;
+end;
+
+function TServicoNFCe.Inutilizar(const AContexto: TContextoPDV; ASerie, ANumIni, ANumFim: Integer;
+  const AJustificativa: string): TResultadoNFCe;
+var
+  NFe: TACBrNFe;
+  Just: string;
+  Ano: Integer;
+begin
+  Result := Default(TResultadoNFCe);
+  if not FConfig.NFCe.ProntoParaEmitir then
+  begin
+    Result.Mensagem := FConfig.NFCe.ResumoStatus;
+    Exit;
+  end;
+  Just := Trim(AJustificativa);
+  if Length(Just) < 15 then
+  begin
+    Result.Mensagem := 'Justificativa da inutilização deve ter ao menos 15 caracteres.';
+    Exit;
+  end;
+  if (ANumIni <= 0) or (ANumFim < ANumIni) then
+  begin
+    Result.Mensagem := 'Informe a faixa de numeração corretamente.';
+    Exit;
+  end;
+
+  Result.TentouEmitir := True;
+  Ano := YearOf(Date);
+  NFe := TACBrNFe.Create(nil);
+  try
+    try
+      ConfigurarComponente(NFe, AContexto);
+      NFe.Inutilizar(SoNumeros(AContexto.Parametros.CpfCnpj), Just, Ano, ASerie, ANumIni, ANumFim);
+      Result.Autorizada := NFe.WebServices.Inutilizacao.cStat = 102;
+      Result.Protocolo := NFe.WebServices.Inutilizacao.Protocolo;
+      Result.Situacao := IntToStr(NFe.WebServices.Inutilizacao.cStat);
+      Result.Mensagem := Format('Inutilização cStat=%d %s',
+        [NFe.WebServices.Inutilizacao.cStat, NFe.WebServices.Inutilizacao.xMotivo]);
+    except
+      on E: Exception do
+      begin
+        Result.Autorizada := False;
+        Result.Mensagem := 'Falha na inutilização: ' + E.Message;
       end;
     end;
   finally

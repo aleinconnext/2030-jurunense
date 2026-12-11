@@ -37,6 +37,8 @@ type
     Descricao: string;
     CodCobSefaz: string;
     Cartao: Boolean;
+    CarteiraDigital: Boolean;
+    NomeCarteiraDigital: string;
   end;
   TCobrancas = TArray<TCobranca>;
 
@@ -104,7 +106,10 @@ const
     '   AND COALESCE(SITUACAO_RCA, ''A'') = ''A''';
 
   SQL_COBRANCA = 'SELECT DESCRICAO FROM COBRANCA WHERE CODCOB = :CODCOB';
-  SQL_COBRANCA_DADOS = 'SELECT CODCOB, DESCRICAO, CODCOBSEFAZ, CARTAO FROM COBRANCA';
+  SQL_COBRANCA_DADOS =
+    'SELECT CODCOB, DESCRICAO, CODCOBSEFAZ, CARTAO, ' +
+    '       COALESCE(CARTEIRADIGITAL, ''N'') CARTEIRADIGITAL, NOMECARTEIRADIGITAL ' +
+    '  FROM COBRANCA';
   SQL_SUPERVISOR = 'SELECT CODSUP FROM EMPREGADO WHERE CODVEND = :CODVEND AND CODVEND > 0';
 
   SQL_REGIAO_PARAM = 'SELECT NUMREGIAOTRIBUTACAO FROM PARAMETRO';
@@ -423,6 +428,8 @@ begin
   Result.Descricao := Trim(Q.FieldByName('DESCRICAO').AsString);
   Result.CodCobSefaz := Trim(Q.FieldByName('CODCOBSEFAZ').AsString);
   Result.Cartao := UpperCase(Trim(Q.FieldByName('CARTAO').AsString)) = 'S';
+  Result.CarteiraDigital := UpperCase(Trim(Q.FieldByName('CARTEIRADIGITAL').AsString)) = 'S';
+  Result.NomeCarteiraDigital := Trim(Q.FieldByName('NOMECARTEIRADIGITAL').AsString);
 end;
 
 function TRepoCadastros.BuscarCobranca(const ACodCob: string; out ACobranca: TCobranca): Boolean;

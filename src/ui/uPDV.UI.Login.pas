@@ -10,7 +10,8 @@ interface
 uses
   Winapi.Windows, System.SysUtils, System.Classes, System.UITypes, Vcl.Graphics, Vcl.Controls, Vcl.Forms,
   Vcl.Dialogs, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Buttons,
-  uPDV.Tipos, uPDV.Config, uPDV.Conexoes, uPDV.Servico.Login, uPDV.UI.Tema;
+  uPDV.Tipos, uPDV.Config, uPDV.Conexoes, uPDV.Servico.Login, uPDV.Repo.Parametros,
+  uPDV.UI.Tema, uPDV.UI.Parametros, uPDV.UI.SenhaADM;
 
 type
   TFrmLogin = class(TForm)
@@ -44,9 +45,13 @@ type
     FContexto: TContextoPDV;
     procedure Preparar;
     procedure Entrar;
+    procedure AbrirParametros;
+    procedure AbrirConfSenha;
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure btnEntrarClick(Sender: TObject);
     procedure btnCancelarClick(Sender: TObject);
+    procedure btnParametrosClick(Sender: TObject);
+    procedure btnConfSenhaClick(Sender: TObject);
   public
     class function Executar(AConfig: TPDVConfig; AConexoes: TConexoes;
       out AContexto: TContextoPDV): Boolean;
@@ -82,9 +87,11 @@ begin
   OnKeyDown := FormKeyDown;
   btnEntrar.OnClick := btnEntrarClick;
   cxButton1.OnClick := btnCancelarClick;
-  { F8 Parâmetros e F2 Conf.Senha: fora do escopo da PoC (mesmo lugar, desabilitados). }
-  cxButton2.Enabled := False;
-  cxButton3.Enabled := False;
+  { F8 / F2: mesmos fluxos do Unt00002 (actParametros / actConfigurarSenha). }
+  cxButton2.Enabled := True;
+  cxButton3.Enabled := True;
+  cxButton2.OnClick := btnParametrosClick;
+  cxButton3.OnClick := btnConfSenhaClick;
   { Informações do PAF-ECF não se aplicam à NFC-e. }
   pnPaf.Visible := False;
 
@@ -108,6 +115,16 @@ begin
         Key := 0;
         ModalResult := mrCancel;
       end;
+    VK_F8:
+      begin
+        Key := 0;
+        AbrirParametros;
+      end;
+    VK_F2:
+      begin
+        Key := 0;
+        AbrirConfSenha;
+      end;
     VK_RETURN:
       begin
         Key := 0;
@@ -127,6 +144,60 @@ end;
 procedure TFrmLogin.btnCancelarClick(Sender: TObject);
 begin
   ModalResult := mrCancel;
+end;
+
+procedure TFrmLogin.btnParametrosClick(Sender: TObject);
+begin
+  AbrirParametros;
+end;
+
+procedure TFrmLogin.btnConfSenhaClick(Sender: TObject);
+begin
+  AbrirConfSenha;
+end;
+
+procedure TFrmLogin.AbrirParametros;
+var
+  Login: TServicoLogin;
+  Ctx: TContextoPDV;
+  Repo: TRepoParametros;
+begin
+  { actParametrosExecute do 2030: zera matrícula/senha e chama AbrireFecharCaixaParametros
+    (SolicitarPermissao('Parâmetros') + TFrmParametro). }
+  fnMATRICULA.Clear;
+  edSENHA.Clear;
+  Ctx := Default(TContextoPDV);
+  Repo := TRepoParametros.Create(FConexoes);
+  try
+    Ctx.Parametros := Repo.Carregar;
+  finally
+    Repo.Free;
+  end;
+  Login := TServicoLogin.Create(FConfig, FConexoes);
+  try
+    TFrmParametros.Executar(FConfig, Login, Ctx);
+  finally
+    Login.Free;
+  end;
+  ActiveControl := fnMATRICULA;
+end;
+
+procedure TFrmLogin.AbrirConfSenha;
+begin
+  { actConfigurarSenhaExecute: a senha digitada no login deve ser a ADM; senão
+    'Senha do usuário ADM Inválida.'; se ok, abre TfrmsenhaADM. }
+  if UpperCase(Trim(edSENHA.Text)) <> UpperCase(Trim(FConfig.SenhaADM)) then
+  begin
+    MessageDlg('Senha do usuário ADM Inválida.', mtWarning, [mbOK], 0);
+    edSENHA.SetFocus;
+    Exit;
+  end;
+  fnMATRICULA.Clear;
+  if TFrmSenhaADM.Executar(FConfig) then
+    { Como o 2030 (FinalizarAplicacao após gravar ORALOGIN.INI). }
+    ModalResult := mrCancel
+  else
+    ActiveControl := edSENHA;
 end;
 
 procedure TFrmLogin.Entrar;

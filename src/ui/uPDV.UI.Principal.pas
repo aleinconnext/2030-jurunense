@@ -32,7 +32,8 @@ uses
   uPDV.UI.PesquisaPreco, uPDV.UI.ProdutosConfirmados, uPDV.UI.ValorCaixa, uPDV.UI.Sangria, uPDV.UI.Suprimento,
   uPDV.UI.CaixaSuspenso, uPDV.Servico.Login, uPDV.Repo.Importacao, uPDV.Repo.Exportacao, uPDV.UI.Importacao,
   uPDV.Repo.PedidoVA, uPDV.UI.ReimpressaoVA, uPDV.UI.Autorizacao, uPDV.UI.EscolherCarga,
-  uPDV.UI.ConfigNFCe, uPDV.UI.ControleNFCe, uPDV.UI.Parametros, uPDV.UI.RelatorioVendas;
+  uPDV.UI.ConfigNFCe, uPDV.UI.ControleNFCe, uPDV.UI.Parametros, uPDV.UI.RelatorioVendas,
+  Vcl.Imaging.pngimage;
 
 type
   TFrmPrincipal = class(TForm)
@@ -914,9 +915,10 @@ end;
 procedure TFrmPrincipal.ReimpressodaVendaAssistida1Click(Sender: TObject);
 var
   Repo: TRepoPedidoVA;
+  Login: TServicoLogin;
 begin
-  { Tfrm00001.ReimpressodaVendaAssistida1Click: exige o WinThor no ar e nenhuma venda aberta; depois abre o
-    frmReimpressaoVendaAssistida. A permissão de supervisor (frm00900) ainda não existe no PDV reduzido. }
+  { Tfrm00001.ReimpressodaVendaAssistida1Click: WinThor no ar, sem venda aberta, senha supervisor
+    (frm00900) e frmReimpressaoVendaAssistida. }
   if not FConexoes.WinThorDisponivel then
   begin
     MensagemInforma('Rotina está off-line. Favor reconectar ao banco de dados principal.');
@@ -926,6 +928,13 @@ begin
   begin
     MensagemInforma('Operação não permitida com uma venda aberta.');
     Exit;
+  end;
+  Login := TServicoLogin.Create(FConfig, FConexoes);
+  try
+    if not TFrmAutorizacao.SolicitarPermissao(Login, 'Reimpressão venda assistida') then
+      Exit;
+  finally
+    Login.Free;
   end;
   Repo := TRepoPedidoVA.Create(FConexoes);
   try
