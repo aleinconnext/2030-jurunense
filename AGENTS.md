@@ -162,6 +162,10 @@ Pronto (compila limpo; **ainda não testado de verdade pelo usuário**):
   e carrega cadastros Oracle→Firebird conforme flags ATUALIZA* do PCCAIXA. "Ativar carga completa".
 - Venda assistida: L localizar, F finalizar (P_FATURA_AUTOSERVICO_VA, cria PCCARREG antes), U cancelar, I itens, O forma de
   pagamento, B consumidor (PCVENDACONSUM), C preço, Reimpressão (confere; não imprime).
+  **Enter na grade inicia a venda** e levanta os requisitos do pedido: **V** Validar Retirada Imediata
+  (frmValidarRI: itens RI com CONFERENOCHECKOUT 'S', bipagem, "Liberar a Conferência" com senha frm00900) e
+  **T** Lotes (frmInserirLotesPedido: PCLOTE da filial de retirada, grava PCPEDI.NUMLOTE/CODAGREGACAO e
+  reserva PCLOTE.QTRESERV). O Finalizar recusa enquanto faltar RI ou lote, com as mensagens do 2030.
 
 ## 7. O que falta (ordem sugerida)
 
@@ -178,9 +182,13 @@ Pronto (compila limpo; **ainda não testado de verdade pelo usuário**):
 5. **PIX Payment Hub (rotina 535)** — código pronto (`docs/PIX-PAYMENT-HUB.md`). **Teste E2E** depende de
    credenciais Hub na 535 + rede `HUBBASEURL`.
 6. **TEF SiTef** (F9 cartão). **Bloqueado**: ambiente SiTef de testes (IP, empresa, terminal). Separado do PIX Hub.
-7. F5 complementar (CEST/DOTZ/LimCred/POS) ✅; ainda falta espelho completo PCFILIAL→PARAMETRO (sem senhas) e
-   PCESTCRCOMPENSACAO na exportação.
-8. Venda assistida: V validar RI, M modificar, T lote, H touch, Y MyShop. Reimpressão TV8 ✅ (com senha supervisor).
+7. F5 complementar (CEST/DOTZ/LimCred/POS) ✅; espelho PCFILIAL→PARAMETRO sem senhas (login + F5) ✅;
+   PCESTCRCOMPENSACAO na exportação ✅ — falta conferir os dois no 1º teste em homologação.
+8. Venda assistida: V validar RI ✅ (frmValidarRI: Enter na grade inicia a venda, conferência por bipagem,
+   liberação com senha de supervisor), T lote ✅ (frmInserirLotesPedido: PCLOTE + PCPEDI.NUMLOTE/CODAGREGACAO
+   e PCLOTE.QTRESERV) — faltam os dois no 1º teste em homologação; M modificar e "Liberar para modificar"
+   ficam no lugar e avisam (dependem da rotina 4136 do WinThor, que o PDV não chama). Falta H touch,
+   Y MyShop. Reimpressão TV8 ✅ (com senha supervisor).
 9. Trocar grids por **RxLib** (TRxDBGrid) em todas as telas.
 10. Piloto de 1 dia em homologação vs WinThor. Validação jurídica TOTVS (não bloqueia).
 

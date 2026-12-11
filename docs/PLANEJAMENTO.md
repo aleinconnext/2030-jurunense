@@ -21,7 +21,7 @@ artefatos bloqueantes.
 |------|----------|
 | Login, venda balcão, fechamento (dinheiro + F1–F10), D/F/E, supervisor, B/O/C, PCMEIOSPAGTO | Código pronto; **não testado de verdade** |
 | F10/F11, sangria/suprimento, caixa suspenso, F5 (carga + exportação), W | Código pronto; **não testado de verdade** |
-| Venda assistida (L/F/U/I/O/B/C + reimpressão conferência) | Código pronto; **não testado de verdade** |
+| Venda assistida (L/F/U/I/O/B/C + V validar RI + T lotes + reimpressão conferência) | Código pronto; **não testado de verdade** |
 | NFC-e / TEF | Bloqueados (certificado+CSC / ambiente SiTef) |
 | PR aberto | https://github.com/aleinconnext/2030-jurunense/pull/3 (fechamento + PCMEIOSPAGTO + ref. v36) |
 
@@ -81,8 +81,8 @@ artefatos bloqueantes.
 | # | Item | Critério de pronto | Bloqueio |
 |---|------|--------------------|----------|
 | 2.1 | Corrigir bugs encontrados na Fase 1 (um PR por tema) | Compila limpo; reteste do fluxo quebrado | ~~Fase 1~~ VERSAOROTINA + NUMTRANSITEM feitos |
-| 2.2 | F5 restante: PCFILIAL→PARAMETRO, PCCest, DOTZ/POS, PCLIMCREDCOB, PCESTCRCOMPENSACAO | ✅ CEST/DOTZ/LimCred/POS + Hub; falta FILIAL completo e PCESTCRCOMPENSACAO | — |
-| 2.3 | Venda assistida: V validar RI, M modificar, T lote (só o que o v36 exige no fluxo Jurunense) | Telas do v36; funções fora de escopo desabilitadas no lugar | — |
+| 2.2 | F5 restante: PCFILIAL→PARAMETRO, PCCest, DOTZ/POS, PCLIMCREDCOB, PCESTCRCOMPENSACAO | ✅ CEST/DOTZ/LimCred/POS + Hub + espelho PCFILIAL→PARAMETRO (sem senhas) + PCESTCRCOMPENSACAO na exportação; falta conferir no 1º teste em homologação | — |
+| 2.3 | Venda assistida: V validar RI, M modificar, T lote (só o que o v36 exige no fluxo Jurunense) | ✅ Enter na grade inicia a venda (vbRI_Validos / vbLotes_Validos); V abre o `frmValidarRI` (conferência por bipagem + liberação com senha de supervisor); T abre o `frmInserirLotesPedido` (PCLOTE, `PCPEDI.NUMLOTE`); Finalizar recusa com as mensagens do 2030 enquanto faltar RI ou lote; M e "Liberar para modificar" ficam no lugar e avisam (rotina 4136 do WinThor não é chamada). Falta testar em homologação | — |
 
 H touch / Y MyShop: só se a loja usar; senão permanecem desabilitados.
 

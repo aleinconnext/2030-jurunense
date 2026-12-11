@@ -69,7 +69,7 @@ def png_hex(path, largura):
 def wallpaper_winthor(o):
     """TWallpaperRotinaPC (moldura padrão das rotinas WinThor: faixa de título com a legenda e o botão fechar)
     -> TPanel com uma faixa de título em azul Jurunense (pnTituloRotina + lblTituloRotina + btnFecharRotina)."""
-    legenda = o.getv('Caption') or "''"
+    legenda = o.get('Caption')  # pode ser literal quebrado em várias linhas (' ... ' + ' ... ')
     fechar = (o.getv('EnableFechar') or 'True') == 'True'
     manter = {'Left', 'Top', 'Width', 'Height', 'Align', 'Anchors', 'TabOrder', 'HelpContext'}
     o.props = [(k, v) for k, v in o.props if k in manter]
@@ -82,11 +82,15 @@ def wallpaper_winthor(o):
                  ('ParentBackground', 'False'), ('TabOrder', '99')]:
         tit.setp(k, v)
     lbl = Obj('object', 'lblTituloRotina', 'TLabel')
-    for k, v in [('Left', '8'), ('Top', '12'), ('Width', '400'), ('Height', '19'), ('Caption', legenda),
+    for k, v in [('Left', '8'), ('Top', '12'), ('Width', '400'), ('Height', '19'),
                  ('Font.Charset', 'DEFAULT_CHARSET'), ('Font.Color', 'clWhite'), ('Font.Height', '-16'),
                  ('Font.Name', "'Arial'"), ('Font.Style', '[fsBold]'), ('ParentFont', 'False'),
                  ('Transparent', 'True')]:
         lbl.setp(k, v)
+    if legenda is None:
+        lbl.setp('Caption', "''")
+    else:
+        lbl.props.append(('Caption', list(legenda)))
     tit.children.append(lbl)
     if fechar:
         bt = Obj('object', 'btnFecharRotina', 'TSpeedButton')
@@ -123,11 +127,38 @@ def secret_panel(o):
         lbl.setp(k, val)
     o.children.insert(0, lbl)
 
+def cxgrid(o, colunas, eventos):
+    """TcxGrid (DevExpress) -> TRxDBGrid: a TcxGridDBTableView de dentro vira as Columns do grid (mesmas
+    legendas, campos e larguras do 2030) e o TcxGridLevel desaparece. Os eventos da view (OnDblClick,
+    OnKeyPress, OnCustomDrawCell) vão para o .json, para serem ligados no código da tela."""
+    view = next((c for c in o.walk() if c.cls == 'TcxGridDBTableView'), None)
+    cols = []
+    if view is not None:
+        for k, v in view.props:
+            if k.startswith('On'):
+                eventos.append((o.name, k, v[0].split(' = ')[1]))
+        for c in view.children:
+            if c.cls != 'TcxGridDBColumn' or (c.getv('Visible') or 'True') == 'False':
+                continue
+            campo = (c.getv('DataBinding.FieldName') or "''").strip("'")
+            cols.append({'campo': campo,
+                         'titulo': c.getv('Caption') or "'%s'" % campo,
+                         'largura': int(c.getv('Width') or '64'),
+                         'alinh': 'taLeftJustify'})
+    colunas[o.name] = cols
+    o.props = [(k, v) for k, v in o.props if k in (COMUNS | FONTE)]
+    o.children = []
+    o.cls = 'TRxDBGrid'
+    for k, v in [('Options', RXGRID_OPCOES), ('ReadOnly', 'True'), ('DefaultRowHeight', '22')]:
+        o.setp(k, v)
+
 def limpar(o, remover_nomes, colunas, eventos):
     if o.cls == 'TWallpaperRotinaPC':
         wallpaper_winthor(o)
     if o.cls == 'TSecretPanel':
         secret_panel(o)
+    if o.cls == 'TcxGrid':
+        cxgrid(o, colunas, eventos)
     novos = []
     for c in o.children:
         if c.name in remover_nomes or NAOVISUAL.match(c.cls):
@@ -350,6 +381,24 @@ def aj_observacao(r):
     # frmObservacao: Memo MaxLength 75 no DFM; gravação em NFSAID.OBS (40)
     pass
 
+def aj_validar_ri(r):
+    # frmValidarRI (V - Validar Produtos de Retirada Imediata). No v36 o form é "inherited" de ThrdBase.
+    herdar_fonte_base(r)
+    # fnCodBarraValida (TCurrencyEdit) é a bipagem: só números, alinhado à esquerda como no 2030
+    e = achar(r, 'fnCodBarraValida')
+    e.setp('Alignment', 'taLeftJustify')
+    e.setp('NumbersOnly', 'True')
+    achar(r, 'DBGridConferir').setp('DefaultRowHeight', '22')
+    achar(r, 'DBGridConferidos').setp('DefaultRowHeight', '22')
+    # Menu Fiscal (PAF-ECF) não se aplica ao caixa NFC-e: fica no lugar, invisível
+    achar(r, 'pnMenuFiscal').setp('Visible', 'False')
+
+def aj_inserir_lotes(r):
+    # frmInserirLotesPedido (T - Selecionar Lotes do Pedido): os TcxGrid viraram TRxDBGrid no conversor;
+    # o btnCancelar usava TAction (removida), então a legenda volta pela propriedade Caption.
+    b = achar(r, 'btnCancelar')
+    b.setp('Caption', "'Cancelar'")
+
 if __name__ == '__main__':
     out = sys.argv[1]
     processar(FONTES + 'Unt00900.dfm', 'FrmAutorizacao', 'TFrmAutorizacao', ['ActionList_Local'],
@@ -360,6 +409,10 @@ if __name__ == '__main__':
               aj_itens_pedido, out + '/uPDV.UI.ItensPedido')
     processar('ufrmFormaPagtoPedido.dfm', 'FrmFormaPagtoPedido', 'TFrmFormaPagtoPedido', [],
               aj_forma_pagto_pedido, out + '/uPDV.UI.FormaPagtoPedido')
+    processar('ufrmValidarRI.dfm', 'FrmValidarRI', 'TFrmValidarRI', [],
+              aj_validar_ri, out + '/uPDV.UI.ValidarRI')
+    processar('ufrmInserirLotesPedido.dfm', 'FrmInserirLotesPedido', 'TFrmInserirLotesPedido', [],
+              aj_inserir_lotes, out + '/uPDV.UI.InserirLotesPedido')
     processar('ufrmReimpressaoVendaAssistida.dfm', 'FrmReimpressaoVA', 'TFrmReimpressaoVA', ['Memo1'],
               aj_reimpressao_va, out + '/uPDV.UI.ReimpressaoVA')
     processar('ufrmClienteBALCAO.dfm', 'FrmClienteBalcao', 'TFrmClienteBalcao', [],

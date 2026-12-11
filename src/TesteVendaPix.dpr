@@ -1,4 +1,4 @@
-program TesteVendaPix;
+﻿program TesteVendaPix;
 
 { Harness: 1 item + pagamento PIX (Payment Hub / rotina 535).
   Uso (pasta bin): TesteVendaPix.exe [codbarra] [segundos_espera] [SIMULAR]

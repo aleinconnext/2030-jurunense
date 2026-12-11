@@ -12,7 +12,8 @@
          cobrança de contrapartida (SANG / SUPR):
            sangria:    D  -> tipo 'A' (PCMOVCR TIPO 'D', soma)   SANG -> tipo 'U' (TIPO 'C', subtrai, conciliado)
            suprimento: D  -> tipo 'U' (TIPO 'C', subtrai)        SUPR -> tipo 'A' (TIPO 'D', soma)
-       - PCVALECX.NUMTRANS.
+       - PCVALECX.NUMTRANS;
+       - PCESTCRCOMPENSACAO (saldo do banco no mês, CODMOEDA '00') para cada lançamento conciliado.
      No banco local a linha passa a 'X' antes do envio e a 'S' depois do commit no Oracle (se o Oracle
      falhar, volta a 'N' para a próxima tentativa). Conferido com os lançamentos reais do 2030 (PCVALECX
      141452/141453, NUMTRANS 1200481/1200482).
@@ -40,6 +41,7 @@ type
     function ProximoNumVale: Int64;
     procedure LancarCaixaBanco(ATipo: Char; const ACodCob: string; ANumTrans: Int64; ACodFunc: Integer;
       ANumVale: Int64; ACodBanco: Integer; AValor: Currency; const AHistorico: string);
+    procedure AtualizaSaldoPCESTCRCOMPENSACAO(ACodBanco: Integer; ATipo: Char; AValor: Currency);
     procedure MarcarImportado(Q: TFDQuery; const ADe, APara: string);
   public
     constructor Create(AConexoes: TConexoes; const AParametros: TParametrosPDV);
@@ -105,6 +107,28 @@ const
     'SYSDATE, TRUNC(SYSDATE), ''OK'', :VLSALDOCONCIL, :VLSALDOCOMP)';
   SQL_ORA_PCMOVCR_ABERTO =
     'NULL, NULL, NULL, NULL, NULL)';
+
+  { Saldo mensal do banco por moeda (o 2030 ajusta no fim do helper de PCESTCR/PCMOVCR, só para o
+    lançamento conciliado). MES/ANO saem como texto do SYSDATE: a conversão implícita funciona tanto
+    com coluna NUMBER quanto VARCHAR2 ('01'), ao contrário do caminho inverso. }
+  SQL_ORA_PCESTCRCOMP_SEL =
+    'SELECT 1 FROM PCESTCRCOMPENSACAO ' +
+    ' WHERE CODBANCO = :CODBANCO AND CODMOEDA = ''00'' ' +
+    '   AND MES = TO_CHAR(SYSDATE, ''MM'') AND ANO = TO_CHAR(SYSDATE, ''YYYY'')';
+
+  SQL_ORA_PCESTCRCOMP_UPD =
+    'UPDATE PCESTCRCOMPENSACAO SET ' +
+    '       VALORCREDITO = NVL(VALORCREDITO, 0) + :VALORCREDITO, ' +
+    '       VALORDEBITO = NVL(VALORDEBITO, 0) + :VALORDEBITO, ' +
+    '       SALDO = NVL(SALDO, 0) + :VALORDEBITO - :VALORCREDITO ' +
+    ' WHERE CODBANCO = :CODBANCO AND CODMOEDA = ''00'' ' +
+    '   AND MES = TO_CHAR(SYSDATE, ''MM'') AND ANO = TO_CHAR(SYSDATE, ''YYYY'')';
+
+  SQL_ORA_PCESTCRCOMP_INS =
+    'INSERT INTO PCESTCRCOMPENSACAO (CODBANCO, CODMOEDA, MES, ANO, VALORDEBITO, VALORCREDITO, SALDO, ' +
+    '  SALDOINICIAL, DATASALDOINICIAL) ' +
+    'VALUES (:CODBANCO, ''00'', TO_CHAR(SYSDATE, ''MM''), TO_CHAR(SYSDATE, ''YYYY''), ' +
+    '  :VALORDEBITO, :VALORCREDITO, :VALORDEBITO - :VALORCREDITO, 0, TRUNC(SYSDATE, ''MM''))';
 
   SQL_FB_DETALHE =
     'SELECT CODFILIAL, NUMCAIXA, NUMCAIXAFISCAL, COO, CCF, GNF, CODCOB, VALORPAGO, INDICADORESTORNO, ' +
@@ -312,6 +336,9 @@ begin
     end;
     Q.ExecSQL;
 
+    if Conciliar then
+      AtualizaSaldoPCESTCRCOMPENSACAO(ACodBanco, ATipo, AValor);
+
     if ANumVale <> 0 then
     begin
       Q.SQL.Text := 'UPDATE PCVALECX SET NUMTRANS = :NUMTRANS WHERE NUMVALE = :NUMVALE';
@@ -319,6 +346,47 @@ begin
       Q.ParamByName('NUMVALE').AsLargeInt := ANumVale;
       Q.ExecSQL;
     end;
+  finally
+    Q.Free;
+  end;
+end;
+
+procedure TRepoExportacao.AtualizaSaldoPCESTCRCOMPENSACAO(ACodBanco: Integer; ATipo: Char;
+  AValor: Currency);
+{ Acompanha o PCMOVCR conciliado: tipo 'A' (PCMOVCR 'D') é débito, 'U' (PCMOVCR 'C') é crédito.
+  Valor sempre positivo; o sinal fica no SALDO (débito - crédito). }
+var
+  Q: TFDQuery;
+  Debito, Credito: Currency;
+  Existe: Boolean;
+begin
+  if ATipo = 'U' then
+  begin
+    Debito := 0;
+    Credito := Abs(AValor);
+  end
+  else
+  begin
+    Debito := Abs(AValor);
+    Credito := 0;
+  end;
+
+  Q := FConexoes.NovaQueryWinThor;
+  try
+    Q.SQL.Text := SQL_ORA_PCESTCRCOMP_SEL;
+    Q.ParamByName('CODBANCO').AsInteger := ACodBanco;
+    Q.Open;
+    Existe := not Q.IsEmpty;
+    Q.Close;
+
+    if Existe then
+      Q.SQL.Text := SQL_ORA_PCESTCRCOMP_UPD
+    else
+      Q.SQL.Text := SQL_ORA_PCESTCRCOMP_INS;
+    Q.ParamByName('CODBANCO').AsInteger := ACodBanco;
+    Q.ParamByName('VALORDEBITO').AsCurrency := Debito;
+    Q.ParamByName('VALORCREDITO').AsCurrency := Credito;
+    Q.ExecSQL;
   finally
     Q.Free;
   end;

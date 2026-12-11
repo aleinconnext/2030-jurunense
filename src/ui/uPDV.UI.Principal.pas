@@ -1515,6 +1515,12 @@ begin
       mtInformation, [mbOK], 0);
     Exit;
   end;
+  { Como no 2030, a venda assistida não entra com uma venda de balcão aberta no caixa. }
+  if FItens.Count > 0 then
+  begin
+    MensagemInforma('Operação não permitida com uma venda aberta.');
+    Exit;
+  end;
   FAbrindoVA := True;
   try
     TFrmVendaAssistida.Executar(FConfig, FConexoes, FContexto);

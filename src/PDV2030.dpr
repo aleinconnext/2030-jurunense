@@ -44,6 +44,8 @@ uses
   uPDV.UI.FormaPagtoPedido in 'ui\uPDV.UI.FormaPagtoPedido.pas' {FrmFormaPagtoPedido},
   uPDV.UI.ClienteBalcao in 'ui\uPDV.UI.ClienteBalcao.pas' {FrmClienteBalcao},
   uPDV.UI.ReimpressaoVA in 'ui\uPDV.UI.ReimpressaoVA.pas' {FrmReimpressaoVA},
+  uPDV.UI.ValidarRI in 'ui\uPDV.UI.ValidarRI.pas' {FrmValidarRI},
+  uPDV.UI.InserirLotesPedido in 'ui\uPDV.UI.InserirLotesPedido.pas' {FrmInserirLotesPedido},
   uPDV.UI.Autorizacao in 'ui\uPDV.UI.Autorizacao.pas' {FrmAutorizacao},
   uPDV.UI.Observacao in 'ui\uPDV.UI.Observacao.pas' {FrmObservacao},
   uPDV.UI.EscolherCarga in 'ui\uPDV.UI.EscolherCarga.pas' {FrmEscolherCarga},

@@ -89,6 +89,13 @@ begin
     except
       { Off-line ou colunas Hub ausentes: segue com o que já está no Firebird. }
     end;
+    { Mesmo caminho para o espelho da filial (emitente da NFC-e e parâmetros de venda). }
+    try
+      if RepoParam.AtualizarFilialDoWinThor(Result.Parametros.CodFilial) then
+        Result.Parametros := RepoParam.Carregar;
+    except
+      { Off-line ou PCFILIAL/PARAMFILIAL indisponível: segue com o que já está no Firebird. }
+    end;
   finally
     RepoParam.Free;
   end;

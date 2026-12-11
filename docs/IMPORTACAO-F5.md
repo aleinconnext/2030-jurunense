@@ -127,12 +127,35 @@ DTINI até hoje.
 | PCCEST / PCCESTPRODUTO | mesmas | CEST fiscal |
 | PCEQUIPAMENTOPOS | PCEQUIPAMENTOPOS | Equipamento POS |
 | PARAMETRO (Hub) | PCFILIAL | Só bloco Payment Hub / 535 (já no login + F5) |
+| PARAMETRO (filial) | PCFILIAL + PARAMFILIAL | Emitente da NFC-e e parâmetros de venda (já no login + F5) |
+
+### Espelho PCFILIAL → PARAMETRO
+
+`TRepoParametros.AtualizarFilialDoWinThor` roda no login (depois do bloco Hub) e no F5, antes das demais
+cargas. Um `SELECT` em `PCFILIAL` complementado por `PARAMFILIAL.OBTERCOMOVARCHAR2` (mesmo padrão do Hub)
+alimenta um `UPDATE PARAMETRO` com:
+
+- **emitente**: EMPRESA (FANTASIA, senão RAZAOSOCIAL), CPFCNPJ (CGC), IE, ENDERECO, BAIRRO, CIDADE,
+  ESTADO (UF), CEP, TELEFONE, CODIBGECIDADE (CODMUN) e REGIME (parâmetro da 535; sem ele, deduzido de
+  OPTANTESIMPLESNAC);
+- **venda**: USAVENDAASSISTIDA, VALIDARRI, PAINELTOUCH, CODCONTCLI, CANCELARITEM, CANCELARVENDA,
+  ULTIMOCUPOMTV8, NUMREGIAOTRIBUTACAO (NUMREGIAO), USATRIBUTACAOPORUF, USAPLANOFILIAL,
+  PRECOREGIAOMULTIPLASEMBALAGENS, UTILIZAVENDAPOREMBALAGEM, QUALPRECO, PRECOPOREMBALAGEM,
+  CONCILIARAUTOMATICO, CONTROLARABERTURACX, CONSUMIDORFINAL, CODVENDEDOR, AMBIENTE, TIPOIMPNFCE,
+  PESQUISAPRODUTO, PERMITIPESQUISAPRECO.
+
+Regras:
+
+- Coluna sem valor no Oracle **não apaga** a configuração local: o `UPDATE` usa
+  `COALESCE(CAST(:PARAM AS ...), COLUNA)` e o parâmetro vai nulo quando o SELECT vem vazio/zerado.
+- Se `PARAMFILIAL` falhar, cai num SELECT só com colunas de `PCFILIAL` (o resto fica como está).
+- **Não** são espelhados: senhas, certificados, campos do Hub (ficam no `AtualizarHubDoWinThor`), nem o
+  estado do caixa — CODFUNC, POSICAO, DTINICIO, DTFIM, PROXNUMAUX, PROXNUMCOO, NUMNOTAULT, ULTIMAATU*,
+  DATAHORAULTIMACARGA, NUMCX, NUMCXFISCAL, SERIE, CODBANCO e TIPOIMP.
 
 ## Ainda fora / parcial
 
-- Parâmetros PCFILIAL → PARAMETRO completo (AtualizaFILIAL; certificado/senhas — não espelhar segredos).
 - Adquirente de cartão (PCADQUIRENTECARTAO) além do POS.
 - Mensagem de cobrança com descrição maior que 16 caracteres (só faz sentido no ECF).
 - Erro "Qde unit.Embalagem(Venda) zerado ou nulo" do preço por região: aqui a embalagem sem venda por
   embalagem vai com QTUNIT 1.
-- PCESTCRCOMPENSACAO na exportação de sangria/suprimento.

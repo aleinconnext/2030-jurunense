@@ -1469,6 +1469,19 @@ begin
     on E: Exception do
       FErros.Add('Payment Hub / 535: ' + E.Message);
   end;
+  { Espelho da filial (PCFILIAL/PARAMFILIAL → PARAMETRO): emitente da NFC-e e parâmetros de venda. }
+  try
+    with TRepoParametros.Create(FConexoes) do
+    try
+      if AtualizarFilialDoWinThor(FCodFilial) then
+        Informar('Parâmetros da filial atualizados no PARAMETRO local');
+    finally
+      Free;
+    end;
+  except
+    on E: Exception do
+      FErros.Add('Parâmetros da filial: ' + E.Message);
+  end;
   { Timer1Timer: grava o início da carga em PARAMETRO.DATAHORAULTIMACARGA (o valor anterior fica em
     FUltimaCarga, usado nos filtros de promoção vigente das cargas de preço). }
   FConexoes.Local.StartTransaction;

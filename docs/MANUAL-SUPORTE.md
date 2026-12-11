@@ -255,9 +255,16 @@ Extensão Jurunense: no mesmo dia, sem flag pendente, o F5 pergunta se força ca
 
 ### 5.7 Venda assistida
 
-- **Ctrl+E** → **L** localizar TV7 → **F** finaliza (`P_FATURA_AUTOSERVICO_VA`, cria `PCCARREG`).  
+- **Ctrl+E** → **L** localizar TV7 → **Enter** na grade inicia a venda → **F** finaliza
+  (`P_FATURA_AUTOSERVICO_VA`, cria `PCCARREG`).  
 - NF-e 55: rotina **1452** no WinThor, não no PDV.  
 - Exige Oracle ON-LINE.  
+- “É necessário validar os itens de Retirada Imediata…”: o pedido tem item `RI` de produto com
+  `PCPRODUT.CONFERENOCHECKOUT = 'S'` e o caixa está com `PARAMETRO.VALIDARRI`. Conferir pelo **V** (bipagem) ou
+  liberar com senha de supervisor.  
+- “É necessário validar os itens de Lote…”: há item `RI` de produto com `PCPRODUT.ESTOQUEPORLOTE = 'S'` sem
+  `PCPEDI.NUMLOTE`. Informar pelo **T** (grava `PCPEDI.NUMLOTE`/`CODAGREGACAO` e reserva `PCLOTE.QTRESERV`).  
+- **M** modificar pedido / “Liberar para modificar”: dependem da rotina **4136** do WinThor; o PDV só avisa.  
 
 ---
 

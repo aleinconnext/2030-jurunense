@@ -181,20 +181,30 @@ Sangria não pode ultrapassar o dinheiro disponível em caixa (regra do 2030).
 
 ## 10. Venda assistida (Ctrl+E)
 
-1. Na tela principal, **Ctrl+E** abre a venda assistida.
+1. Na tela principal, **Ctrl+E** abre a venda assistida (não abre com uma venda de balcão aberta).
 2. **L** — localizar o pedido (TV7) no WinThor.
-3. Conferir:
+3. **Enter** na grade de pedidos — **inicia a venda** do pedido selecionado. A partir daí a tela libera os botões
+   **V** e **T** conforme o pedido.
+4. Conferir:
    - **I** — itens do pedido  
    - **O** — forma de pagamento  
    - **B** — dados do consumidor  
    - **C** — pesquisa de preço  
-4. **F** — finalizar (gera o TV8 via procedure do WinThor; a NF-e 55 sai pela rotina 1452).
-5. **U** — cancelar a operação na tela.
-6. **R** ou **Esc** — fechar a tela de venda assistida.
+   - **V** — validar os produtos de **Retirada Imediata**: bipe o código de barras (ou o código do produto) de
+     cada item; para confirmar uma quantidade diferente de 1, digite a quantidade e pressione `*`. Quem tiver
+     permissão pode usar **Liberar a Conferência** (pede matrícula e senha de supervisor).
+   - **T** — informar os **lotes** dos produtos controlados por lote: escolha o produto na grade de cima e dê
+     duplo clique no lote; o mesmo duplo clique cancela um lote já informado. **Confirmar** só aceita com todos
+     os itens com lote.
+5. **F** — finalizar (gera o TV8 via procedure do WinThor; a NF-e 55 sai pela rotina 1452). Se faltar validar
+   a retirada imediata ou informar lote, o sistema avisa e abre a tela correspondente.
+6. **U** — cancelar a operação na tela (encerra a venda iniciada).
+7. **R** ou **Esc** — fechar a tela de venda assistida.
 
 **Reimpressão da venda assistida:** pelo menu (conferência do pedido; impressão do relatório TV8 quando disponível).
 
-Ainda não disponíveis nesta versão: Validar RI (**V**), Modificar pedido (**M**), Lote (**T**), Touch (**H**), MyShop (**Y**).
+Ainda não disponíveis nesta versão: Modificar pedido (**M**) e "Liberar para modificar" (dependem da rotina 4136
+do WinThor), Touch (**H**) e MyShop (**Y**).
 
 ---
 
@@ -250,7 +260,7 @@ Funções do 2030 que aparecem na tela mas **ainda não funcionam** nesta versã
 - Menu Fiscal / PAF-ECF / Leitura X  
 - Flexível (**F8** no fechamento)  
 - Algumas ações de NFC-e (cancelar/inutilizar/reimprimir completos)  
-- Partes da venda assistida (RI, modificar pedido, lote, touch, MyShop)
+- Partes da venda assistida (modificar pedido, touch, MyShop)
 
 ---
 
