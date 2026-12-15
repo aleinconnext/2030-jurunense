@@ -15,8 +15,11 @@
   (frmItemPedido). J abre a Sangria (frmSangria), O o Suprimento (frmSuprimento) e T suspende o caixa
   (frm00800); ver docs/OPERACAO-CAIXA.md.
   Menu: "Consultar Pedido de Venda Assistida" (Ctrl+E), "Localizar > Produto", "Fechar Venda", "Cancelar Venda", "Cancelar
-  Último Item", "Atualizar Dados" (F5), "Valida Notas no Oracle" e "Reconectar". Os demais ficam
-  desabilitados até a etapa correspondente. }
+  Último Item", "Atualizar Dados" (F5), "Valida Notas no Oracle", "Reconectar" e "Utilitário > NFC-e > Ativar
+  carga completa". Os demais ficam desabilitados até a etapa correspondente.
+  F5 (AtualizarDados1Click -> TempoArquivosTimer do 2030): com o WinThor no ar, exporta o caixa (sangria/
+  suprimento, PCDETALHECUPOM, PCMEIOSPAGTO) e, sem venda aberta, abre a Importação de Dados (frm20001) se
+  houver carga pendente no PCCAIXA. Ver docs/IMPORTACAO-F5.md. }
 
 interface
 
@@ -27,7 +30,9 @@ uses
   uPDV.Tipos, uPDV.Venda, uPDV.Config, uPDV.Conexoes, uPDV.Repo.Cadastros, uPDV.Repo.Caixa, uPDV.Servico.VendaBalcao,
   uPDV.Repo.Produtos, uPDV.UI.Tema, uPDV.UI.VendaAssistida, uPDV.UI.Fechamento, uPDV.UI.LocalizarProduto,
   uPDV.UI.PesquisaPreco, uPDV.UI.ProdutosConfirmados, uPDV.UI.ValorCaixa, uPDV.UI.Sangria, uPDV.UI.Suprimento,
-  uPDV.UI.CaixaSuspenso, uPDV.Servico.Login;
+  uPDV.UI.CaixaSuspenso, uPDV.Servico.Login, uPDV.Repo.Importacao, uPDV.Repo.Exportacao, uPDV.UI.Importacao,
+  uPDV.Repo.PedidoVA, uPDV.UI.ReimpressaoVA, uPDV.UI.Autorizacao, uPDV.UI.EscolherCarga,
+  uPDV.UI.ConfigNFCe, uPDV.UI.ControleNFCe, uPDV.UI.Parametros, uPDV.UI.RelatorioVendas;
 
 type
   TFrmPrincipal = class(TForm)
@@ -273,6 +278,9 @@ type
     FCodVend: Integer;
     FHoraInicio: TDateTime;
     FServicoVenda: TServicoVendaBalcao;
+    FModoCancelarItem: Boolean;
+    FLarguraCodBarraOrig: Integer;
+    FMaxLengthCodBarraOrig: Integer;
     procedure CarregarDados;
     procedure FecharVenda1Click(Sender: TObject);
     procedure InciodoDia1Click(Sender: TObject);
@@ -291,7 +299,14 @@ type
     procedure dbRcaExit(Sender: TObject);
     procedure CancelarCupom1Click(Sender: TObject);
     procedure CancelarltimoItem1Click(Sender: TObject);
+    procedure EntrarModoCancelarItem;
+    procedure SairModoCancelarItem;
+    procedure ExecutarCancelarItemPorSeq(const ATexto: string);
     procedure AtualizarDados1Click(Sender: TObject);
+    procedure Ativarcargacompleta1Click(Sender: TObject);
+    procedure ReimpressodaVendaAssistida1Click(Sender: TObject);
+    procedure ExportarCaixa;
+    procedure VerificarExistenciaCarga;
     procedure act_PesquisarProdutoExecute(Sender: TObject);
     procedure PesquisarPreco;
     procedure ProdutosConfirmados1Click(Sender: TObject);
@@ -313,6 +328,10 @@ type
     procedure sbSTATUS_CONNECTClick(Sender: TObject);
     procedure VendaAssistida1Click(Sender: TObject);
     procedure ReconectarnoOracle1Click(Sender: TObject);
+    procedure ControleNFCe1Click(Sender: TObject);
+    procedure ConfiguracoesNFCe1Click(Sender: TObject);
+    procedure Parametros1Click(Sender: TObject);
+    procedure Vendas1Click(Sender: TObject);
   public
     destructor Destroy; override;
     { Cria a tela como formulário principal da aplicação (Application.Run fica no .dpr). }
@@ -354,6 +373,12 @@ begin
   CancelarCupom2.OnClick := CancelarCupom1Click;
   CancelarltimoItem2.OnClick := CancelarltimoItem1Click;
   AtualizarDados2.OnClick := AtualizarDados1Click;
+  Ativarcargacompleta1.OnClick := Ativarcargacompleta1Click;
+  ControleNFCe2.OnClick := ControleNFCe1Click;
+  ConfiguraesNFCe1.OnClick := ConfiguracoesNFCe1Click;
+  AbrireFecharCaixaParametros2.OnClick := Parametros1Click;
+  Ativarcargacompleta1.Caption := 'Forçar carga (escolher grupos)...';
+  ReimpressodaVendaAssistida2.OnClick := ReimpressodaVendaAssistida1Click;
   Produto1.OnClick := act_PesquisarProdutoExecute;
   ProdutosConfirmados2.OnClick := ProdutosConfirmados1Click;
   Suspender2.OnClick := Suspender1Click;
@@ -362,9 +387,13 @@ begin
   FecharVenda2.OnClick := FecharVenda1Click;
   SpeedButton19.OnClick := FecharVenda1Click;
   SpeedButton20.OnClick := CancelarCupom1Click;
+  FModoCancelarItem := False;
+  FLarguraCodBarraOrig := edCODBARRA.Width;
+  FMaxLengthCodBarraOrig := edCODBARRA.MaxLength;
   ValidaNotasnoOracle2.OnClick := ValidaNotasnoOracle1Click;
   InciodoDia2.OnClick := InciodoDia1Click;
   FimdoDia1.OnClick := FimdoDia1Click;
+  Vendas1.OnClick := Vendas1Click;
   edCODBARRA.OnKeyDown := edCODBARRAKeyDown;
   edCODBARRA.OnKeyPress := edCODBARRAKeyPress;
   DBEdit5.OnExit := DBEdit5Exit;
@@ -458,6 +487,8 @@ procedure TFrmPrincipal.NovaVenda;
 var
   Vend: Integer;
 begin
+  if FModoCancelarItem then
+    SairModoCancelarItem;
   FItens.Clear;
   FQtde := 1;
   FHoraInicio := 0;
@@ -480,27 +511,120 @@ begin
 end;
 
 procedure TFrmPrincipal.AtualizarCupom;
+const
+  { PlainText + Courier New. Referência: descrição; depois
+    seq+EAN | qtd x unitário (à direita na faixa) | R$ total (à direita). }
+  W_COD = 17;  { "001 7897547272129" }
+  W_QTD = 22;  { "    1 un x R$ 1.364,90" }
+  W_TOT = 12;  { "R$ 12.345,67" }
+  W_LINHA = W_COD + 1 + W_QTD + 1 + W_TOT; { 53 }
 var
   Item: TItemVenda;
-  N: Integer;
+  N, I: Integer;
   Total: Currency;
+  Desc, Cod, Unid, Marca, QtdTxt, TotTxt: string;
+
+  function Cortar(const S: string; AMax: Integer): string;
+  begin
+    Result := Trim(S);
+    if Length(Result) > AMax then
+      Result := Copy(Result, 1, AMax - 1) + '...';
+  end;
+
+  function Esq(const S: string; ALarg: Integer): string;
+  begin
+    Result := Copy(S, 1, ALarg);
+    while Length(Result) < ALarg do
+      Result := Result + ' ';
+  end;
+
+  function Dir(const S: string; ALarg: Integer): string;
+  begin
+    Result := Copy(S, 1, ALarg);
+    while Length(Result) < ALarg do
+      Result := ' ' + Result;
+  end;
+
+  { "R$ " + número com largura fixa → vírgula decimal alinhada na coluna. }
+  function Dinheiro(const V: Currency; ALargNum: Integer): string;
+  begin
+    Result := 'R$ ' + Dir(FormatFloat(',0.00', V), ALargNum);
+  end;
+
+  function Colunas(const ACod, AQtd, ATot: string): string;
+  begin
+    Result := Esq(ACod, W_COD) + ' ' + Dir(AQtd, W_QTD) + ' ' + Dir(ATot, W_TOT);
+  end;
+
 begin
   lblQTDE.Caption := FormatFloat('000000', FQtde);
+  Total := 0;
   RxRichEdit1.Lines.BeginUpdate;
   try
+    RxRichEdit1.PlainText := True;
+    RxRichEdit1.Font.Name := 'Courier New';
+    RxRichEdit1.Font.Charset := ANSI_CHARSET;
+    RxRichEdit1.Font.Size := 8;
+    RxRichEdit1.Font.Style := [];
+    RxRichEdit1.Font.Color := clWindowText;
     RxRichEdit1.Lines.Clear;
+
     if FItens.Count = 0 then
-      RxRichEdit1.Lines.Add('CAIXA LIVRE');
-    N := 0;
-    Total := 0;
-    for Item in FItens do
     begin
-      Inc(N);
-      RxRichEdit1.Lines.Add(Format('%.3d %s %s', [N, Item.Produto.CodBarra, Item.Produto.Descricao]));
-      RxRichEdit1.Lines.Add(Format('      %s %s x %s = %s', [FormatFloat('0.###', Item.Qtde), Item.Produto.Unidade,
-        FormatFloat(',0.00', Item.Produto.PVenda), FormatFloat(',0.00', Item.Total)]));
-      Total := Total + Item.Total;
+      RxRichEdit1.Lines.Add('');
+      RxRichEdit1.Lines.Add('');
+      RxRichEdit1.Lines.Add(Esq('', (W_LINHA - 11) div 2) + 'CAIXA LIVRE');
+    end
+    else
+    begin
+      RxRichEdit1.Lines.Add(
+        Esq('ITENS DO CUPOM', W_COD) + ' ' +
+        Dir('Qtd.', W_QTD) + ' ' +
+        Dir('R$ Total', W_TOT));
+      RxRichEdit1.Lines.Add(StringOfChar('-', W_LINHA));
+
+      N := 0;
+      for I := 0 to FItens.Count - 1 do
+      begin
+        Item := FItens[I];
+        Inc(N);
+        Desc := Cortar(UpperCase(Item.Produto.Descricao), W_LINHA - 2);
+        Cod := Trim(Item.Produto.CodBarra);
+        if Length(Cod) > 13 then
+          Cod := Copy(Cod, Length(Cod) - 12, 13);
+        Unid := LowerCase(Trim(Item.Produto.Unidade));
+        if Unid = '' then
+          Unid := 'un';
+        if Length(Unid) > 3 then
+          Unid := Copy(Unid, 1, 3);
+        Total := Total + Item.Total;
+
+        if I = FItens.Count - 1 then
+          Marca := '> '
+        else
+          Marca := '  ';
+
+        RxRichEdit1.Lines.Add(Marca + Desc);
+
+        { Largura fixa 22: "    1 un x R$    82,90" — "x" e vírgulas na mesma coluna. }
+        QtdTxt := Dir(FormatFloat('0.###', Item.Qtde), 5) + ' ' +
+          Esq(Unid, 3) + 'x ' + Dinheiro(Item.Produto.PVenda, 8);
+        TotTxt := Dinheiro(Item.Total, 9);
+        RxRichEdit1.Lines.Add(Colunas(
+          Format('%.3d %-13s', [N, Cod]),
+          QtdTxt,
+          TotTxt));
+      end;
+
+      RxRichEdit1.Lines.Add(StringOfChar('-', W_LINHA));
+      RxRichEdit1.Lines.Add(Colunas(
+        'Total itens: ' + IntToStr(FItens.Count),
+        '',
+        Dinheiro(Total, 9)));
     end;
+
+    RxRichEdit1.SelStart := Length(RxRichEdit1.Text);
+    RxRichEdit1.Perform(EM_SCROLLCARET, 0, 0);
   finally
     RxRichEdit1.Lines.EndUpdate;
   end;
@@ -517,8 +641,10 @@ begin
     Exit;
   if not FCadastros.BuscarProduto(ACodigo, FContexto.Parametros.CodFilial, FNumRegiao, Item.Produto) then
   begin
-    MessageDlg(Format('Produto %s não encontrado no banco local (filial %s, região %d).',
-      [Trim(ACodigo), FContexto.Parametros.CodFilial, FNumRegiao]), mtWarning, [mbOK], 0);
+    MessageDlg(Format('Produto %s não encontrado (filial %s, região %d).'#13#10'%s',
+      [Trim(ACodigo), FContexto.Parametros.CodFilial, FNumRegiao,
+       FCadastros.MotivoProdutoNaoEncontrado(ACodigo, FContexto.Parametros.CodFilial, FNumRegiao)]),
+      mtWarning, [mbOK], 0);
     edCODBARRA.SelectAll;
     Exit;
   end;
@@ -548,17 +674,32 @@ end;
 
 procedure TFrmPrincipal.edCODBARRAKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
 begin
+  { Enter: só no KeyPress (#13). KeyDown+KeyPress juntos duplicavam o lançamento / o aviso. }
   if Key = VK_RETURN then
-  begin
     Key := 0;
-    LancarProduto(edCODBARRA.Text);
-  end;
 end;
 
 procedure TFrmPrincipal.edCODBARRAKeyPress(Sender: TObject; var Key: Char);
 var
   Q: Double;
 begin
+  { Enter no KeyPress: teclado e leitores (WM_CHAR #13) passam por aqui. }
+  if Key = #13 then
+  begin
+    Key := #0;
+    if FModoCancelarItem then
+      ExecutarCancelarItemPorSeq(edCODBARRA.Text)
+    else
+      LancarProduto(edCODBARRA.Text);
+    Exit;
+  end;
+  { Em "Cancelar ITEM" só dígitos (SEQ 001..999); sem * de quantidade. }
+  if FModoCancelarItem then
+  begin
+    if not CharInSet(Key, ['0'..'9', #8]) then
+      Key := #0;
+    Exit;
+  end;
   { "quantidade*" antes do código, como no 2030: digita 3* e depois o código de barras. }
   if Key = '*' then
   begin
@@ -589,29 +730,241 @@ begin
 end;
 
 procedure TFrmPrincipal.CancelarCupom1Click(Sender: TObject);
+var
+  Login: TServicoLogin;
 begin
-  if (FItens.Count = 0) or
-     (MessageDlg('Cancelar a venda em andamento?', mtConfirmation, [mbYes, mbNo], 0) = mrYes) then
-    NovaVenda;
+  { SpeedButton20Click / CancelarCupom1Click do 2030:
+    - Sem venda aberta (equivalente a sem transação) e TipoDocFiscal < 5 → Controle NFC-e
+      (ainda indisponível nesta versão).
+    - ULTIMOCUPOMTV8 = 'S' → bloqueia com a mensagem de devolução do TV8.
+    - CANCELARVENDA <> 'S' → Tfrm00900.SolicitarPermissao('Cancelar venda').
+    - prc_LIMPATELA = NovaVenda. Sem MessageDlg de confirmação. }
+  if FModoCancelarItem then
+    SairModoCancelarItem;
+
+  if FItens.Count = 0 then
+  begin
+    { SpeedButton20 sem venda aberta: no 2030 abre Controle NFC-e (TipoDocFiscal < 5). }
+    ControleNFCe1Click(Self);
+    Exit;
+  end;
+
+  if FContexto.Parametros.UltimoCupomTV8 = 'S' then
+  begin
+    MensagemInforma('Favor fazer a devolução deste cupom fiscal.' + #13#10 +
+      'Motivo: o último cupom emitido é de um pedido de entrega futura (TV8).');
+    Exit;
+  end;
+
+  if FContexto.Parametros.CancelarVenda <> 'S' then
+  begin
+    Login := TServicoLogin.Create(FConfig, FConexoes);
+    try
+      if not TFrmAutorizacao.SolicitarPermissao(Login, 'Cancelar venda') then
+        Exit;
+    finally
+      Login.Free;
+    end;
+  end;
+
+  NovaVenda;
+end;
+
+procedure TFrmPrincipal.EntrarModoCancelarItem;
+begin
+  { SpeedButton1Click do 2030: MaxLength 3 (SEQ), Width 50, Label3 e TabStop no cupom. }
+  FModoCancelarItem := True;
+  edCODBARRA.Text := '';
+  edCODBARRA.MaxLength := 3;
+  edCODBARRA.Width := 50;
+  Label3.Caption := 'Cancelar ITEM';
+  RxRichEdit1.TabStop := True;
+  FocarCampo(edCODBARRA);
+end;
+
+procedure TFrmPrincipal.SairModoCancelarItem;
+begin
+  { Esc no FormKeyDown do 2030: restaura Localização do Produto e o campo de bipagem. }
+  FModoCancelarItem := False;
+  edCODBARRA.Text := '';
+  edCODBARRA.MaxLength := FMaxLengthCodBarraOrig;
+  edCODBARRA.Width := FLarguraCodBarraOrig;
+  Label3.Caption := 'Localização do Produto ( P )';
+  RxRichEdit1.TabStop := False;
+  FQtde := 1;
+  AtualizarCupom;
+  FocarCampo(edCODBARRA);
+end;
+
+procedure TFrmPrincipal.ExecutarCancelarItemPorSeq(const ATexto: string);
+var
+  Seq: Integer;
+begin
+  { prc_LOCALIZAPRODUTO com vbCANCEL: busca SAIDAI por SEQ; aqui o SEQ é a posição em FItens. }
+  if not TryStrToInt(Trim(ATexto), Seq) or (Seq < 1) or (Seq > FItens.Count) then
+  begin
+    MessageDlg('Item não Localizado para Exclusão', mtWarning, [mbOK], 0);
+    SairModoCancelarItem;
+    Exit;
+  end;
+  FItens.Delete(Seq - 1);
+  SairModoCancelarItem;
 end;
 
 procedure TFrmPrincipal.CancelarltimoItem1Click(Sender: TObject);
+var
+  Login: TServicoLogin;
 begin
+  { SpeedButton1Click / tecla I do 2030:
+    - CANCELARITEM = 'N' → Tfrm00900.SolicitarPermissao('Cancelar item');
+    - depois entra no modo: campo vira SEQ (001..) e Label3 = 'Cancelar ITEM'. }
   if FItens.Count = 0 then
     Exit;
-  if MessageDlg(Format('Cancelar o item %s?', [FItens.Last.Produto.Descricao]), mtConfirmation,
-       [mbYes, mbNo], 0) = mrYes then
+  if FModoCancelarItem then
   begin
-    FItens.Delete(FItens.Count - 1);
-    AtualizarCupom;
+    SairModoCancelarItem;
+    Exit;
   end;
+  if FContexto.Parametros.CancelarItem <> 'S' then
+  begin
+    Login := TServicoLogin.Create(FConfig, FConexoes);
+    try
+      if not TFrmAutorizacao.SolicitarPermissao(Login, 'Cancelar item') then
+        Exit;
+    finally
+      Login.Free;
+    end;
+  end;
+  EntrarModoCancelarItem;
 end;
 
 procedure TFrmPrincipal.AtualizarDados1Click(Sender: TObject);
+var
+  Repo: TRepoImportacao;
+  Pendente: Boolean;
+  Flags: TArray<string>;
 begin
+  { AtualizarDados1Click / TempoArquivosTimer do 2030: on-line, exporta o caixa e, sem venda aberta,
+    ExisteCargaPendente (ativa a carga do início do dia se DATAHORAULTIMACARGA < hoje) e abre o frm20001.
+    Extensão Jurunense: no mesmo dia, se não houver flag 'S', oferece forçar carga escolhendo os grupos. }
+  if FConexoes.WinThorDisponivel then
+  begin
+    ExportarCaixa;
+    if FItens.Count = 0 then
+    begin
+      Repo := TRepoImportacao.Create(FConexoes, FContexto.Parametros);
+      try
+        Pendente := Repo.ExisteCargaPendente;
+        if not Pendente then
+        begin
+          if MessageDlg(
+            'Não há carga pendente para hoje.'#13#10#13#10 +
+            'Deseja forçar uma nova carga do WinThor agora?',
+            mtConfirmation, [mbYes, mbNo], 0) = mrYes then
+          begin
+            if TFrmEscolherCarga.Executar(Flags) then
+            begin
+              Repo.AtivarCargaSelecionada(Flags);
+              Pendente := True;
+            end;
+          end;
+        end;
+      finally
+        Repo.Free;
+      end;
+      if Pendente then
+        VerificarExistenciaCarga;
+    end;
+  end;
   CarregarDados;
   CarregarCliente(StrToIntDef(Trim(DBEdit5.Text), FContexto.Parametros.ConsumidorFinal));
   AtualizarStatus;
+end;
+
+procedure TFrmPrincipal.Ativarcargacompleta1Click(Sender: TObject);
+var
+  Repo: TRepoImportacao;
+  Flags: TArray<string>;
+begin
+  { No 2030 era só carga completa. Aqui abre a escolha (completa, só cliente, cliente+produto...). }
+  if FItens.Count > 0 then
+  begin
+    MensagemInforma('Não é possivel realizar carga com a venda aberta, cancele ou finalize a venda para realizar !');
+    Exit;
+  end;
+  if not FConexoes.WinThorDisponivel then
+  begin
+    MensagemInforma('Rotina está trabalhando offline!');
+    Exit;
+  end;
+  if not TFrmEscolherCarga.Executar(Flags) then
+    Exit;
+  Repo := TRepoImportacao.Create(FConexoes, FContexto.Parametros);
+  try
+    Repo.AtivarCargaSelecionada(Flags);
+  finally
+    Repo.Free;
+  end;
+  VerificarExistenciaCarga;
+  CarregarDados;
+  CarregarCliente(StrToIntDef(Trim(DBEdit5.Text), FContexto.Parametros.ConsumidorFinal));
+  AtualizarStatus;
+end;
+
+procedure TFrmPrincipal.ReimpressodaVendaAssistida1Click(Sender: TObject);
+var
+  Repo: TRepoPedidoVA;
+begin
+  { Tfrm00001.ReimpressodaVendaAssistida1Click: exige o WinThor no ar e nenhuma venda aberta; depois abre o
+    frmReimpressaoVendaAssistida. A permissão de supervisor (frm00900) ainda não existe no PDV reduzido. }
+  if not FConexoes.WinThorDisponivel then
+  begin
+    MensagemInforma('Rotina está off-line. Favor reconectar ao banco de dados principal.');
+    Exit;
+  end;
+  if FItens.Count > 0 then
+  begin
+    MensagemInforma('Operação não permitida com uma venda aberta.');
+    Exit;
+  end;
+  Repo := TRepoPedidoVA.Create(FConexoes);
+  try
+    TFrmReimpressaoVA.Executar(FConexoes, Repo, FProdutos, FContexto.Parametros.CodFilial);
+  finally
+    Repo.Free;
+  end;
+  FocarCampo(edCODBARRA);
+end;
+
+procedure TFrmPrincipal.ExportarCaixa;
+var
+  Repo: TRepoExportacao;
+  Erros: string;
+begin
+  Repo := TRepoExportacao.Create(FConexoes, FContexto.Parametros);
+  try
+    try
+      Erros := Repo.ExportarCaixa;
+    except
+      on E: Exception do
+        Erros := E.Message;
+    end;
+  finally
+    Repo.Free;
+  end;
+  if Trim(Erros) <> '' then
+    MessageDlg('Não foi possível exportar o caixa para o WinThor:'#13#10 + Trim(Erros), mtWarning, [mbOK], 0);
+end;
+
+procedure TFrmPrincipal.VerificarExistenciaCarga;
+var
+  Erros: string;
+begin
+  { Tfrm00001.VerificarExistenciaCarga -> Tfrm20001.AtualizarDados('Importação de Dados - 2001'). }
+  Erros := TFrmImportacao.Executar(FConexoes, FContexto.Parametros);
+  if Trim(Erros) <> '' then
+    MessageDlg('A importação de dados terminou com erro (a carga com erro continua pendente no PCCAIXA e ' +
+      'roda de novo no próximo F5):'#13#10#13#10 + Trim(Erros), mtError, [mbOK], 0);
 end;
 
 procedure TFrmPrincipal.act_PesquisarProdutoExecute(Sender: TObject);
@@ -697,11 +1050,13 @@ begin
     '  N*     quantidade (ex.: 3* e depois o código)'#13#10 +
     '  A      abrir venda (vai para o código de barras)'#13#10 +
     '  E      cliente        R  vendedor'#13#10 +
-    '  U      cancelar venda   Esc  limpar o campo'#13#10 +
+    '  U      cancelar venda'#13#10 +
+    '  I      cancelar item (informa o nº SEQ e Enter; Esc cancela o modo)'#13#10 +
+    '  Esc    limpar o campo / sair do cancelar item'#13#10 +
     '  S      fechar a venda (pagamento)'#13#10 +
     '  F10    início do dia     F11  fim do dia'#13#10 +
     '  W      validar/enviar ao WinThor as notas do dia'#13#10 +
-    '  F5     atualizar dados'#13#10 +
+    '  F5     atualizar dados (no mesmo dia pergunta se força carga e o que atualizar)'#13#10 +
     '  P      localizar produto   C  pesquisar preço'#13#10 +
     '  F7     produtos confirmados'#13#10 +
     '  J      sangria       O  suprimento'#13#10 +
@@ -762,7 +1117,7 @@ begin
     VK_F4:
       begin
         Key := 0;
-        AvisarIndisponivel('F4', 'Controle NFC-e');
+        ControleNFCe1Click(Self);
       end;
     VK_F7:
       begin
@@ -781,12 +1136,17 @@ begin
       end;
     VK_ESCAPE:
       begin
-        { Esc: limpa o código digitado e volta a quantidade para 1, como no 2030. }
+        { Esc: no modo Cancelar ITEM restaura o campo (2030); senão limpa bipagem. }
         Key := 0;
-        edCODBARRA.Text := '';
-        FQtde := 1;
-        AtualizarCupom;
-        FocarCampo(edCODBARRA);
+        if FModoCancelarItem then
+          SairModoCancelarItem
+        else
+        begin
+          edCODBARRA.Text := '';
+          FQtde := 1;
+          AtualizarCupom;
+          FocarCampo(edCODBARRA);
+        end;
       end;
   end;
 end;
@@ -801,6 +1161,7 @@ begin
     'E': FocarCampo(DBEdit5);
     'R': FocarCampo(dbRca);
     'U': CancelarCupom1Click(Self);
+    'I': CancelarltimoItem1Click(Self);
     'P': act_PesquisarProdutoExecute(Self);
     'C': PesquisarPreco;
     'F': AvisarIndisponivel('F', 'Localizar profissional');
@@ -811,10 +1172,10 @@ begin
     'O': Suprimento1Click(Self);
     'Q': AvisarIndisponivel('Q', 'Emitir cheque');
     'H': AvisarIndisponivel('H', 'Consulta cheque');
-    'M': AvisarIndisponivel('M', 'Parâmetros');
+    'M': Parametros1Click(Self);
     'S': FecharVenda1Click(Self);
     'W': ValidaNotasnoOracle1Click(Self);
-    'I', 'L', 'B', 'N': AvisarIndisponivel(UpCase(Key), 'Atalho do 2030');
+    'L', 'B', 'N': AvisarIndisponivel(UpCase(Key), 'Atalho do 2030');
   else
     Exit;
   end;
@@ -849,6 +1210,9 @@ var
   Venda: TVendaBalcao;
   Res: TResultadoVendaBalcao;
   Msg: string;
+  Login: TServicoLogin;
+  RepoPed: TRepoPedidoVA;
+  ValorObriga: Currency;
 begin
   { S / Salvar: SpeedButton19Click do 2030 -> abre o frm00300 (fechamento). }
   if FItens.Count = 0 then
@@ -869,10 +1233,22 @@ begin
     Exit;
   end;
   Venda := MontarVenda;
-  if not TFrmFechamento.Executar(FServicoVenda, FCadastros, FContexto, Venda, FCliente.Cliente, Res) then
-  begin
-    FocarCampo(edCODBARRA);
-    Exit;
+  RepoPed := TRepoPedidoVA.Create(FConexoes);
+  try
+    ValorObriga := RepoPed.ValorObrigaCpfCnpj;
+  finally
+    RepoPed.Free;
+  end;
+  Login := TServicoLogin.Create(FConfig, FConexoes);
+  try
+    if not TFrmFechamento.Executar(FServicoVenda, FCadastros, FProdutos, Login, FContexto, Venda,
+      FCliente.Cliente, ValorObriga, Res) then
+    begin
+      FocarCampo(edCODBARRA);
+      Exit;
+    end;
+  finally
+    Login.Free;
   end;
   Msg := Format('Venda gravada. Cupom/Nota: %d', [Res.NumNota]);
   if Res.Troco > 0 then
@@ -933,6 +1309,7 @@ procedure TFrmPrincipal.MovimentarValorCaixa(AClasse: TFrmValorCaixaClass; const
 var
   Repo: TRepoCaixa;
   P: TParametrosSangria;
+  Login: TServicoLogin;
 begin
   { J - Sangria / O - Suprimento (Tfrm00001.Sangria1Click / Suprimento1Click). }
   if FContexto.Operador.CodFunc = 0 then
@@ -946,10 +1323,14 @@ begin
     P := Repo.ParametrosSangria;
     if P.SenhaSangSupr then
     begin
-      { No 2030 pede a senha de supervisor (ConfirmaWinThor); ainda não existe no PDV novo. }
-      MensagemInforma('A ' + ANome + ' exige senha de supervisor (PARAMETRO.SENHASANGSUPR = S), ' +
-        'que ainda não está disponível no PDV novo.');
-      Exit;
+      { Tfrm00900.SolicitarPermissao('Sangria'|'Suprimento') quando SENHASANGSUPR = S. }
+      Login := TServicoLogin.Create(FConfig, FConexoes);
+      try
+        if not TFrmAutorizacao.SolicitarPermissao(Login, ANome) then
+          Exit;
+      finally
+        Login.Free;
+      end;
     end;
     AClasse.Executar(Repo, FContexto, P);
   finally
@@ -1132,6 +1513,48 @@ begin
     FAbrindoVA := False;
     AtualizarStatus;
   end;
+end;
+
+procedure TFrmPrincipal.ControleNFCe1Click(Sender: TObject);
+begin
+  { F4 / SpeedButton20 sem venda / menu Controle NFC-e. }
+  TFrmControleNFCe.Executar(FConfig, FConexoes, FContexto);
+  FocarCampo(edCODBARRA);
+end;
+
+procedure TFrmPrincipal.ConfiguracoesNFCe1Click(Sender: TObject);
+begin
+  { Utilitários → NFC-e → Configurações (uFrmConfiguracaoNFCe / artigo TOTVS). }
+  TFrmConfigNFCe.Executar(FConfig, FContexto);
+  FocarCampo(edCODBARRA);
+end;
+
+procedure TFrmPrincipal.Parametros1Click(Sender: TObject);
+var
+  Login: TServicoLogin;
+begin
+  { M / AbrireFecharCaixaParametros: senha 'Parâmetros' e consulta do PARAMETRO. }
+  Login := TServicoLogin.Create(FConfig, FConexoes);
+  try
+    TFrmParametros.Executar(FConfig, Login, FContexto);
+  finally
+    Login.Free;
+  end;
+  FocarCampo(edCODBARRA);
+end;
+
+procedure TFrmPrincipal.Vendas1Click(Sender: TObject);
+var
+  Login: TServicoLogin;
+begin
+  { Menu "Vendas do caixa" (ufrmRelatorioVendas): exige WinThor on-line. }
+  Login := TServicoLogin.Create(FConfig, FConexoes);
+  try
+    TFrmRelatorioVendas.Executar(FConexoes, Login, FContexto);
+  finally
+    Login.Free;
+  end;
+  FocarCampo(edCODBARRA);
 end;
 
 end.

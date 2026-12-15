@@ -2,7 +2,7 @@
 
 { F7 - Produtos Confirmados. O .dfm é o frmItemPedido (ufrmItemPedido) do 2030 convertido pelo
   tools/conversor-dfm: mesmos componentes, posições e fontes. A moldura TWallpaperRotinaPC do WinThor virou
-  um TPanel com a faixa de título em azul Jurunense; DBGrid1 virou TStringGrid (TDesenhoGrade).
+  um TPanel com a faixa de título em azul Jurunense; DBGrid1 = TRxDBGrid (TDesenhoGrade).
 
   Como no 2030 (Tfrm00001.ProdutosConfirmados1Click e fontes\analise\ufrmItemPedido.asm.txt): só consulta.
   Lista os itens da venda em andamento, do último para o primeiro (qrySAIDAI ... ORDER BY SEQ DESC),
@@ -13,9 +13,9 @@
 interface
 
 uses
-  Winapi.Windows, Winapi.Messages, System.SysUtils, System.Classes, System.UITypes, Vcl.Graphics,
-  Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Buttons, Vcl.Grids,
-  uPDV.Venda, uPDV.UI.Tema;
+  Winapi.Windows, Winapi.Messages, System.SysUtils, System.Classes, System.UITypes, Data.DB,
+  Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Buttons,
+  FireDAC.Comp.Client, RxDBCtrl, uPDV.Venda, uPDV.UI.Tema;
 
 type
   TFrmProdutosConfirmados = class(TForm)
@@ -24,11 +24,12 @@ type
     lblTituloRotina: TLabel;
     btnFecharRotina: TSpeedButton;
     Panel2: TPanel;
-    DBGrid1: TStringGrid;
+    DBGrid1: TRxDBGrid;
     pnMenuFiscal: TPanel;
     Label3: TLabel;
     Label5: TLabel;
   private
+    FMem: TFDMemTable;
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure FormKeyPress(Sender: TObject; var Key: Char);
     procedure btnFecharRotinaClick(Sender: TObject);
@@ -59,9 +60,9 @@ end;
 
 procedure TFrmProdutosConfirmados.Carregar(const AItens: TArray<TItemVenda>);
 var
-  I, L: Integer;
+  I: Integer;
 begin
-  TDesenhoGrade.Configurar(DBGrid1, [
+  FMem := TDesenhoGrade.Configurar(DBGrid1, [
     Coluna('SEQ', 'Item', 38, taRightJustify),
     Coluna('CODBARRA', 'Cod.Barra', 111, taRightJustify),
     Coluna('CODPROD', 'Cod.Prod', 84, taRightJustify),
@@ -69,23 +70,26 @@ begin
     Coluna('EMBALAGEM', 'Embalagem', 84),
     Coluna('QT', 'QT', 52, taRightJustify),
     Coluna('PVENDA', 'PVENDA', 77, taRightJustify)]);
+  LimparGrade(DBGrid1);
   if Length(AItens) = 0 then
-  begin
-    DBGrid1.RowCount := 2;
     Exit;
-  end;
-  DBGrid1.RowCount := Length(AItens) + 1;
-  L := 1;
-  for I := High(AItens) downto 0 do // ORDER BY SEQ DESC
-  begin
-    DBGrid1.Cells[0, L] := IntToStr(I + 1);
-    DBGrid1.Cells[1, L] := AItens[I].Produto.CodBarra;
-    DBGrid1.Cells[2, L] := IntToStr(AItens[I].Produto.CodProd);
-    DBGrid1.Cells[3, L] := AItens[I].Produto.Descricao;
-    DBGrid1.Cells[4, L] := AItens[I].Produto.Embalagem;
-    DBGrid1.Cells[5, L] := FormatFloat('#0.000', AItens[I].Qtde);
-    DBGrid1.Cells[6, L] := FormatFloat('#0.00', AItens[I].Produto.PVenda);
-    Inc(L);
+  FMem.DisableControls;
+  try
+    for I := High(AItens) downto 0 do // ORDER BY SEQ DESC
+    begin
+      FMem.Append;
+      FMem.FieldByName('SEQ').AsString := IntToStr(I + 1);
+      FMem.FieldByName('CODBARRA').AsString := AItens[I].Produto.CodBarra;
+      FMem.FieldByName('CODPROD').AsString := IntToStr(AItens[I].Produto.CodProd);
+      FMem.FieldByName('DESCRICAO').AsString := AItens[I].Produto.Descricao;
+      FMem.FieldByName('EMBALAGEM').AsString := AItens[I].Produto.Embalagem;
+      FMem.FieldByName('QT').AsString := FormatFloat('#0.000', AItens[I].Qtde);
+      FMem.FieldByName('PVENDA').AsString := FormatFloat('#0.00', AItens[I].Produto.PVenda);
+      FMem.Post;
+    end;
+    FMem.First;
+  finally
+    FMem.EnableControls;
   end;
   ActiveControl := DBGrid1;
 end;

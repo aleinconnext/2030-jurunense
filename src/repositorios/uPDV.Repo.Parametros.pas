@@ -22,7 +22,9 @@ const
   SQL_PARAMETRO =
     'SELECT CODFILIAL, NUMCX, NUMCXFISCAL, SERIE, ESTADO, EMPRESA, CPFCNPJ, IE, ' +
     '       CONTROLARABERTURACX, CONSUMIDORFINAL, CODVENDEDOR, TIPODETEF, ' +
-    '       AMBIENTE, TIPOIMPNFCE, USAVENDAASSISTIDA, VALIDARRI, PAINELTOUCH, CODCONTCLI ' +
+    '       AMBIENTE, TIPOIMPNFCE, USAVENDAASSISTIDA, VALIDARRI, PAINELTOUCH, CODCONTCLI, ' +
+    '       CANCELARITEM, CANCELARVENDA, ULTIMOCUPOMTV8, ' +
+    '       CODIBGECIDADE, ENDERECO, NUMERO, BAIRRO, CIDADE, CEP, TELEFONE, REGIME ' +
     '  FROM PARAMETRO';
 
 function Sim(F: TField): Boolean;
@@ -67,6 +69,23 @@ begin
     Result.CodContCli          := Q.FieldByName('CODCONTCLI').AsInteger;
     if Result.CodContCli <= 0 then
       Result.CodContCli := 101; // valor gravado pelo 2030 na venda conferida (NFSAID 128556)
+    Result.CancelarItem        := UpperCase(Trim(Q.FieldByName('CANCELARITEM').AsString));
+    if Result.CancelarItem = '' then
+      Result.CancelarItem := 'S';
+    Result.CancelarVenda       := UpperCase(Trim(Q.FieldByName('CANCELARVENDA').AsString));
+    if Result.CancelarVenda = '' then
+      Result.CancelarVenda := 'S';
+    Result.UltimoCupomTV8      := UpperCase(Trim(Q.FieldByName('ULTIMOCUPOMTV8').AsString));
+    if Result.UltimoCupomTV8 = '' then
+      Result.UltimoCupomTV8 := 'N';
+    Result.CodIbgeCidade       := Q.FieldByName('CODIBGECIDADE').AsInteger;
+    Result.Endereco            := Trim(Q.FieldByName('ENDERECO').AsString);
+    Result.Numero              := Trim(Q.FieldByName('NUMERO').AsString);
+    Result.Bairro              := Trim(Q.FieldByName('BAIRRO').AsString);
+    Result.Cidade              := Trim(Q.FieldByName('CIDADE').AsString);
+    Result.Cep                 := Trim(Q.FieldByName('CEP').AsString);
+    Result.Telefone            := Trim(Q.FieldByName('TELEFONE').AsString);
+    Result.Regime              := UpperCase(Trim(Q.FieldByName('REGIME').AsString));
   finally
     Q.Free;
   end;

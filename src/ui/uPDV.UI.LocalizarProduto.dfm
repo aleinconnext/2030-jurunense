@@ -260,16 +260,13 @@ object FrmLocalizarProduto: TFrmLocalizarProduto
     CharCase = ecUpperCase
     TabOrder = 0
   end
-  object DBGrid1: TStringGrid
+  object DBGrid1: TRxDBGrid
     Left = 2
     Top = 78
     Width = 784
     Height = 239
     TabOrder = 1
-    ColCount = 11
-    FixedCols = 0
-    RowCount = 2
-    Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goColSizing, goRowSelect]
+    Options = [dgTitles, dgColumnResize, dgColLines, dgRowLines, dgTabs, dgRowSelect, dgConfirmDelete, dgCancelOnExit]
   end
   object fnpRegiao: TEdit
     Left = 436

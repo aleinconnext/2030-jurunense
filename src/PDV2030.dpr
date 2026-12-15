@@ -18,9 +18,13 @@ uses
   uPDV.Repo.Produtos in 'repositorios\uPDV.Repo.Produtos.pas',
   uPDV.Repo.VendaLocal in 'repositorios\uPDV.Repo.VendaLocal.pas',
   uPDV.Repo.VendaWinThor in 'repositorios\uPDV.Repo.VendaWinThor.pas',
+  uPDV.Repo.Importacao in 'repositorios\uPDV.Repo.Importacao.pas',
+  uPDV.Repo.Exportacao in 'repositorios\uPDV.Repo.Exportacao.pas',
+  uPDV.Repo.PedidoVA in 'repositorios\uPDV.Repo.PedidoVA.pas',
   uPDV.Servico.Login in 'servicos\uPDV.Servico.Login.pas',
   uPDV.Servico.VendaAssistida in 'servicos\uPDV.Servico.VendaAssistida.pas',
   uPDV.Servico.VendaBalcao in 'servicos\uPDV.Servico.VendaBalcao.pas',
+  uPDV.Servico.NFCe in 'servicos\uPDV.Servico.NFCe.pas',
   uPDV.UI.Tema in 'ui\uPDV.UI.Tema.pas',
   uPDV.UI.Login in 'ui\uPDV.UI.Login.pas' {FrmLogin},
   uPDV.UI.Principal in 'ui\uPDV.UI.Principal.pas' {FrmPrincipal},
@@ -32,7 +36,22 @@ uses
   uPDV.UI.ValorCaixa in 'ui\uPDV.UI.ValorCaixa.pas',
   uPDV.UI.Sangria in 'ui\uPDV.UI.Sangria.pas' {FrmSangria},
   uPDV.UI.Suprimento in 'ui\uPDV.UI.Suprimento.pas' {FrmSuprimento},
-  uPDV.UI.CaixaSuspenso in 'ui\uPDV.UI.CaixaSuspenso.pas' {FrmCaixaSuspenso};
+  uPDV.UI.CaixaSuspenso in 'ui\uPDV.UI.CaixaSuspenso.pas' {FrmCaixaSuspenso},
+  uPDV.UI.Importacao in 'ui\uPDV.UI.Importacao.pas' {FrmImportacao},
+  uPDV.UI.ItensPedido in 'ui\uPDV.UI.ItensPedido.pas' {FrmItensPedido},
+  uPDV.UI.FormaPagtoPedido in 'ui\uPDV.UI.FormaPagtoPedido.pas' {FrmFormaPagtoPedido},
+  uPDV.UI.ClienteBalcao in 'ui\uPDV.UI.ClienteBalcao.pas' {FrmClienteBalcao},
+  uPDV.UI.ReimpressaoVA in 'ui\uPDV.UI.ReimpressaoVA.pas' {FrmReimpressaoVA},
+  uPDV.UI.Autorizacao in 'ui\uPDV.UI.Autorizacao.pas' {FrmAutorizacao},
+  uPDV.UI.Observacao in 'ui\uPDV.UI.Observacao.pas' {FrmObservacao},
+  uPDV.UI.EscolherCarga in 'ui\uPDV.UI.EscolherCarga.pas' {FrmEscolherCarga},
+  uPDV.UI.ConfigNFCe in 'ui\uPDV.UI.ConfigNFCe.pas' {FrmConfigNFCe},
+  uPDV.UI.ControleNFCe in 'ui\uPDV.UI.ControleNFCe.pas',
+  uPDV.UI.Parametros in 'ui\uPDV.UI.Parametros.pas' {FrmParametros},
+  uPDV.UI.Danfe in 'ui\uPDV.UI.Danfe.pas' {FrmDanfe},
+  uPDV.UI.RelatorioVendas in 'ui\uPDV.UI.RelatorioVendas.pas' {FrmRelatorioVendas},
+  uPDV.UI.ReportsTV8 in 'ui\uPDV.UI.ReportsTV8.pas' {FrmReportsTV8},
+  uPDV.UI.ReportsNFCe in 'ui\uPDV.UI.ReportsNFCe.pas' {FrmReportsNFCe};
 
 var
   Config: TPDVConfig;

@@ -1878,8 +1878,8 @@ object FrmPrincipal: TFrmPrincipal
       Align = alClient
       Font.Charset = ANSI_CHARSET
       Font.Color = clBlack
-      Font.Height = -13
-      Font.Name = 'Times New Roman'
+      Font.Height = -11
+      Font.Name = 'Courier New'
       Font.Style = []
       HideSelection = False
       HideScrollBars = False
@@ -1952,6 +1952,7 @@ object FrmPrincipal: TFrmPrincipal
     Font.Name = 'MS Sans Serif'
     Font.Style = [fsBold]
     ParentFont = False
+    ReadOnly = True
     TabOrder = 6
   end
   object dbpvenda: TEdit
@@ -1971,6 +1972,7 @@ object FrmPrincipal: TFrmPrincipal
     Font.Style = [fsBold]
     ParentBiDiMode = False
     ParentFont = False
+    ReadOnly = True
     TabOrder = 7
   end
   object edVLDISP: TEdit
@@ -2162,6 +2164,7 @@ object FrmPrincipal: TFrmPrincipal
     Font.Name = 'MS Sans Serif'
     Font.Style = [fsBold]
     ParentFont = False
+    ReadOnly = True
     TabOrder = 8
   end
   object pnCarregar: TPanel

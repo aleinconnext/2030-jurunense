@@ -2,15 +2,16 @@
 
 { Identidade visual Jurunense aplicada sobre o layout do 2030 original (ver docs/REGRAS-UI.md).
 
-  As telas (.dfm) são geradas a partir dos DFMs do 2030: mesmos componentes (ou o equivalente VCL padrão),
-  mesmas posições, tamanhos, Anchors/Align, fontes, legendas e teclas. Esta unit concentra só o que é
-  comum às telas: cores da marca, colunas das grades (antes TDBGrid) e o "zebrado" das grades. }
+  As telas (.dfm) são geradas a partir dos DFMs do 2030: mesmos componentes (ou o equivalente VCL/Rx),
+  mesmas posições, tamanhos, Anchors/Align, fontes, legendas e teclas. Esta unit concentra o que é
+  comum às telas: cores da marca, grades RxLib (TRxDBGrid + TFDMemTable) e o zebrado Jurunense. }
 
 interface
 
 uses
-  System.SysUtils, System.Classes, System.Types, System.UITypes, Vcl.Graphics, Vcl.Controls, Vcl.Grids,
-  Vcl.Menus, Vcl.ExtCtrls, Vcl.Imaging.pngimage, Vcl.Imaging.jpeg;
+  System.SysUtils, System.Classes, System.Types, System.UITypes, Data.DB,
+  Vcl.Graphics, Vcl.Controls, Vcl.Menus, Vcl.ExtCtrls, Vcl.Imaging.pngimage,
+  Vcl.Imaging.jpeg, FireDAC.Comp.Client, FireDAC.Stan.Intf, RxDBCtrl;
 
 const
   { Design system Jurunense (TColor = $00BBGGRR). }
@@ -32,17 +33,29 @@ type
   end;
   TColunasGrade = TArray<TColunaGrade>;
 
-  { Desenha as grades como o 2030 (títulos, alinhamento por coluna e linhas zebradas - evento aoZebrarGrid). }
+  { Liga um TRxDBGrid a um TFDMemTable em memória (preenchido pelo código, sem data-aware no banco).
+    Zebrado via RowColorsUse da RxLib; seleção em azul Jurunense via OnGetCellParams. }
   TDesenhoGrade = class(TComponent)
   private
+    FGrade: TRxDBGrid;
+    FMem: TFDMemTable;
+    FDs: TDataSource;
     FColunas: TColunasGrade;
-    procedure DrawCell(Sender: TObject; ACol, ARow: Integer; Rect: TRect; State: TGridDrawState);
+    procedure GetCellParams(Sender: TObject; Field: TField; AFont: TFont;
+      var Background: TColor; Highlight: Boolean);
   public
-    class procedure Configurar(AGrade: TStringGrid; const AColunas: array of TColunaGrade);
+    class function Configurar(AGrade: TRxDBGrid; const AColunas: array of TColunaGrade): TFDMemTable;
+    property Memoria: TFDMemTable read FMem;
   end;
 
 function Coluna(const ACampo, ATitulo: string; ALargura: Integer;
   AAlinhamento: TAlignment = taLeftJustify): TColunaGrade;
+
+{ Esvazia o MemTable ligado à grade (mantém estrutura e colunas). }
+procedure LimparGrade(AGrade: TRxDBGrid);
+
+{ Índice 0-based da linha atual do dataset da grade (-1 se vazio). }
+function IndiceLinhaGrade(AGrade: TRxDBGrid): Integer;
 
 { Itens de menu herdados do 2030 que ainda não têm ação no PDV reduzido ficam desabilitados. }
 procedure DesabilitarItensSemAcao(AMenu: TMenu);
@@ -56,7 +69,7 @@ procedure MensagemInforma(const AMsg: string);
 implementation
 
 uses
-  Winapi.Windows, Vcl.Forms;
+  Winapi.Windows, Vcl.Forms, Vcl.DBGrids;
 
 function Coluna(const ACampo, ATitulo: string; ALargura: Integer; AAlinhamento: TAlignment): TColunaGrade;
 begin
@@ -66,67 +79,112 @@ begin
   Result.Alinhamento := AAlinhamento;
 end;
 
-class procedure TDesenhoGrade.Configurar(AGrade: TStringGrid; const AColunas: array of TColunaGrade);
+class function TDesenhoGrade.Configurar(AGrade: TRxDBGrid;
+  const AColunas: array of TColunaGrade): TFDMemTable;
 var
   D: TDesenhoGrade;
   I: Integer;
+  Col: TColumn;
+  Fld: TFieldDef;
 begin
+  if AGrade = nil then
+    raise EArgumentNilException.Create('AGrade');
+
+  { Reaproveita se já configurada nesta grade. }
+  if (AGrade.Tag <> 0) and (TObject(AGrade.Tag) is TDesenhoGrade) then
+  begin
+    D := TDesenhoGrade(AGrade.Tag);
+    Result := D.FMem;
+    Exit;
+  end;
+
   D := TDesenhoGrade.Create(AGrade);
+  AGrade.Tag := NativeInt(D);
+  D.FGrade := AGrade;
   SetLength(D.FColunas, Length(AColunas));
   for I := 0 to High(AColunas) do
     D.FColunas[I] := AColunas[I];
-  AGrade.ColCount := Length(AColunas);
-  AGrade.FixedCols := 0;
-  AGrade.FixedRows := 1;
-  AGrade.DefaultDrawing := False;
+
+  D.FMem := TFDMemTable.Create(D);
+  D.FDs := TDataSource.Create(D);
+  D.FDs.DataSet := D.FMem;
+
+  D.FMem.FieldDefs.Clear;
   for I := 0 to High(AColunas) do
   begin
-    AGrade.ColWidths[I] := AColunas[I].Largura;
-    AGrade.Cells[I, 0] := AColunas[I].Titulo;
+    Fld := D.FMem.FieldDefs.AddFieldDef;
+    Fld.Name := AColunas[I].Campo;
+    Fld.DataType := ftWideString;
+    Fld.Size := 512;
   end;
-  AGrade.OnDrawCell := D.DrawCell;
+  D.FMem.CreateDataSet;
+  D.FMem.LogChanges := False;
+
+  AGrade.DataSource := D.FDs;
+  AGrade.ReadOnly := True;
+  AGrade.Options := AGrade.Options + [dgRowSelect] - [dgEditing, dgConfirmDelete];
+  AGrade.RowColorsUse := True;
+  AGrade.RowColor1 := clWindow;
+  AGrade.RowColor2 := JURU_SUPERFICIE;
+  AGrade.OnGetCellParams := D.GetCellParams;
+
+  AGrade.Columns.BeginUpdate;
+  try
+    AGrade.Columns.Clear;
+    for I := 0 to High(AColunas) do
+    begin
+      Col := AGrade.Columns.Add;
+      Col.FieldName := AColunas[I].Campo;
+      Col.Title.Caption := AColunas[I].Titulo;
+      Col.Width := AColunas[I].Largura;
+      Col.Alignment := AColunas[I].Alinhamento;
+      Col.Title.Alignment := AColunas[I].Alinhamento;
+      Col.ReadOnly := True;
+    end;
+  finally
+    AGrade.Columns.EndUpdate;
+  end;
+
+  Result := D.FMem;
 end;
 
-procedure TDesenhoGrade.DrawCell(Sender: TObject; ACol, ARow: Integer; Rect: TRect; State: TGridDrawState);
-var
-  G: TStringGrid;
-  Texto: string;
-  X: Integer;
-  Alinh: TAlignment;
+procedure TDesenhoGrade.GetCellParams(Sender: TObject; Field: TField; AFont: TFont;
+  var Background: TColor; Highlight: Boolean);
 begin
-  G := Sender as TStringGrid;
-  Texto := G.Cells[ACol, ARow];
-  if ARow = 0 then
+  if Highlight then
   begin
-    G.Canvas.Brush.Color := G.FixedColor;
-    G.Canvas.Font.Color := clWindowText;
-    G.Canvas.Font.Style := [];
-  end
-  else if gdSelected in State then
-  begin
-    G.Canvas.Brush.Color := JURU_AZUL;
-    G.Canvas.Font.Color := clWhite;
-  end
-  else
-  begin
-    if Odd(ARow) then
-      G.Canvas.Brush.Color := G.Color
-    else
-      G.Canvas.Brush.Color := JURU_SUPERFICIE;
-    G.Canvas.Font.Color := G.Font.Color;
+    Background := JURU_AZUL;
+    AFont.Color := clWhite;
   end;
-  G.Canvas.FillRect(Rect);
+end;
 
-  Alinh := taLeftJustify;
-  if ACol <= High(FColunas) then
-    Alinh := FColunas[ACol].Alinhamento;
-  case Alinh of
-    taRightJustify: X := Rect.Right - G.Canvas.TextWidth(Texto) - 3;
-    taCenter: X := Rect.Left + (Rect.Width - G.Canvas.TextWidth(Texto)) div 2;
-  else
-    X := Rect.Left + 3;
+procedure LimparGrade(AGrade: TRxDBGrid);
+var
+  Ds: TDataSet;
+begin
+  if (AGrade = nil) or (AGrade.DataSource = nil) or (AGrade.DataSource.DataSet = nil) then
+    Exit;
+  Ds := AGrade.DataSource.DataSet;
+  Ds.DisableControls;
+  try
+    Ds.Close;
+    Ds.Open;
+  finally
+    Ds.EnableControls;
   end;
-  G.Canvas.TextRect(Rect, X, Rect.Top + (Rect.Height - G.Canvas.TextHeight(Texto)) div 2, Texto);
+end;
+
+function IndiceLinhaGrade(AGrade: TRxDBGrid): Integer;
+var
+  Ds: TDataSet;
+begin
+  Result := -1;
+  if (AGrade = nil) or (AGrade.DataSource = nil) or (AGrade.DataSource.DataSet = nil) then
+    Exit;
+  Ds := AGrade.DataSource.DataSet;
+  if not Ds.Active or Ds.IsEmpty then
+    Exit;
+  Result := Ds.RecNo - 1;
 end;
 
 procedure DesabilitarItensSemAcao(AMenu: TMenu);

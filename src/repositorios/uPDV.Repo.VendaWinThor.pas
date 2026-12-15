@@ -74,7 +74,13 @@ const
     ' WHERE NUMNOTA = :NUMNOTA AND CODFILIAL = :CODFILIAL AND CAIXA = :CAIXA ' +
     '   AND DTSAIDA = :DTSAIDA AND DTCANCEL IS NULL';
 
+  { NEXTVAL puro do 2030. Em homologação a sequence às vezes fica atrás do MAX(NUMTRANSITEM)
+    (restore/carga) e estoura PCMOV_UK / PCMOVCOMPLE_PK — ProximoNumTransItem corrige sem DDL. }
   SQL_ORA_TRANSITEM = 'SELECT DFSEQ_PCMOVCOMPLE.NEXTVAL FROM DUAL';
+  SQL_ORA_MAX_TRANSITEM =
+    'SELECT GREATEST(' +
+    '  NVL((SELECT MAX(NUMTRANSITEM) FROM PCMOV), 0), ' +
+    '  NVL((SELECT MAX(NUMTRANSITEM) FROM PCMOVCOMPLE), 0)) FROM DUAL';
 
   SQL_ORA_PCPEDI =
     'INSERT INTO PCPEDI (NUMPED, DATA, CODCLI, CODPROD, CODUSUR, QT, PVENDA, PTABELA, NUMCAR, POSICAO, ST, ' +
@@ -97,10 +103,10 @@ const
     '  NUMTRANSITEM, PERPIS, PERCOFINS, VLPIS, VLCOFINS, CODSITTRIBPISCOFINS, VLBASEPISCOFINS, ' +
     '  CUSTOFINEST, IVA, ALIQICMS1, ALIQICMS2, PAUTA, PERCBASEREDST, PERCBASERED) ' +
     'VALUES (0, 0, 0, 0, :NUMTRANSVENDA, :NUMNOTA, :CODFISCAL, ''S'', ' +
-    '  0, 0, ''AB'', ''N'', :CODFILIAL, :CODCLI, :CODPLPAG, :CODUSUR, :DTMOV, ' +
+    '  0, :VLDESCRODAPE, ''AB'', ''N'', :CODFILIAL, :CODCLI, :CODPLPAG, :CODUSUR, :DTMOV, ' +
     '  :NUMREGIAO, :CODST, :SITTRIBUT, :CODPROD, :QT, :QT, :PTABELA, :PUNIT, :PUNIT, :CUSTOCONT, :CUSTOULTENT, ' +
-    '  :CUSTOREAL, :CUSTOFIN, :PERCICM, 0, 0, :PERCOM, 0, :NUMSEQ, :CODAUXILIAR, 0, :NUMPED, ' +
-    '  :BASEICMS, 0, ''S'', ''S'', :CODECF, :PERDESCCUSTO, :CODICMTAB, ' +
+    '  :CUSTOREAL, :CUSTOFIN, :PERCICM, 0, 0, :PERCOM, :VLFRETE, :NUMSEQ, :CODAUXILIAR, 0, :NUMPED, ' +
+    '  :BASEICMS, :VLOUTROS, ''S'', ''S'', :CODECF, :PERDESCCUSTO, :CODICMTAB, ' +
     '  1, ''N'', ''N'', :CODFILIAL, ' +
     '  (SELECT NVL(CODEPTO, 0) FROM PCPRODUT WHERE CODPROD = :CODPROD), ' +
     '  (SELECT NVL(CODSEC, 0) FROM PCPRODUT WHERE CODPROD = :CODPROD), ' +
@@ -122,11 +128,11 @@ const
     '  PERCVENDA, PERDESC, CODPLPAG, GERARDADOSNFPAULISTA, CODUSUR2, CODUSUR3, CODUSUR4, CODFUNCCX, ' +
     '  NUMCAIXA, SERIEECF, NUMCUPOM, NUMSERIEEQUIP, NUMTRANSVENDA, NUMPEDECF, CODPROFISSIONAL, NUMREGIAO) ' +
     'VALUES (:VERSAOROTINA, :NUMPED, :DATA, :VLTOTAL, :CODCLI, :CODUSUR, :DATA, :VLTABELA, :CODFILIAL, ' +
-    '  0, :TIPOVENDA, :NUMNOTA, :VLCUSTOREAL, :VLCUSTOFIN, 0, 0, 0, ' +
+    '  :VLDESCONTO, :TIPOVENDA, :NUMNOTA, :VLCUSTOREAL, :VLCUSTOFIN, 0, :VLFRETE, :VLOUTRASDESP, ' +
     '  :PRAZOMEDIO, :TOTPESO, :TOTVOLUME, :CODPRACA, :NUMITENS, :CODEMITENTE, ''A'', ''F'', :VLTOTAL, ' +
     '  ''N'', 0, :CODCOB, TO_CHAR(SYSDATE, ''HH24''), TO_CHAR(SYSDATE, ''MI''), :CODSUPERVISOR, :NUMCAIXAFISCAL, ' +
     '  TRUNC(:DTENTREGA), 1, ' +
-    '  100, 0, :CODPLPAG, ''N'', 0, 0, 0, :CODFUNCCX, ' +
+    '  100, :PERDESC, :CODPLPAG, ''N'', 0, 0, 0, :CODFUNCCX, ' +
     '  :NUMCAIXA, :SERIEECF, :NUMCUPOM, :NUMSERIEEQUIP, :NUMTRANSVENDA, NULL, 0, :NUMREGIAO)';
 
   SQL_ORA_PCNFSAID =
@@ -142,7 +148,7 @@ const
     'VALUES (:NUMTRANSVENDA, :NUMNOTA, :NUMNOTA, :SERIE, :ESPECIE, :CODFISCAL, 0, ' +
     '  0, :CODCONT, :CODFISCAL, :CODFILIAL, :CODCLI, :CODPRACA, :CODUSUR, 0, :HORAEMISSAO, ' +
     '  :CODSUPERVISOR, :CODPLPAG, :DTSAIDA, TRUNC(:DTENTREGA), :CAIXA, :CODEMITENTE, 1, :TIPOVENDA, :NUMITENS, ' +
-    '  :VLTABELA, :NUMCAIXAFISCAL, :PRAZOMEDIO, 0, 0, 0, :VLTOTAL, :VLTOTAL, ' +
+    '  :VLTABELA, :NUMCAIXAFISCAL, :PRAZOMEDIO, :VLDESCONTO, :VLFRETE, :VLOUTRASDESP, :VLTOTAL, :VLTOTAL, ' +
     '  0, :VLCUSTOREAL, :VLCUSTOFIN, 0, :TOTPESO, :TOTVOLUME, 0, :SERIEECF, ' +
     '  :NUMSERIEEQUIP, 0, 0, 0, :DOCEMISSAO, :DTSAIDA, 0, 0, 0, ' +
     '  :CHAVENFE, :SITUACAONFE, :PROTOCOLONFE, :TIPOEMISSAO, :QRCODENFCE, :DTHORAAUTORIZACAOSEFAZ, ' +
@@ -238,14 +244,35 @@ begin
 end;
 
 function TRepoVendaWinThor.ProximoNumTransItem: Int64;
+{ O 2030 usa só DFSEQ_PCMOVCOMPLE.NEXTVAL. Se a sequence estiver atrás do maior NUMTRANSITEM
+  já gravado (comum após restore do BDTESTE), o INSERT em PCMOV/PCMOVCOMPLE quebra com ORA-00001.
+  Sem ALTER SEQUENCE (DDL faz commit implícito e estragaria a transação da venda): consome NEXTVAL
+  até ficar acima do MAX das duas tabelas. }
 var
   Q: TFDQuery;
+  MaxExistente: Int64;
+  Tentativas: Integer;
+const
+  MaxTentativas = 10000;
 begin
   Q := FConexoes.NovaQueryWinThor;
   try
-    Q.SQL.Text := SQL_ORA_TRANSITEM;
+    Q.SQL.Text := SQL_ORA_MAX_TRANSITEM;
     Q.Open;
-    Result := Q.Fields[0].AsLargeInt;
+    MaxExistente := Q.Fields[0].AsLargeInt;
+    Q.Close;
+
+    Q.SQL.Text := SQL_ORA_TRANSITEM;
+    Tentativas := 0;
+    repeat
+      Inc(Tentativas);
+      if Tentativas > MaxTentativas then
+        raise EPDVErro.Create(
+          'DFSEQ_PCMOVCOMPLE está muito atrás de PCMOV/PCMOVCOMPLE. Peça ao DBA para alinhar a sequence.');
+      Q.Open;
+      Result := Q.Fields[0].AsLargeInt;
+      Q.Close;
+    until Result > MaxExistente;
   finally
     Q.Free;
   end;
@@ -391,6 +418,9 @@ begin
         Q.ParamByName('CUSTOFIN').AsFloat := QIt.FieldByName('CUSTOFIN').AsFloat;
         Q.ParamByName('PERCICM').AsFloat := QIt.FieldByName('PERICM').AsFloat;
         Q.ParamByName('PERCOM').AsFloat := QIt.FieldByName('PERCOM').AsFloat;
+        Q.ParamByName('VLDESCRODAPE').AsFloat := QIt.FieldByName('VLDESCRODAPE').AsFloat;
+        Q.ParamByName('VLFRETE').AsFloat := QIt.FieldByName('VLFRETE').AsFloat;
+        Q.ParamByName('VLOUTROS').AsFloat := QIt.FieldByName('VLOUTRAS').AsFloat;
         Q.ParamByName('NUMSEQ').AsInteger := NumSeq;
         Q.ParamByName('CODAUXILIAR').AsLargeInt := Round(QIt.FieldByName('CODBARRA').AsFloat);
         Q.ParamByName('NUMPED').AsLargeInt := Result.NumPed;
@@ -436,10 +466,13 @@ begin
       Q.ParamByName('CODUSUR').AsInteger := CodUsur;
       Q.ParamByName('VLTABELA').AsFloat := QNF.FieldByName('VLTABELA').AsFloat;
       Q.ParamByName('CODFILIAL').AsString := CodFilial;
+      Q.ParamByName('VLDESCONTO').AsFloat := QNF.FieldByName('VLDESCONTO').AsFloat;
       Q.ParamByName('TIPOVENDA').AsString := Trim(QNF.FieldByName('TIPOVENDA').AsString);
       Q.ParamByName('NUMNOTA').AsInteger := ANumNota;
       Q.ParamByName('VLCUSTOREAL').AsFloat := QNF.FieldByName('VLCUSTOREAL').AsFloat;
       Q.ParamByName('VLCUSTOFIN').AsFloat := QNF.FieldByName('VLCUSTOFIN').AsFloat;
+      Q.ParamByName('VLFRETE').AsFloat := QNF.FieldByName('VLFRETE').AsFloat;
+      Q.ParamByName('VLOUTRASDESP').AsFloat := QNF.FieldByName('VLOUTRAS').AsFloat;
       Q.ParamByName('PRAZOMEDIO').AsInteger := QNF.FieldByName('PRAZOMEDIO').AsInteger;
       Q.ParamByName('TOTPESO').AsFloat := QNF.FieldByName('TOTPESO').AsFloat;
       Q.ParamByName('TOTVOLUME').AsFloat := QNF.FieldByName('TOTVOLUME').AsFloat;
@@ -450,6 +483,10 @@ begin
       Q.ParamByName('CODSUPERVISOR').AsInteger := CodSup;
       Q.ParamByName('NUMCAIXAFISCAL').AsInteger := AContexto.Parametros.NumCxFiscal;
       Q.ParamByName('DTENTREGA').AsDateTime := DtSaida;
+      Q.ParamByName('PERDESC').AsFloat := 0;
+      if QNF.FieldByName('VLTABELA').AsFloat > 0 then
+        Q.ParamByName('PERDESC').AsFloat :=
+          SimpleRoundTo(QNF.FieldByName('VLDESCONTO').AsFloat * 100 / QNF.FieldByName('VLTABELA').AsFloat, -4);
       Q.ParamByName('CODPLPAG').AsInteger := QNF.FieldByName('CODPLPAG').AsInteger;
       Q.ParamByName('CODFUNCCX').AsInteger := CodFunc;
       Q.ParamByName('NUMCAIXA').AsInteger := NumCx;
@@ -483,6 +520,9 @@ begin
       Q.ParamByName('VLTABELA').AsFloat := QNF.FieldByName('VLTABELA').AsFloat;
       Q.ParamByName('NUMCAIXAFISCAL').AsInteger := AContexto.Parametros.NumCxFiscal;
       Q.ParamByName('PRAZOMEDIO').AsInteger := QNF.FieldByName('PRAZOMEDIO').AsInteger;
+      Q.ParamByName('VLDESCONTO').AsFloat := QNF.FieldByName('VLDESCONTO').AsFloat;
+      Q.ParamByName('VLFRETE').AsFloat := QNF.FieldByName('VLFRETE').AsFloat;
+      Q.ParamByName('VLOUTRASDESP').AsFloat := QNF.FieldByName('VLOUTRAS').AsFloat;
       Q.ParamByName('VLTOTAL').AsFloat := QNF.FieldByName('VLTOTAL').AsFloat;
       Q.ParamByName('VLCUSTOREAL').AsFloat := QNF.FieldByName('VLCUSTOREAL').AsFloat;
       Q.ParamByName('VLCUSTOFIN').AsFloat := QNF.FieldByName('VLCUSTOFIN').AsFloat;
@@ -521,7 +561,8 @@ begin
       Q.ParamByName('VLCUSTOCONT').AsFloat := QNF.FieldByName('VLCUSTOCONT').AsFloat;
       Q.ParamByName('VLTRIBUTOS').AsFloat := QNF.FieldByName('VLTRIBUTOS').AsFloat;
       Q.ParamByName('AMBIENTE').AsString := Trim(QNF.FieldByName('AMBIENTE').AsString);
-      Q.ParamByName('VERSAOROTINA').AsString := Copy(FVersao, 1, 40);
+      { PCNFSAID.VERSAOROTINA VARCHAR2(20) — PCPEDC aceita 40. }
+      Q.ParamByName('VERSAOROTINA').AsString := Copy(FVersao, 1, 20);
       Q.ExecSQL;
 
       Q.SQL.Text := SQL_ORA_CUSTO_PCPEDC;

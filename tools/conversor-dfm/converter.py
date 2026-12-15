@@ -10,10 +10,12 @@ import dfmparse
 from dfmparse import Obj
 from PIL import Image
 
-# Pasta com os DFMs do 2030 original e pasta de assets do design system (variáveis de ambiente)
-ORIG = os.environ.get('ORIG_2030', r'C:\Users\alessandro\Downloads\2030-eng-reversa\docs\Rotina2030_v36-main') + os.sep
+# Referência principal: docs/Rotina2030_v36-main neste repo (override via ORIG_2030)
+_ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
+_ORIG_PADRAO = os.path.join(_ROOT, 'docs', 'Rotina2030_v36-main')
+ORIG = os.environ.get('ORIG_2030', _ORIG_PADRAO) + os.sep
 ASSETS = os.environ.get('DESIGN_SYSTEM_ASSETS', r'C:\Users\alessandro\Downloads\2030-eng-reversa\docs\design_system\assets') + os.sep
-# DFMs que só existem na reconstrução do PCINF2030.exe (pasta fontes), ex.: Unt00100, uSangria, uSuprimento
+# Fallback: DFMs que só existem em 2030-eng-reversa\fontes (ex.: Unt00100 se ausente no v36)
 FONTES = os.environ.get('FONTES_2030', r'C:\Users\alessandro\Downloads\2030-eng-reversa\fontes') + os.sep
 
 def caminho(arq):
@@ -47,10 +49,13 @@ MAPA = {
     'TcxButton':         ('TBitBtn', {'Caption'}, []),
     'TRxRichEdit':       ('TRichEdit', {'HideScrollBars', 'HideSelection', 'ReadOnly', 'ScrollBars'}, []),
     'TDBLookupComboBox': ('TComboBox', set(), [('Style', 'csDropDownList')]),
-    'TDBGrid':           ('TStringGrid', set(), []),
+    'TDBGrid':           ('TRxDBGrid', {
+        'Options', 'TitleFont.Charset', 'TitleFont.Color', 'TitleFont.Height',
+        'TitleFont.Name', 'TitleFont.Style', 'ReadOnly', 'FixedCols'}, []),
     'TDBCheckBox':       ('TCheckBox', {'Caption'}, []),
 }
-GRID_OPCOES = '[goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goColSizing, goRowSelect]'
+# Opções padrão do TRxDBGrid (herda TDBGridOptions); DataSource é ligado em runtime via TDesenhoGrade.
+RXGRID_OPCOES = '[dgTitles, dgColumnResize, dgColLines, dgRowLines, dgTabs, dgRowSelect, dgConfirmDelete, dgCancelOnExit]'
 
 def png_hex(path, largura):
     im = Image.open(path).convert('RGBA')
@@ -156,10 +161,12 @@ def limpar(o, remover_nomes, colunas, eventos):
                                  'largura': int(d.get('Width', '64')),
                                  'alinh': d.get('Title.Alignment', 'taLeftJustify')})
             colunas[o.name] = cols
-            add = [('ColCount', str(max(len(cols), 1))), ('FixedCols', '0'), ('RowCount', '2'),
-                   ('Options', GRID_OPCOES)]
-            if (o.getv('Font.Height') or '-11') == '-24':
-                add.append(('DefaultRowHeight', '30'))
+            # Mantém Columns do DFM original (TRxDBGrid = TDBGrid da RxLib); Options padrão Rx.
+            opcoes = o.getv('Options') or RXGRID_OPCOES
+            add = [('Options', opcoes), ('ReadOnly', 'True')]
+            # Colunas ficam no children/props Columns — dfmparse guarda como prop multilinha
+            if o.get('Columns') is not None:
+                permitidas = permitidas | {'Columns'}
         o.props = [(k, v) for k, v in o.props if k in permitidas]
         for k, val in add:
             o.setp(k, val)
@@ -220,6 +227,9 @@ def aj_principal(r):
     foto.setp('Center', 'True')
     foto.setp('Hint', "'Logo da loja: coloque Logo.png, Logo.jpg ou Logo.bmp na pasta do PDV2030.exe.'")
     foto.props.append(('Picture.Data', linhas))
+    # TDBEdit -> TEdit: descrição/preço/embalagem são só exibição (bipagem é no edCODBARRA)
+    for nome in ('dbDescProduto', 'dbpvenda', 'dbembalagem'):
+        achar(r, nome).setp('ReadOnly', 'True')
     print('png bytes', n, n2)
 
 def aj_va(r):
@@ -310,8 +320,50 @@ def aj_produtos_confirmados(r):
     # frmItemPedido (F7 - Produtos Confirmados)
     achar(r, 'DBGrid1').setp('DefaultRowHeight', '22')
 
+def aj_itens_pedido(r):
+    # frmItensPedido (I - itens do pedido da venda assistida)
+    achar(r, 'DBGrid1').setp('DefaultRowHeight', '22')
+
+def aj_forma_pagto_pedido(r):
+    # frmFormaPagtoPedido (O - forma de pagamento definida no pedido)
+    achar(r, 'DBGrid1').setp('DefaultRowHeight', '22')
+
+def aj_reimpressao_va(r):
+    # frmReimpressaoVendaAssistida: edtNumPed (TCurrencyEdit) só com números, sem casas decimais
+    e = achar(r, 'edtNumPed')
+    e.setp('NumbersOnly', 'True')
+
+def aj_cliente_balcao(r):
+    # frmClienteBALCAO (B - dados do consumidor final)
+    pass
+
+def aj_autorizacao(r):
+    # frm00900 (Unt00900): TFnpNumericEdit da matrícula -> TEdit numérico; remove PopupMenu cruzado
+    m = achar(r, 'fnMATRICULA')
+    m.setp('NumbersOnly', 'True')
+    m.setp('Alignment', 'taRightJustify')
+    emp = achar(r, 'lblNomeEmpresa')
+    if emp.get('PopupMenu') is not None:
+        emp.delp('PopupMenu')
+
+def aj_observacao(r):
+    # frmObservacao: Memo MaxLength 75 no DFM; gravação em NFSAID.OBS (40)
+    pass
+
 if __name__ == '__main__':
     out = sys.argv[1]
+    processar(FONTES + 'Unt00900.dfm', 'FrmAutorizacao', 'TFrmAutorizacao', ['ActionList_Local'],
+              aj_autorizacao, out + '/uPDV.UI.Autorizacao')
+    processar('ufrmObservacao.dfm', 'FrmObservacao', 'TFrmObservacao', [],
+              aj_observacao, out + '/uPDV.UI.Observacao')
+    processar('ufrmItensPedido.dfm', 'FrmItensPedido', 'TFrmItensPedido', [],
+              aj_itens_pedido, out + '/uPDV.UI.ItensPedido')
+    processar('ufrmFormaPagtoPedido.dfm', 'FrmFormaPagtoPedido', 'TFrmFormaPagtoPedido', [],
+              aj_forma_pagto_pedido, out + '/uPDV.UI.FormaPagtoPedido')
+    processar('ufrmReimpressaoVendaAssistida.dfm', 'FrmReimpressaoVA', 'TFrmReimpressaoVA', ['Memo1'],
+              aj_reimpressao_va, out + '/uPDV.UI.ReimpressaoVA')
+    processar('ufrmClienteBALCAO.dfm', 'FrmClienteBalcao', 'TFrmClienteBalcao', [],
+              aj_cliente_balcao, out + '/uPDV.UI.ClienteBalcao')
     processar(FONTES + 'Unt20001.dfm', 'FrmImportacao', 'TFrmImportacao', ['qryCargaDados'],
               aj_importacao, out + '/uPDV.UI.Importacao')
     processar(FONTES + 'Unt00800.dfm', 'FrmCaixaSuspenso', 'TFrmCaixaSuspenso', [],

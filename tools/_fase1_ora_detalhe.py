@@ -1,0 +1,30 @@
+# -*- coding: utf-8 -*-
+import oracledb
+oracledb.init_oracle_client(lib_dir=r'C:\Program Files\Oracle Client for Microsoft Tools')
+conn = oracledb.connect(user='TESTE', password='TESTE', dsn='10.1.1.241:1521/BDTESTE')
+cur = conn.cursor()
+nt = 28340963
+print('=== PCPEDC ===')
+cur.execute('SELECT NUMPED, VLTOTAL, CODCLI, CODFILIAL, VERSAOROTINA, POSICAO FROM TESTE.PCPEDC WHERE NUMTRANSVENDA=:n OR NUMPED IN (SELECT NUMPED FROM TESTE.PCNFSAID WHERE NUMTRANSVENDA=:n)', n=nt)
+# try via NUMPED from PCNFSAID
+cur.execute('SELECT NUMPED FROM TESTE.PCNFSAID WHERE NUMTRANSVENDA=:n', n=nt)
+nped = cur.fetchone()[0]
+print('NUMPED', nped)
+cur.execute('SELECT NUMPED, VLTOTAL, CODCLI, CODFILIAL, VERSAOROTINA, POSICAO FROM TESTE.PCPEDC WHERE NUMPED=:p', p=nped)
+print(cur.fetchone())
+print('=== PCPEDI ===')
+cur.execute('SELECT CODPROD, QT, PVENDA, NUMSEQ FROM TESTE.PCPEDI WHERE NUMPED=:p', p=nped)
+for r in cur: print(r)
+print('=== PCMOV ===')
+cur.execute('SELECT CODPROD, QT, QTCONT, PUNIT, NUMTRANSITEM, CODOPER FROM TESTE.PCMOV WHERE NUMTRANSVENDA=:n', n=nt)
+for r in cur: print(r)
+print('=== PCPREST ===')
+cur.execute('SELECT CODCOB, VALOR, PREST, DUPLIC FROM TESTE.PCPREST WHERE NUMTRANSVENDA=:n', n=nt)
+for r in cur: print(r)
+print('=== PCNFBASE ===')
+cur.execute('SELECT ALIQUOTA, VLBASE, VLICMS FROM TESTE.PCNFBASE WHERE NUMTRANSVENDA=:n', n=nt)
+for r in cur: print(r)
+print('=== PCEST ===')
+cur.execute('SELECT QTESTGER, QTEST, QTVENDDIA FROM TESTE.PCEST WHERE CODFILIAL=:f AND CODPROD=:c', f='8', c=28)
+print(cur.fetchone())
+conn.close()

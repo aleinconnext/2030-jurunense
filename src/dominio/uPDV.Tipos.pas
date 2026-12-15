@@ -33,6 +33,18 @@ type
     ValidarRI: Boolean;
     PainelTouch: Boolean;
     CodContCli: Integer;  // PARAMETRO.CODCONTCLI -> NFSAID.CODCONT / NFBASE.CODCONT (101 na venda conferida)
+    CancelarItem: string; // PARAMETRO.CANCELARITEM: 'S' libera sem senha; 'N' pede frm00900 ('Cancelar item')
+    CancelarVenda: string; // PARAMETRO.CANCELARVENDA: 'S' libera sem senha; 'N' pede frm00900 ('Cancelar venda')
+    UltimoCupomTV8: string; // PARAMETRO.ULTIMOCUPOMTV8: 'S' bloqueia cancelar venda (devolução do TV8)
+    { Dados do emitente (PARAMETRO) usados na montagem da NFC-e. }
+    CodIbgeCidade: Integer;
+    Endereco: string;
+    Numero: string;
+    Bairro: string;
+    Cidade: string;
+    Cep: string;
+    Telefone: string;
+    Regime: string; // 'N' = regime normal, etc.
   end;
 
   TOperador = record
