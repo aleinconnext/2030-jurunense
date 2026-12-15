@@ -247,6 +247,8 @@ const
 
   { Itens do cdsPCPedI do fVendaAssistida restritos ao que o prc_AlimentarQueryValidacaoRI leva para o
     cdsValidar: TIPOENTREGA 'RI' e produto marcado para conferir no checkout (rotina 203). }
+  { EMBALAGEM/CODFORMULA/etc. no cdsValidar do 2030 vêm do cdsPCPedI (dataset local), não de colunas
+    literais de PCPEDI no BDTESTE — PCPEDI.EMBALAGEM não existe (ORA-00904). Usamos PCPRODUT e nulos. }
   SQL_ITENS_RI =
     'SELECT PCPEDI.NUMSEQ ' +
     '     , PCPEDI.CODAUXILIAR ' +
@@ -255,13 +257,13 @@ const
     '     , PCPEDI.COMPLEMENTO ' +
     '     , PCPEDI.PVENDA ' +
     '     , NVL(PCPEDI.QT, 0) QT ' +
-    '     , PCPEDI.EMBALAGEM ' +
+    '     , NVL(PCPRODUT.EMBALAGEM, '''') EMBALAGEM ' +
     '     , PCPRODUT.UNIDADE ' +
-    '     , PCPEDI.CODFORMULA ' +
-    '     , PCPEDI.CODBASE ' +
-    '     , PCPEDI.VOLUMEDESEJADO ' +
-    '     , PCPEDI.SIGLAQUALIDADE ' +
-    '     , PCPEDI.ALTERNATIVO ' +
+    '     , CAST(NULL AS VARCHAR2(40)) CODFORMULA ' +
+    '     , CAST(NULL AS VARCHAR2(40)) CODBASE ' +
+    '     , CAST(NULL AS NUMBER) VOLUMEDESEJADO ' +
+    '     , CAST(NULL AS VARCHAR2(20)) SIGLAQUALIDADE ' +
+    '     , CAST(NULL AS VARCHAR2(1)) ALTERNATIVO ' +
     '     , PCMARCA.MARCA ' +
     '  FROM PCPEDI ' +
     '     , PCPRODUT ' +

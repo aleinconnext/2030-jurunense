@@ -23,7 +23,7 @@ artefatos bloqueantes.
 | F10/F11, sangria/suprimento, caixa suspenso, F5 (carga + exportação), W | Código pronto; **não testado de verdade** |
 | Venda assistida (L/F/U/I/O/B/C + V validar RI + T lotes + reimpressão conferência) | Código pronto; **não testado de verdade** |
 | NFC-e / TEF | Bloqueados (certificado+CSC / ambiente SiTef) |
-| PR aberto | https://github.com/aleinconnext/2030-jurunense/pull/3 (fechamento + PCMEIOSPAGTO + ref. v36) |
+| PRs | #2/#3/#4 mergeados na `main` (15/12/2026). Reteste F5 filial + VA RI OK via `TesteHomologF5VA`; compensação sem linha no mês (sem sangria); lote=0 nos pendentes; Hub espelho retornou False (conferir 535) |
 
 ---
 
@@ -185,6 +185,7 @@ Cheque (Q/H), orçamento (Ctrl+O), pedido normal (Ctrl+F12), Menu Fiscal / PAF-E
 
 | Data | O quê |
 |------|--------|
+| 15/12/2026 | PRs #3 e #4 na `main`. Reteste: espelho filial OK; SQL RI sem PCPEDI.EMBALAGEM; 3 pedidos com RI; CONSUMIDORFINAL como INTEGER. |
 | 09/12/2026 | Plano criado. Fases 0–5. Próximo foco: Fase 1 (teste) após autorização; PR 3 em aberto. |
 | 09/12/2026 | Fase 1 parcial: 1.1–1.4 e 1.8 OK (nota 128557 → WinThor 28340963). Pendente 1.5–1.7. Fix VERSAOROTINA. |
 | 10/12/2026 | Fase 3b PIX Hub/535: doc `PIX-PAYMENT-HUB.md`; 535 = filial/Hub (não impressora); PIX antes do TEF no roadmap. |
