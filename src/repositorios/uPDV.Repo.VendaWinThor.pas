@@ -189,16 +189,18 @@ const
     '  DTULTFAT = TRUNC(SYSDATE) ' +
     'WHERE CODPROD = :CODPROD AND CODFILIAL = :CODFILIAL';
 
-  { "Insert em PCPREST" do 2030 (pagamento sem TEF). }
+  { "Insert em PCPREST" do 2030 + campos Payment Hub (BIN 39). }
   SQL_ORA_PCPREST =
     'INSERT INTO PCPREST (NUMPED, NUMTRANSVENDA, DUPLIC, PREST, CODFILIAL, CODCLI, CODUSUR, VALOR, ' +
     '  VALORORIG, CODCOB, CODCOBORIG, DTVENC, DTVENCORIG, DTEMISSAO, OPERACAO, STATUS, CODSUPERVISOR, ' +
     '  VLTXBOLETO, VALORLIQCOM, PERCOM, CODFUNCVEND, NUMCHECKOUT, CODFUNCCHECKOUT, NUMCAR, ' +
-    '  NUMCONTACORRENTE, CODUSUR2, CODUSUR3, CODUSUR4, PERCOM2, PERCOM3, PERCOM4, TXPERM, CODCOBSEFAZ) ' +
+    '  NUMCONTACORRENTE, CODUSUR2, CODUSUR3, CODUSUR4, PERCOM2, PERCOM3, PERCOM4, TXPERM, CODCOBSEFAZ, ' +
+    '  NSUPAGDIGITAL, NUMTRANSPAGDIGITAL) ' +
     'VALUES (:NUMPED, :NUMTRANSVENDA, :DUPLIC, :PREST, :CODFILIAL, :CODCLI, :CODUSUR, :VALOR, ' +
     '  :VALOR, :CODCOB, :CODCOB, :DTVENC, :DTVENC, :DTEMISSAO, ''N'', ''A'', :CODSUPERVISOR, ' +
     '  0, :VALOR, :PERCOM, :CODFUNCVEND, :NUMCHECKOUT, :CODFUNCCHECKOUT, 0, ' +
-    '  0, 0, 0, 0, 0, 0, 0, 0, :CODCOBSEFAZ)';
+    '  0, 0, 0, 0, 0, 0, 0, 0, :CODCOBSEFAZ, ' +
+    '  :NSUPAGDIGITAL, :NUMTRANSPAGDIGITAL)';
 
   SQL_ORA_PCNFBASE =
     'INSERT INTO PCNFBASE (NUMTRANSVENDA, ALIQUOTA, VLBASE, VLICMS, CODCONT, TIPO) ' +
@@ -621,6 +623,24 @@ begin
         begin
           Q.ParamByName('CODCOBSEFAZ').DataType := ftString;
           Q.ParamByName('CODCOBSEFAZ').Clear;
+        end;
+        if (QCr.FindField('NSUPAGDIGITAL') <> nil) and
+          (Trim(QCr.FieldByName('NSUPAGDIGITAL').AsString) <> '') then
+          Q.ParamByName('NSUPAGDIGITAL').AsString :=
+            Copy(Trim(QCr.FieldByName('NSUPAGDIGITAL').AsString), 1, 200)
+        else
+        begin
+          Q.ParamByName('NSUPAGDIGITAL').DataType := ftString;
+          Q.ParamByName('NSUPAGDIGITAL').Clear;
+        end;
+        if (QCr.FindField('NUMTRANSPAGDIGITAL') <> nil) and
+          (Trim(QCr.FieldByName('NUMTRANSPAGDIGITAL').AsString) <> '') then
+          Q.ParamByName('NUMTRANSPAGDIGITAL').AsString :=
+            Copy(Trim(QCr.FieldByName('NUMTRANSPAGDIGITAL').AsString), 1, 200)
+        else
+        begin
+          Q.ParamByName('NUMTRANSPAGDIGITAL').DataType := ftString;
+          Q.ParamByName('NUMTRANSPAGDIGITAL').Clear;
         end;
         Q.ExecSQL;
         QCr.Next;

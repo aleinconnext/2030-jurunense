@@ -496,7 +496,11 @@ type
     procedure CopiarQrParaReports;
     procedure PreencherDoXml(const AXmlPath: string; const AContexto: TContextoPDV;
       const AVenda: TVendaBalcao; const ADados: TResultadoNFCe);
-    procedure ImprimirReport(AReport: TppReport);
+    procedure PreencherSimulado(const AContexto: TContextoPDV; const AVenda: TVendaBalcao;
+      ANumNota: Integer);
+    procedure PrepararBobinaParaTermica(const AVenda: TVendaBalcao);
+    procedure AjustarImagensBobina;
+    procedure ImprimirReport(AReport: TppReport; const AImpressora: string = '');
   public
     class procedure ImprimirBobina(AConfig: TPDVConfig; const AContexto: TContextoPDV;
       const AVenda: TVendaBalcao; const ADados: TResultadoNFCe);
@@ -504,6 +508,9 @@ type
       const AVenda: TVendaBalcao; const ADados: TResultadoNFCe);
     class procedure ImprimirCancelamento(AConfig: TPDVConfig; const AContexto: TContextoPDV;
       const AXmlVenda, AXmlCancelamento: string);
+    { Simula DANFE bobina sem SEFAZ (homologação visual na impressora térmica). }
+    class procedure ImprimirSimuladoBobina(AConfig: TPDVConfig; const AContexto: TContextoPDV;
+      const AVenda: TVendaBalcao; ANumNota: Integer; const AImpressora: string = '');
   end;
 
 implementation
@@ -524,10 +531,11 @@ begin
       Result := Result + C;
 end;
 
-procedure BitmapDoQr(ABmp: TBitmap; const ATexto: string; AEscala: Integer = 3);
+procedure BitmapDoQr(ABmp: TBitmap; const ATexto: string; AEscala: Integer = 2);
 var
   QR: TDelphiZXingQRCode;
   R, C, X, Y: Integer;
+  Mono: TBitmap;
 begin
   QR := TDelphiZXingQRCode.Create;
   try
@@ -535,6 +543,7 @@ begin
     QR.Encoding := qrUTF8BOM;
     QR.QuietZone := 2;
     QR.Update;
+    ABmp.PixelFormat := pf24bit;
     ABmp.SetSize(QR.Columns * AEscala, QR.Rows * AEscala);
     ABmp.Canvas.Brush.Color := clWhite;
     ABmp.Canvas.FillRect(Rect(0, 0, ABmp.Width, ABmp.Height));
@@ -545,6 +554,15 @@ begin
           for Y := 0 to AEscala - 1 do
             for X := 0 to AEscala - 1 do
               ABmp.Canvas.Pixels[C * AEscala + X, R * AEscala + Y] := clBlack;
+    { 1 bit: térmicas (Tanca/EPSON) pintam blocos pretos com bitmap colorido/vazio. }
+    Mono := TBitmap.Create;
+    try
+      Mono.Assign(ABmp);
+      Mono.PixelFormat := pf1bit;
+      ABmp.Assign(Mono);
+    finally
+      Mono.Free;
+    end;
   finally
     QR.Free;
   end;
@@ -560,7 +578,23 @@ begin
   F := TFrmDanfe.Create(nil);
   try
     F.PreencherDoXml(ADados.XmlPath, AContexto, AVenda, ADados);
+    F.PrepararBobinaParaTermica(AVenda);
     F.ImprimirReport(F.ppDanfe_NFCe_Bobina);
+  finally
+    F.Free;
+  end;
+end;
+
+class procedure TFrmDanfe.ImprimirSimuladoBobina(AConfig: TPDVConfig; const AContexto: TContextoPDV;
+  const AVenda: TVendaBalcao; ANumNota: Integer; const AImpressora: string);
+var
+  F: TFrmDanfe;
+begin
+  F := TFrmDanfe.Create(nil);
+  try
+    F.PreencherSimulado(AContexto, AVenda, ANumNota);
+    F.PrepararBobinaParaTermica(AVenda);
+    F.ImprimirReport(F.ppDanfe_NFCe_Bobina, AImpressora);
   finally
     F.Free;
   end;
@@ -618,8 +652,21 @@ end;
 procedure TFrmDanfe.CopiarQrParaReports;
   procedure Atribuir(AImg: TppImage);
   begin
-    if (AImg <> nil) and (ImagemQrCode.Picture.Graphic <> nil) then
+    if AImg = nil then
+      Exit;
+    if (ImagemQrCode.Picture.Graphic <> nil) then
+    begin
       AImg.Picture.Assign(ImagemQrCode.Picture);
+      AImg.Visible := True;
+      AImg.MaintainAspectRatio := True;
+      AImg.Stretch := True;
+      AImg.Transparent := True;
+    end
+    else
+    begin
+      AImg.Picture.Assign(nil);
+      AImg.Visible := False;
+    end;
   end;
 var
   C: TComponent;
@@ -632,13 +679,226 @@ begin
     Atribuir(TppImage(C));
 end;
 
-procedure TFrmDanfe.ImprimirReport(AReport: TppReport);
+procedure TFrmDanfe.AjustarImagensBobina;
+  procedure AjustarLogo(AImg: TppImage);
+  begin
+    if AImg = nil then
+      Exit;
+    { Logo vazio com Stretch na térmica vira retângulo preto. }
+    if (AImg.Picture.Graphic = nil) or AImg.Picture.Graphic.Empty then
+    begin
+      AImg.Picture.Assign(nil);
+      AImg.Visible := False;
+    end
+    else
+    begin
+      AImg.Visible := True;
+      AImg.MaintainAspectRatio := True;
+      AImg.Transparent := True;
+    end;
+  end;
+begin
+  AjustarLogo(imgLogoEmpresa_Bobina);
+end;
+
+procedure TFrmDanfe.PrepararBobinaParaTermica(const AVenda: TVendaBalcao);
+  procedure LimparRegiao(AReg: TppRegion);
+  begin
+    if AReg = nil then
+      Exit;
+    AReg.Brush.Style := bsClear;
+    AReg.Pen.Mode := pmCopy;
+    if AReg.Pen.Style = psDot then
+      AReg.Pen.Style := psClear;
+  end;
+var
+  I: Integer;
+  TemDesc, TemOutro, TemFrete, TemTroco: Boolean;
+begin
+  AjustarImagensBobina;
+
+  { Contingência fora na emissão normal/simulada — evita faixa preta e desloca o título. }
+  if ppRegionContingenciaBobina <> nil then
+    ppRegionContingenciaBobina.Visible := False;
+  if ppMemoBobinaTitulo <> nil then
+    ppMemoBobinaTitulo.ShiftRelativeTo := nil;
+
+  TemDesc := AVenda.VlDesconto > 0;
+  TemFrete := AVenda.VlFrete > 0;
+  TemOutro := AVenda.VlDespesas > 0;
+  TemTroco := False;
+  for I := 0 to High(AVenda.Pagamentos) do
+    if AVenda.Pagamentos[I].Troco > 0 then
+      TemTroco := True;
+
+  if ppRegionDescontoBobina <> nil then
+    ppRegionDescontoBobina.Visible := TemDesc;
+  if ppRegionFreteBobina <> nil then
+    ppRegionFreteBobina.Visible := TemFrete;
+  if ppRegionAcrescimoBobina <> nil then
+    ppRegionAcrescimoBobina.Visible := TemOutro;
+  if ppRegionTrocoBobina <> nil then
+    ppRegionTrocoBobina.Visible := TemTroco;
+  if ppRegionDescontoAcrescimoBobina <> nil then
+    ppRegionDescontoAcrescimoBobina.Visible := False;
+  if ppRegion_vOutro_Bobina <> nil then
+    ppRegion_vOutro_Bobina.Visible := False;
+
+  LimparRegiao(ppRegionLegendaProdutoBobina);
+  LimparRegiao(ppRegionContingenciaBobina);
+  LimparRegiao(ppRegionQuantidadeBobina);
+  LimparRegiao(ppRegionDescontoAcrescimoBobina);
+  LimparRegiao(ppRegion_vOutro_Bobina);
+  LimparRegiao(ppRegionTrocoBobina);
+  LimparRegiao(ppRegionDescontoBobina);
+  LimparRegiao(ppRegionFreteBobina);
+  LimparRegiao(ppRegionAcrescimoBobina);
+  if FindComponent('ppRegionAreaQrCodeConsumidorBobina') is TppRegion then
+    LimparRegiao(TppRegion(FindComponent('ppRegionAreaQrCodeConsumidorBobina')));
+  if FindComponent('ppRegionVlrTotalItensBobina') is TppRegion then
+    LimparRegiao(TppRegion(FindComponent('ppRegionVlrTotalItensBobina')));
+  if FindComponent('ppRegionVlrPagarBobina') is TppRegion then
+    LimparRegiao(TppRegion(FindComponent('ppRegionVlrPagarBobina')));
+  if FindComponent('ppRegionSiteBobina') is TppRegion then
+    LimparRegiao(TppRegion(FindComponent('ppRegionSiteBobina')));
+
+  { Margens em mm (Units do report = utMillimeters). }
+  ppDanfe_NFCe_Bobina.PrinterSetup.MarginLeft := 0.5;
+  ppDanfe_NFCe_Bobina.PrinterSetup.MarginRight := 0.5;
+  ppDanfe_NFCe_Bobina.PrinterSetup.PaperWidth := 72;
+end;
+
+procedure TFrmDanfe.ImprimirReport(AReport: TppReport; const AImpressora: string);
 begin
   if AReport = nil then
     Exit;
   AReport.ShowPrintDialog := False;
   AReport.DeviceType := dtPrinter;
+  if Trim(AImpressora) <> '' then
+    AReport.PrinterSetup.PrinterName := AImpressora;
   AReport.Print;
+end;
+
+procedure TFrmDanfe.PreencherSimulado(const AContexto: TContextoPDV; const AVenda: TVendaBalcao;
+  ANumNota: Integer);
+var
+  I: Integer;
+  Endereco: string;
+  TotProd, TotDesc, TotOutro, VlTroco: Currency;
+  Item: TItemVenda;
+  Pg: TPagamentoVenda;
+  QrFake: string;
+begin
+  LimparDatasets;
+  Endereco := Format('%s, %s, %s-%s',
+    [AContexto.Parametros.Endereco, AContexto.Parametros.Numero,
+     AContexto.Parametros.Cidade, AContexto.Parametros.Estado]);
+  TotProd := 0;
+  TotDesc := AVenda.VlDesconto;
+  TotOutro := AVenda.VlFrete + AVenda.VlDespesas;
+  VlTroco := 0;
+  for I := 0 to High(AVenda.Pagamentos) do
+    VlTroco := VlTroco + AVenda.Pagamentos[I].Troco;
+
+  cds_ide.Append;
+  if Assigned(cds_ide.FindField('emit_CNPJ')) then
+    cds_ide.FieldByName('emit_CNPJ').AsString := SoDigitos(AContexto.Parametros.CpfCnpj);
+  if Assigned(cds_ide.FindField('emit_xNome')) then
+    cds_ide.FieldByName('emit_xNome').AsString := AContexto.Parametros.Empresa;
+  if Assigned(cds_ide.FindField('emit_xFant')) then
+    cds_ide.FieldByName('emit_xFant').AsString := AContexto.Parametros.Empresa;
+  if Assigned(cds_ide.FindField('emit_endereco')) then
+    cds_ide.FieldByName('emit_endereco').AsString := Endereco;
+  if Assigned(cds_ide.FindField('emit_fone')) then
+    cds_ide.FieldByName('emit_fone').AsString := SoDigitos(AContexto.Parametros.Telefone);
+  if Assigned(cds_ide.FindField('emit_IE')) then
+    cds_ide.FieldByName('emit_IE').AsString := SoDigitos(AContexto.Parametros.IE);
+  if Assigned(cds_ide.FindField('nNF')) then
+    cds_ide.FieldByName('nNF').AsString := IntToStr(ANumNota);
+  if Assigned(cds_ide.FindField('serie')) then
+    cds_ide.FieldByName('serie').AsString := IntToStr(AContexto.Parametros.NumCxFiscal);
+  if Assigned(cds_ide.FindField('dEmi')) then
+    cds_ide.FieldByName('dEmi').AsDateTime := Now;
+  if Assigned(cds_ide.FindField('numero')) then
+    cds_ide.FieldByName('numero').AsString :=
+      Format('NFC-e nº %d Série %d (SIMULADO)', [ANumNota, AContexto.Parametros.NumCxFiscal]);
+  if Assigned(cds_ide.FindField('Montado_Ambiente')) then
+    cds_ide.FieldByName('Montado_Ambiente').AsString :=
+      'SIMULAÇÃO DE DANFE — SEM VALOR FISCAL / SEM TRANSMISSÃO SEFAZ';
+  if Assigned(cds_ide.FindField('Montado_Protocolo')) then
+    cds_ide.FieldByName('Montado_Protocolo').AsString := 'Protocolo simulado (homologação PDV)';
+  if Assigned(cds_ide.FindField('Montado_DhAutorizacao')) then
+    cds_ide.FieldByName('Montado_DhAutorizacao').AsString :=
+      'Data ' + FormatDateTime('dd/mm/yyyy hh:nn:ss', Now);
+  if Assigned(cds_ide.FindField('pag_vTroco')) then
+    cds_ide.FieldByName('pag_vTroco').AsFloat := VlTroco;
+  if Assigned(cds_ide.FindField('dadosconsumidor')) then
+  begin
+    if AVenda.Consumidor.Informado then
+      cds_ide.FieldByName('dadosconsumidor').AsString :=
+        Format('CONSUMIDOR - %s %s', [AVenda.Consumidor.CgcEnt, AVenda.Consumidor.Cliente])
+    else
+      cds_ide.FieldByName('dadosconsumidor').AsString := 'CONSUMIDOR NÃO IDENTIFICADO';
+  end;
+  if Assigned(cds_ide.FindField('InfContribuinte')) then
+    cds_ide.FieldByName('InfContribuinte').AsString :=
+      Format('Cx: %d Op: %s', [AContexto.Parametros.NumCx, AContexto.Operador.Nome]);
+  if Assigned(cds_ide.FindField('infAdic_infCpl')) then
+    cds_ide.FieldByName('infAdic_infCpl').AsString := Trim(AVenda.Obs);
+  cds_ide.Post;
+
+  for I := 0 to High(AVenda.Itens) do
+  begin
+    Item := AVenda.Itens[I];
+    cds_det.Append;
+    if Assigned(cds_det.FindField('prod_cProd')) then
+      cds_det.FieldByName('prod_cProd').AsString := IntToStr(Item.Produto.CodProd);
+    if Assigned(cds_det.FindField('prod_cEAN')) then
+      cds_det.FieldByName('prod_cEAN').AsString := Item.Produto.CodBarra;
+    if Assigned(cds_det.FindField('prod_xProd')) then
+      cds_det.FieldByName('prod_xProd').AsString := Item.Produto.Descricao;
+    if Assigned(cds_det.FindField('prod_uCom')) then
+      cds_det.FieldByName('prod_uCom').AsString := Item.Produto.Embalagem;
+    if Assigned(cds_det.FindField('prod_qCom')) then
+      cds_det.FieldByName('prod_qCom').AsFloat := Item.Qtde;
+    if Assigned(cds_det.FindField('prod_vUnCom')) then
+      cds_det.FieldByName('prod_vUnCom').AsFloat := Item.Produto.PVenda;
+    if Assigned(cds_det.FindField('prod_vProd')) then
+      cds_det.FieldByName('prod_vProd').AsFloat := Item.Total;
+    if Assigned(cds_det.FindField('prod_nItem')) then
+      cds_det.FieldByName('prod_nItem').AsInteger := I + 1;
+    if Assigned(cds_det.FindField('prod_item')) then
+      cds_det.FieldByName('prod_item').AsString := IntToStr(I + 1);
+    cds_det.Post;
+    TotProd := TotProd + Item.Total;
+  end;
+
+  for I := 0 to High(AVenda.Pagamentos) do
+  begin
+    Pg := AVenda.Pagamentos[I];
+    cds_pag.Append;
+    if Assigned(cds_pag.FindField('tPag')) then
+      cds_pag.FieldByName('tPag').AsString := Pg.Descricao;
+    if Assigned(cds_pag.FindField('vPag')) then
+      cds_pag.FieldByName('vPag').AsFloat := Pg.ValorEntregue;
+    cds_pag.Post;
+  end;
+
+  cds_total.Append;
+  if Assigned(cds_total.FindField('vProd')) then
+    cds_total.FieldByName('vProd').AsFloat := TotProd;
+  if Assigned(cds_total.FindField('vDesc')) then
+    cds_total.FieldByName('vDesc').AsFloat := TotDesc;
+  if Assigned(cds_total.FindField('vOutro')) then
+    cds_total.FieldByName('vOutro').AsFloat := TotOutro;
+  if Assigned(cds_total.FindField('vNF')) then
+    cds_total.FieldByName('vNF').AsFloat := AVenda.Total;
+  cds_total.Post;
+
+  QrFake := Format('SIMULADO|NFCe|%d|%s|%s',
+    [ANumNota, AContexto.Parametros.CodFilial, FormatFloat('0.00', AVenda.Total)]);
+  GerarQrCode(QrFake);
+  CopiarQrParaReports;
 end;
 
 procedure TFrmDanfe.PreencherDoXml(const AXmlPath: string; const AContexto: TContextoPDV;

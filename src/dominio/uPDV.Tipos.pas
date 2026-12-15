@@ -45,6 +45,16 @@ type
     Cep: string;
     Telefone: string;
     Regime: string; // 'N' = regime normal, etc.
+    { Payment Hub (rotina 535 / PCFILIAL → PARAMETRO). Ver docs/PIX-PAYMENT-HUB.md. }
+    UtilizaPaymentHub: Boolean;
+    HubBaseUrl: string;
+    HubUserName: string;
+    HubPassword: string;
+    HubClientId: string;
+    HubClientSecret: string;
+    HubToken: string;
+    HubApi: string;
+    VinculaPagtoNFe: Boolean;
   end;
 
   TOperador = record

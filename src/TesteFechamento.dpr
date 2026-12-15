@@ -1,14 +1,16 @@
 ﻿program TesteFechamento;
 
-{ Harness de console: mesma trilha do fechamento (S) → TServicoVendaBalcao.Finalizar.
-  Uso (pasta bin): TesteFechamento.exe
-  Autorizado pelo usuário em 10/12/2026 para validar gravação local + envio ao WinThor. }
+{ Harness de console: mesma trilha do fechamento (S) → TServicoVendaBalcao.Finalizar
+  + simulação de DANFE NFC-e na impressora térmica (sem SEFAZ se Habilitado=N).
+  Uso (pasta bin): TesteFechamento.exe [codbarra] [codfunc] [senha] [impressora]
+  Autorizado pelo usuário em 10/12/2026. }
 
 {$APPTYPE CONSOLE}
 
 uses
   System.SysUtils,
   System.Math,
+  Vcl.Forms,
   Data.DB,
   FireDAC.Stan.Param,
   FireDAC.Comp.Client,
@@ -24,7 +26,8 @@ uses
   uPDV.Repo.VendaWinThor in 'repositorios\uPDV.Repo.VendaWinThor.pas',
   uPDV.Servico.Login in 'servicos\uPDV.Servico.Login.pas',
   uPDV.Servico.NFCe in 'servicos\uPDV.Servico.NFCe.pas',
-  uPDV.Servico.VendaBalcao in 'servicos\uPDV.Servico.VendaBalcao.pas';
+  uPDV.Servico.VendaBalcao in 'servicos\uPDV.Servico.VendaBalcao.pas',
+  uPDV.UI.Danfe in 'ui\uPDV.UI.Danfe.pas';
 
 var
   Config: TPDVConfig;
@@ -45,17 +48,102 @@ var
   CodBarra: string;
   CodFunc: Integer;
   Senha: string;
+  Impressora: string;
+  Barras: TArray<string>;
+  I: Integer;
+  NItens: Integer;
 begin
   try
+    Application.Initialize;
     CodBarra := '7899589830886'; // AGUARRAS 900ML CODPROD 28
+    CodFunc := 50;
+    Senha := 'SEV2018';
+    Impressora := 'Tanca TP-620';
+    { SOIMPRESSAO = só imprime DANFE simulado (sem gravar venda).
+      Uso: TesteFechamento.exe SOIMPRESSAO [impressora]
+      Monta 4 itens reais do Firebird e manda para a térmica. }
+    if (ParamCount >= 1) and SameText(ParamStr(1), 'SOIMPRESSAO') then
+    begin
+      if ParamCount >= 2 then
+        Impressora := ParamStr(2);
+      Writeln('=== So impressao DANFE simulado (4 itens) ===');
+      Writeln('Ini: ', ExtractFilePath(ParamStr(0)) + 'PDV2030.ini');
+      Config := TPDVConfig.Create(ExtractFilePath(ParamStr(0)) + 'PDV2030.ini');
+      Config.Carregar;
+      Conexoes := TConexoes.Create(Config);
+      try
+        Conexoes.ConectarLocal;
+        Login := TServicoLogin.Create(Config, Conexoes);
+        try
+          Contexto := Login.Autenticar(CodFunc, Senha);
+        finally
+          Login.Free;
+        end;
+        Cad := TRepoCadastros.Create(Conexoes);
+        try
+          Barras := TArray<string>.Create(
+            '7899589830886',   { AGUARRAS 900ML }
+            '7891009798400',   { MARTELETE SKIL }
+            '7891009833293',   { SERRA CIRCULAR }
+            '7899425573595');  { MOTOBOMBA }
+          Venda := Default(TVendaBalcao);
+          Venda.CodCli := 1;
+          Venda.CodVend := Contexto.Parametros.CodVendedor;
+          if Venda.CodVend <= 0 then
+            Venda.CodVend := 103;
+          Venda.CodPlPag := 1;
+          Venda.CodCob := 'D';
+          Venda.NumRegiao := Cad.RegiaoPadrao;
+          Venda.HoraInicio := Now;
+          SetLength(Venda.Itens, 0);
+          for I := 0 to High(Barras) do
+          begin
+            if not Cad.BuscarProduto(Barras[I], Contexto.Parametros.CodFilial,
+              Cad.RegiaoPadrao, Prod) then
+            begin
+              Writeln('Ignorado (sem preco/regiao): ', Barras[I]);
+              Continue;
+            end;
+            Item := Default(TItemVenda);
+            Item.Produto := Prod;
+            Item.Qtde := 1;
+            Item.Total := Prod.PVenda;
+            NItens := Length(Venda.Itens);
+            SetLength(Venda.Itens, NItens + 1);
+            Venda.Itens[NItens] := Item;
+            Writeln(Format('Item %d: %d %s R$ %s',
+              [NItens + 1, Prod.CodProd, Prod.Descricao, FormatFloat(',0.00', Prod.PVenda)]));
+          end;
+          if Length(Venda.Itens) = 0 then
+            raise Exception.Create('Nenhum produto valido para simular o DANFE.');
+          Pag := Default(TPagamentoVenda);
+          Pag.CodCob := 'D';
+          Pag.Descricao := 'DINHEIRO';
+          Pag.Valor := Venda.Total;
+          Pag.ValorEntregue := Venda.Total;
+          SetLength(Venda.Pagamentos, 1);
+          Venda.Pagamentos[0] := Pag;
+          Writeln(Format('Total: R$ %s | Impressora: %s',
+            [FormatFloat(',0.00', Venda.Total), Impressora]));
+          TFrmDanfe.ImprimirSimuladoBobina(Config, Contexto, Venda, 128560, Impressora);
+          Writeln('DANFE: job enviado com ', Length(Venda.Itens), ' itens.');
+        finally
+          Cad.Free;
+        end;
+      finally
+        Conexoes.Free;
+        Config.Free;
+      end;
+      Exit;
+    end;
     if ParamCount >= 1 then
       CodBarra := ParamStr(1);
-    CodFunc := 50;
     if ParamCount >= 2 then
       CodFunc := StrToIntDef(ParamStr(2), 50);
-    Senha := 'SEV2018';
     if ParamCount >= 3 then
       Senha := ParamStr(3);
+    if ParamCount >= 4 then
+      Impressora := ParamStr(4);
 
     Writeln('=== Teste Fechamento PDV -> WinThor ===');
     { Usa o mesmo PDV2030.ini do executavel principal (nao versionar). }
@@ -227,6 +315,25 @@ begin
           finally
             Q.Free;
           end;
+        end;
+
+        Writeln('--- Impressao DANFE (simulada) ---');
+        Writeln('Impressora: ', Impressora);
+        try
+          if Res.NFCe.Autorizada and (Trim(Res.NFCe.XmlPath) <> '') then
+          begin
+            Writeln('NFC-e autorizada: imprimindo DANFE real do XML...');
+            TFrmDanfe.ImprimirBobina(Config, Contexto, Venda, Res.NFCe);
+          end
+          else
+          begin
+            Writeln('NFC-e nao emitida (sem A1/CSC): imprimindo DANFE SIMULADO...');
+            TFrmDanfe.ImprimirSimuladoBobina(Config, Contexto, Venda, Res.NumNota, Impressora);
+          end;
+          Writeln('DANFE: job enviado para a impressora.');
+        except
+          on E: Exception do
+            Writeln('DANFE FALHOU: ', E.Message);
         end;
 
         if Res.EnviadaWinThor then

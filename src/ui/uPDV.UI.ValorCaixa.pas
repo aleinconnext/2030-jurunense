@@ -10,14 +10,14 @@
     - Imprimir: sem banco -> 'Nenhum banco foi selecionado...'; valor <= 0 não faz nada;
       sangria: valor maior que VALORMAIORSANGRIA + dinheiro em caixa -> 'Não foi possível efetuar a Sangria...';
       grava PCDETALHECUPOM com o próximo COO (uPDV.Repo.Caixa.RegistrarMovimento) e fecha.
-  O comprovante (prc_EmiteRelatorioNFCE 'SANGRIA'/'SUPRIMENTO' e a 2a via de EMITIR2VIASSANGRIA) sai como aviso
-  na tela com o mesmo texto, até a NFC-e ser emitida pelo PDV novo. Ver docs/OPERACAO-CAIXA.md. }
+  O comprovante (prc_EmiteRelatorioNFCE 'SANGRIA'/'SUPRIMENTO') imprime na impressora padrão do Windows;
+  com EMITIR2VIASSANGRIA = 'S' sai a 2ª via. Ver docs/OPERACAO-CAIXA.md. }
 
 interface
 
 uses
   Winapi.Windows, Winapi.Messages, System.SysUtils, System.Classes, System.UITypes, Vcl.Graphics,
-  Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Buttons,
+  Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Buttons, Vcl.Printers,
   uPDV.Tipos, uPDV.Repo.Caixa, uPDV.UI.Tema;
 
 type
@@ -52,6 +52,7 @@ type
     procedure SpeedButton20Click(Sender: TObject);
     function ValorDigitado: Currency;
     function TextoComprovante(const AMov: TMovimentoCaixa): string;
+    procedure ImprimirComprovante(const AMov: TMovimentoCaixa);
   protected
     class function TipoMovimento: string; virtual;     // 'A' sangria, 'U' suprimento
     class function Titulo: string; virtual;            // 'SANGRIA' / 'SUPRIMENTO'
@@ -182,13 +183,40 @@ end;
 function TFrmValorCaixa.TextoComprovante(const AMov: TMovimentoCaixa): string;
 begin
   Result :=
+    Titulo + #13#13 +
     'VALOR: R$' + FormatCurr('#0.00', AMov.Valor) + #13#13 +
     'COO: ' + IntToStr(AMov.COO) + #13 +
     'Data: ' + FormatDateTime('dd/mm/yyyy', AMov.DataHora) +
     ' - Hora: ' + FormatDateTime('hh:nn:ss', AMov.DataHora) + #13 +
     'Caixa: ' + IntToStr(FContexto.Parametros.NumCx) + #13 +
     'Caixa Fiscal: ' + IntToStr(FContexto.Parametros.NumCxFiscal) + #13#13 +
-    'Funcionário: ' + FContexto.Operador.Nome + ' - ';
+    'Funcionário: ' + FContexto.Operador.Nome;
+end;
+
+procedure TFrmValorCaixa.ImprimirComprovante(const AMov: TMovimentoCaixa);
+var
+  Linhas: TArray<string>;
+  I, Y: Integer;
+  Texto: string;
+begin
+  { Equivalente ao prc_EmiteRelatorioNFCE do 2030 (comprovante não fiscal na térmica). }
+  Texto := TextoComprovante(AMov);
+  Linhas := Texto.Split([#13, #10], TStringSplitOptions.ExcludeEmpty);
+  Printer.Title := Titulo;
+  Printer.BeginDoc;
+  try
+    Printer.Canvas.Font.Name := 'Courier New';
+    Printer.Canvas.Font.Size := 10;
+    Y := 40;
+    for I := 0 to High(Linhas) do
+    begin
+      Printer.Canvas.TextOut(40, Y, Linhas[I]);
+      Inc(Y, Printer.Canvas.TextHeight('A') + 4);
+    end;
+    Printer.Canvas.TextOut(40, Y + 8, StringOfChar('-', 32));
+  finally
+    Printer.EndDoc;
+  end;
 end;
 
 procedure TFrmValorCaixa.SpeedButton19Click(Sender: TObject);
@@ -230,15 +258,28 @@ begin
       Screen.Cursor := crDefault;
     end;
 
-    { prc_EmiteRelatorioNFCE(Titulo, texto) e, com EMITIR2VIASSANGRIA = 'S', a 2a via: por enquanto aviso. }
-    if TipoMovimento = 'A' then
-      Msg := 'Sangria registrada.'
-    else
-      Msg := 'Suprimento registrado.';
-    Msg := Msg + #13#13 + Titulo + #13 + TextoComprovante(Mov) + #13#13 +
-      'O comprovante ainda não é impresso: será o relatório gerencial da NFC-e.';
-    if FParam.Emitir2Via then
-      Msg := Msg + #13 + '2ª via (EMITIR2VIASSANGRIA = S) também pendente.';
+    { prc_EmiteRelatorioNFCE(Titulo, texto) e, com EMITIR2VIASSANGRIA = 'S', a 2ª via. }
+    try
+      ImprimirComprovante(Mov);
+      if FParam.Emitir2Via then
+        ImprimirComprovante(Mov);
+      if TipoMovimento = 'A' then
+        Msg := 'Sangria registrada e comprovante enviado à impressora.'
+      else
+        Msg := 'Suprimento registrado e comprovante enviado à impressora.';
+      if FParam.Emitir2Via then
+        Msg := Msg + #13 + '2ª via impressa (EMITIR2VIASSANGRIA = S).';
+    except
+      on E: Exception do
+      begin
+        if TipoMovimento = 'A' then
+          Msg := 'Sangria registrada.'
+        else
+          Msg := 'Suprimento registrado.';
+        Msg := Msg + #13#13 + TextoComprovante(Mov) + #13#13 +
+          'Não foi possível imprimir o comprovante: ' + E.Message;
+      end;
+    end;
     MensagemInforma(Msg);
     ModalResult := mrOk;
   finally

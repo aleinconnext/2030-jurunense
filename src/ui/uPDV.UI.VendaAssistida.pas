@@ -8,8 +8,15 @@
 
   Teclas (as mesmas do 2030): L Localizar, F Finalizar venda, U Cancelar venda, I Itens do pedido
   (frmItensPedido), O Forma de pagamento do pedido (frmFormaPagtoPedido), B Dados do consumidor final
-  (frmClienteBALCAO), C Pesquisa de preço (frm00100), R e Esc fecham; as demais letras e F1..F11 (formas de
-  pagamento) avisam que a função ainda não está disponível.
+  (frmClienteBALCAO), C Pesquisa de preço (frm00100), V Validar Retirada Imediata (frmValidarRI),
+  T Lotes do pedido (frmInserirLotesPedido), M Inserir/Modificar itens (rotina 4136 do WinThor, só avisa),
+  R e Esc fecham; as demais letras e F1..F11 (formas de pagamento) avisam que a função ainda não está
+  disponível.
+
+  Sessão da venda (dbGridPedidoKeyPress do 2030): Enter na grade de pedidos "inicia a venda" — no 2030 isso
+  abre a transação local; aqui marca a sessão, levanta os requisitos do pedido (itens de retirada imediata a
+  conferir e itens com lote) e habilita os botões V e T. Enquanto o requisito não for atendido, o Finalizar
+  recusa com as mesmas mensagens do 2030 (vbRI_Validos / vbLotes_Validos).
   PoC (etapa 6): o recebimento é a cobrança do próprio pedido; pagamento TEF/dinheiro e NFC-e entram
   nas etapas 4 e 5. Botões das demais funções do 2030 ficam visíveis e desabilitados. }
 
@@ -20,7 +27,7 @@ uses
   Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, Vcl.ExtCtrls, Vcl.Buttons, Vcl.ComCtrls,
   Vcl.Menus, FireDAC.Comp.Client, RxDBCtrl,
   uPDV.Tipos, uPDV.Config, uPDV.Conexoes, uPDV.Repo.Operador, uPDV.Repo.Produtos, uPDV.Repo.PedidoVA,
-  uPDV.Servico.VendaAssistida, uPDV.UI.Tema;
+  uPDV.Servico.Login, uPDV.Servico.VendaAssistida, uPDV.UI.Tema;
 
 type
   TFrmVendaAssistida = class(TForm)
@@ -89,9 +96,25 @@ type
     FPedidos: TPedidosVAResumo;
     FRepoPedido: TRepoPedidoVA;
     FProdutos: TRepoProdutos;
+    FLogin: TServicoLogin;
     FMemPedidos: TFDMemTable;
     FMemPagto: TFDMemTable;
+    { Sessão da venda assistida (dbGridPedidoKeyPress / cdsPCPEDCAfterScroll do 2030). }
+    FVendaIniciada: Boolean;
+    FNumPedIniciado: Int64;
+    FTemRI: Boolean;
+    FTemLote: Boolean;
+    FRI_Validos: Boolean;
+    FLotes_Validos: Boolean;
     function ExigirPedido(out APedido: TPedidoVAResumo): Boolean;
+    procedure IniciarVenda;
+    procedure EncerrarSessao;
+    procedure LevantarRequisitos(const APedido: TPedidoVAResumo);
+    procedure ValidarRI;
+    procedure AlterarLote;
+    procedure ModificarPedido;
+    procedure LiberarParaModificar;
+    function RequisitosAtendidos: Boolean;
     procedure btnVisualizarItensClick(Sender: TObject);
     procedure btnFormaPagtoPedidoClick(Sender: TObject);
     procedure sbDadosClienteBalcaoClick(Sender: TObject);
@@ -114,6 +137,10 @@ type
     procedure btnMaximizarClick(Sender: TObject);
     procedure PedidosDataChange(Sender: TObject; Field: TField);
     procedure edtClienteExit(Sender: TObject);
+    procedure btnVALIDAR_RIClick(Sender: TObject);
+    procedure btnAlterarLoteClick(Sender: TObject);
+    procedure btnMODIFICARPEDIDOClick(Sender: TObject);
+    procedure LiberarParaModificar1Click(Sender: TObject);
   public
     destructor Destroy; override;
     class procedure Executar(AConfig: TPDVConfig; AConexoes: TConexoes; const AContexto: TContextoPDV);
@@ -124,7 +151,8 @@ implementation
 {$R *.dfm}
 
 uses
-  uPDV.UI.ItensPedido, uPDV.UI.FormaPagtoPedido, uPDV.UI.ClienteBalcao, uPDV.UI.PesquisaPreco;
+  uPDV.UI.ItensPedido, uPDV.UI.FormaPagtoPedido, uPDV.UI.ClienteBalcao, uPDV.UI.PesquisaPreco,
+  uPDV.UI.ValidarRI, uPDV.UI.InserirLotesPedido;
 
 function FormatarValor(AValor: Currency): string;
 begin
@@ -151,6 +179,7 @@ begin
     F.FServico := TServicoVendaAssistida.Create(AConexoes);
     F.FRepoPedido := TRepoPedidoVA.Create(AConexoes);
     F.FProdutos := TRepoProdutos.Create(AConexoes);
+    F.FLogin := TServicoLogin.Create(AConfig, AConexoes);
     F.Preparar;
     F.Localizar;
     F.ShowModal;
@@ -164,6 +193,7 @@ begin
   FServico.Free;
   FRepoPedido.Free;
   FProdutos.Free;
+  FLogin.Free;
   inherited;
 end;
 
@@ -181,6 +211,11 @@ begin
   btnVisualizarItens.OnClick := btnVisualizarItensClick;
   btnFormaPagtoPedido.OnClick := btnFormaPagtoPedidoClick;
   sbDadosClienteBalcao.OnClick := sbDadosClienteBalcaoClick;
+  btnVALIDAR_RI.OnClick := btnVALIDAR_RIClick;
+  btnAlterarLote.OnClick := btnAlterarLoteClick;
+  btnMODIFICARPEDIDO.OnClick := btnMODIFICARPEDIDOClick;
+  ModificarPedido1.OnClick := btnMODIFICARPEDIDOClick;
+  LiberarParaModificar1.OnClick := LiberarParaModificar1Click;
 
   { Colunas visíveis do dbGridPedido e do DBGrid1 (recebimentos) do 2030, com os títulos dos campos. }
   FMemPedidos := TDesenhoGrade.Configurar(dbGridPedido, [
@@ -207,11 +242,11 @@ begin
     Coluna('DTVENC', 'Vencto', 110, taCenter)]);
   dbGridPedido.DataSource.OnDataChange := PedidosDataChange;
 
-  { Funções do 2030 fora do escopo da PoC: ficam no lugar, desabilitadas. }
+  { V e T só ficam ativos depois de iniciar a venda e conforme os itens do pedido (cdsPCPEDCAfterScroll). }
   btnVALIDAR_RI.Enabled := False;
   btnAlterarLote.Enabled := False;
+  { Funções do 2030 fora do escopo da PoC: ficam no lugar, desabilitadas. }
   btnAcionarTelaTouch.Enabled := False;
-  btnMODIFICARPEDIDO.Enabled := False;
   btnPesqCliente.Enabled := False;
   DesabilitarItensSemAcao(PopupMenu1);
   edtNumFicha.Visible := lblNumFicha.Visible;
@@ -221,6 +256,7 @@ begin
   lblNomeEmpresa.Caption := Format('%s - %s', [FContexto.Parametros.CodFilial, FContexto.Parametros.Empresa]);
   edtDATAINI.Date := Date - FConfig.DiasPedidosVA;
   edtDATAFIM.Date := Date;
+  EncerrarSessao;
   LimparPedido;
   ActiveControl := fnpNUMPED;
 end;
@@ -320,9 +356,13 @@ var
 begin
   if not PedidoSelecionado(P) then
   begin
+    EncerrarSessao;
     LimparPedido;
     Exit;
   end;
+  { Trocar de pedido na grade encerra a venda iniciada (no 2030 a transação é do pedido selecionado). }
+  if FVendaIniciada and (P.NumPed <> FNumPedIniciado) then
+    EncerrarSessao;
   DBEdit2.Text := IntToStr(P.CodUsur);
   DBEdit4.Text := P.Vendedor;
   DBEdit1.Text := IntToStr(P.CodPlPag);
@@ -345,6 +385,182 @@ begin
   sbCANCELAR.Enabled := True;
 end;
 
+procedure TFrmVendaAssistida.EncerrarSessao;
+begin
+  FVendaIniciada := False;
+  FNumPedIniciado := 0;
+  FTemRI := False;
+  FTemLote := False;
+  FRI_Validos := True;
+  FLotes_Validos := True;
+  btnVALIDAR_RI.Enabled := False;
+  btnAlterarLote.Enabled := False;
+end;
+
+procedure TFrmVendaAssistida.LevantarRequisitos(const APedido: TPedidoVAResumo);
+begin
+  { cdsPCPEDCAfterScroll: Locate('TIPOENTREGA', 'RI') habilita o V e Locate('TIPOENTREGA;ESTOQUEPORLOTE',
+    ['RI','S']) habilita o T. vbRI_Validos / vbLotes_Validos começam atendidos quando não há o que validar. }
+  Screen.Cursor := crHourGlass;
+  try
+    FTemRI := FRepoPedido.TemItemRI(APedido.NumPed);
+    FTemLote := FRepoPedido.TemProdutoComLote(APedido.NumPed);
+  finally
+    Screen.Cursor := crDefault;
+  end;
+  FRI_Validos := not (FTemRI and FContexto.Parametros.ValidarRI);
+  FLotes_Validos := not FTemLote;
+  btnVALIDAR_RI.Enabled := FTemRI and FContexto.Parametros.ValidarRI;
+  btnAlterarLote.Enabled := FTemLote;
+end;
+
+procedure TFrmVendaAssistida.IniciarVenda;
+var
+  P: TPedidoVAResumo;
+begin
+  { dbGridPedidoKeyPress do 2030: Enter na grade seleciona o pedido e inicia a venda. }
+  if not ExigirPedido(P) then
+    Exit;
+  try
+    LevantarRequisitos(P);
+  except
+    on E: Exception do
+    begin
+      MessageDlg(E.Message, mtError, [mbOK], 0);
+      Exit;
+    end;
+  end;
+  FVendaIniciada := True;
+  FNumPedIniciado := P.NumPed;
+  sbFINALIZAR.Enabled := True;
+  sbCANCELAR.Enabled := True;
+  Mensagem(Format('Venda iniciada para o pedido %d.', [P.NumPed]));
+end;
+
+function TFrmVendaAssistida.RequisitosAtendidos: Boolean;
+begin
+  { Guardas do sbFINALIZARClick do 2030. }
+  Result := False;
+  if FTemRI and FContexto.Parametros.ValidarRI and not FRI_Validos then
+  begin
+    MensagemInforma('É necessário validar os itens de Retirada Imediata'#13#10'para Finalizar a Venda.');
+    { Como no 2030, a própria mensagem leva para a tela de conferência. }
+    if FVendaIniciada then
+      ValidarRI;
+    Exit;
+  end;
+  if FTemLote and not FLotes_Validos then
+  begin
+    MensagemInforma('É necessário validar os itens de Lote'#13#10'para Finalizar a Venda.');
+    if FVendaIniciada then
+      AlterarLote;
+    Exit;
+  end;
+  Result := True;
+end;
+
+procedure TFrmVendaAssistida.ValidarRI;
+var
+  P: TPedidoVAResumo;
+  Itens: TArray<TItemRI>;
+begin
+  { btnVALIDAR_RIClick do 2030. }
+  if not FVendaIniciada then
+  begin
+    MensagemInforma('Favor selecionar um pedido e iniciar a venda.');
+    Beep;
+    Exit;
+  end;
+  if not PedidoSelecionado(P) then
+    Exit;
+  try
+    Itens := FRepoPedido.ItensRIaConferir(P.NumPed);
+  except
+    on E: Exception do
+    begin
+      MessageDlg(E.Message, mtError, [mbOK], 0);
+      Exit;
+    end;
+  end;
+  if Length(Itens) = 0 then
+  begin
+    MensagemInforma('Não existem itens de retirada imediata para serem conferidos. '#13#10 +
+      'Verificar rotina 203 campo "Conferir produtos no checkout".');
+    Exit;
+  end;
+  if TFrmValidarRI.Executar(FRepoPedido, FLogin, FProdutos, FContexto.Parametros.CodFilial,
+       P.NumPed, Itens) then
+  begin
+    FRI_Validos := True;
+    Mensagem('Itens de Retirada Imediata validados.');
+  end;
+end;
+
+procedure TFrmVendaAssistida.AlterarLote;
+var
+  P: TPedidoVAResumo;
+begin
+  { btnAlterarLoteClick do 2030: frmInserirLotesPedido com pnTIPOVENDA = 2 e, na volta,
+    vbLotes_Validos := pbInformouTodosLotes. }
+  if not FVendaIniciada then
+  begin
+    MensagemInforma('Favor selecionar um pedido e iniciar a venda.');
+    Beep;
+    Exit;
+  end;
+  if not PedidoSelecionado(P) then
+    Exit;
+  FLotes_Validos := TFrmInserirLotesPedido.Executar(FRepoPedido, P.NumPed,
+    FContexto.Parametros.CodFilial);
+  if FLotes_Validos then
+    Mensagem('Lotes informados para todos os itens do pedido.');
+end;
+
+procedure TFrmVendaAssistida.ModificarPedido;
+var
+  P: TPedidoVAResumo;
+begin
+  { prcModificarPedido('ALTERAR') do 2030 gera o C:\LIBPEDIDO\PCMODIFICAR e abre a rotina 4136 do
+    WinThor; o PDV não chama a 4136, então ficam só as guardas e o aviso. }
+  if not PedidoSelecionado(P) then
+  begin
+    MensagemInforma('Favor selecionar um pedido para modificar.');
+    Beep;
+    Exit;
+  end;
+  if FVendaIniciada then
+  begin
+    MensagemInforma('Venda foi iniciada, não é permitido modificar o pedido.');
+    Beep;
+    Exit;
+  end;
+  MensagemInforma('M - Inserir / Modificar Itens'#13#13 +
+    'A alteração do pedido é feita pela rotina 4136 do WinThor,'#13 +
+    'que não é acionada nesta versão do PDV.');
+end;
+
+procedure TFrmVendaAssistida.LiberarParaModificar;
+var
+  P: TPedidoVAResumo;
+begin
+  { prcLiberarParaModificar do 2030: só antes de iniciar a venda; grava o arquivo
+    C:\LIBPEDIDO\PCMODIFICAR.<numped> que libera o pedido para a rotina 4136 — fora desta versão. }
+  if not PedidoSelecionado(P) then
+  begin
+    MensagemInforma('Favor selecionar um pedido para liberar.');
+    Beep;
+    Exit;
+  end;
+  if FVendaIniciada then
+  begin
+    MensagemInforma('Venda foi iniciada, não é permitido modificar o pedido.');
+    Beep;
+    Exit;
+  end;
+  MensagemInforma('Liberar para modificar'#13#13 +
+    'A liberação do pedido para a rotina 4136 do WinThor não é feita nesta versão do PDV.');
+end;
+
 procedure TFrmVendaAssistida.Finalizar;
 var
   Pedido: TPedidoVAResumo;
@@ -353,6 +569,11 @@ var
   RepoOp: TRepoOperador;
 begin
   if not PedidoSelecionado(Pedido) then
+    Exit;
+  { Sem passar pelo "iniciar a venda" os requisitos do pedido ainda não foram levantados. }
+  if not FVendaIniciada or (Pedido.NumPed <> FNumPedIniciado) then
+    LevantarRequisitos(Pedido);
+  if not RequisitosAtendidos then
     Exit;
   if Trim(Pedido.CodCob) = '' then
   begin
@@ -428,6 +649,11 @@ begin
       begin
         Key := 0;
         Localizar;
+      end
+      else if ActiveControl = dbGridPedido then
+      begin
+        Key := 0;
+        IniciarVenda;
       end;
     VK_F1..VK_F11:
       begin
@@ -456,12 +682,12 @@ begin
     'U':
       if sbCANCELAR.Enabled then
         sbCANCELARClick(Self);
-    'V': AvisarIndisponivel('V', 'Validar retirada imediata');
+    'V': ValidarRI;
     'O': btnFormaPagtoPedidoClick(Self);
-    'T': AvisarIndisponivel('T', 'Alterar informações do lote');
+    'T': AlterarLote;
     'I': btnVisualizarItensClick(Self);
     'H': AvisarIndisponivel('H', 'Acionar painel touch');
-    'M': AvisarIndisponivel('M', 'Inserir / modificar itens');
+    'M': ModificarPedido;
     'Y': AvisarIndisponivel('Y', 'Finalizar pedido MyShop');
     'C': PesquisarPreco;
     'B': sbDadosClienteBalcaoClick(Self);
@@ -537,9 +763,30 @@ begin
   Finalizar;
 end;
 
+procedure TFrmVendaAssistida.btnVALIDAR_RIClick(Sender: TObject);
+begin
+  ValidarRI;
+end;
+
+procedure TFrmVendaAssistida.btnAlterarLoteClick(Sender: TObject);
+begin
+  AlterarLote;
+end;
+
+procedure TFrmVendaAssistida.btnMODIFICARPEDIDOClick(Sender: TObject);
+begin
+  ModificarPedido;
+end;
+
+procedure TFrmVendaAssistida.LiberarParaModificar1Click(Sender: TObject);
+begin
+  LiberarParaModificar;
+end;
+
 procedure TFrmVendaAssistida.sbCANCELARClick(Sender: TObject);
 begin
-  { Nada foi gravado até o Finalizar: cancelar só limpa a seleção. }
+  { Nada foi gravado até o Finalizar: cancelar encerra a venda iniciada e limpa a seleção. }
+  EncerrarSessao;
   LimparPedido;
   Mensagem('Venda cancelada.');
   dbGridPedido.SetFocus;

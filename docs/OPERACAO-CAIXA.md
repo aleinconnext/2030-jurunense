@@ -101,22 +101,25 @@ falhar, volta a `'N'` para o próximo F5). No WinThor:
 
   A soma só fica conciliada com `PARAMETRO.CONCILIARAUTOMATICO = 'S'`. `PCMOVCR.VALOR` vai sempre positivo
   e `VLSALDO` é o saldo do PCESTCR depois do lançamento;
-- `PCVALECX.NUMTRANS`.
+- `PCVALECX.NUMTRANS`;
+- `PCESTCRCOMPENSACAO`: saldo do banco no mês, ajustado a cada lançamento **conciliado** (o 2030 faz isso
+  no fim do helper). Chave `CODBANCO` + `CODMOEDA '00'` + `MES`/`ANO` do `SYSDATE`; se a linha existe,
+  `VALORDEBITO`/`VALORCREDITO` são somados e `SALDO = SALDO + débito - crédito`; senão entra um INSERT com
+  `SALDO = débito - crédito`, `SALDOINICIAL = 0` e `DATASALDOINICIAL = TRUNC(SYSDATE, 'MM')`. O lançamento
+  tipo `A` (PCMOVCR `D`) é débito e o tipo `U` (PCMOVCR `C`) é crédito; o valor vai sempre positivo.
 
-Conferido com os lançamentos reais do 2030 (PCVALECX 141452/141453, NUMTRANS 1200481/1200482). Fica de
-fora o ajuste de `PCESTCRCOMPENSACAO` que o 2030 faz no fim do helper.
+Conferido com os lançamentos reais do 2030 (PCVALECX 141452/141453, NUMTRANS 1200481/1200482).
 
 ### Comprovante
 
 No 2030, com NFC-e, sai um relatório gerencial (prc_EmiteRelatorioNFCE 'SANGRIA'/'SUPRIMENTO') com
 `VALOR: R$`, `COO`, data/hora, caixa, caixa fiscal e funcionário, e uma 2ª via quando
-`PARAMETRO.EMITIR2VIASSANGRIA = 'S'`. **Enquanto o PDV novo não emite NFC-e**, o mesmo texto aparece numa
-mensagem depois da gravação, avisando que o comprovante (e a 2ª via, se ligada) ainda não é impresso.
+`PARAMETRO.EMITIR2VIASSANGRIA = 'S'`. No PDV Jurunense o mesmo texto vai para a **impressora padrão do
+Windows** (térmica); com `EMITIR2VIASSANGRIA = S` imprime duas vezes.
 
 ### Fora por enquanto
 
 - ECF (TIPOIMP diferente de 'E'): `PCDOCEMITIDOS`, comandos de sangria/suprimento na impressora fiscal.
-- Senha de supervisor (`SENHASANGSUPR`).
 - `prc_GERAARQUIVO` que o 2030 chama depois de gravar sangria/suprimento quando um parâmetro está ligado.
 - O relatório fiscal do dia que o frm00001 executa ao fechar a tela.
 - O alerta de sangria (frmAlertaSangria, aviso piscante quando o dinheiro passa do limite).
