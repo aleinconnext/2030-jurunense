@@ -8,8 +8,12 @@ O v36 (`docs/Rotina2030_v36-main`) **não** contém o Hub; para esta feature o B
 A 535 **não** configura impressora fiscal. No 2030 ela é a origem de:
 
 - Cadastro da filial (CGC, IE, IM, endereço, UF, CEP, CODMUN, CODPAIS, fantasia, razão)
-- Certificado A1 / token CSC (`Certificado\%s_A1.pfx`, “Campos obrigatórios rotina 535!”)
+- Certificado A1 / token CSC (`Certificado\%s_A1.pfx`, “Campos obrigatórios rotina 535!”) —
+  **é esta a fonte da emissão NFC-e** (não o `.ini` `[NFCe]` Certificado/IdCSC/CSC)
 - **Payment Hub** em `PCFILIAL` / `PARAMFILIAL` (e espelho local em `PARAMETRO`)
+
+No PDV Jurunense: login/F5 chama `AtualizarCertificadoDoWinThor` (BLOB + senha decrypt + Id/Token CSC
+→ `PARAMETRO`). Na emissão, o ACBr materializa `bin\Certificado\<CNPJ>_A1.pfx` e usa o CSC da 535.
 
 Mensagens literais do BIN:
 

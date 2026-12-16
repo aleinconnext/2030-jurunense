@@ -4,7 +4,8 @@
   Campos do Payment Hub (rotina 535) vêm do espelho local; com WinThor on-line,
   AtualizarHubDoWinThor faz SELECT em PCFILIAL/PARAMFILIAL e UPDATE no Firebird.
   AtualizarFilialDoWinThor faz o mesmo com os demais parâmetros da filial (emitente da NFC-e e
-  parâmetros de venda), sem tocar em senhas, certificados nem no estado do caixa. }
+  parâmetros de venda), sem tocar em senhas/certificados.
+  AtualizarCertificadoDoWinThor espelha o A1 (BLOB) + CSC da rotina 535 (PCFILIAL), como no BIN 39. }
 
 interface
 
@@ -29,6 +30,9 @@ type
       Não mexe no estado do caixa (CODFUNC, POSICAO, numeração, NUMCX...) nem em senhas.
       Sem efeito se WinThor off-line. }
     function AtualizarFilialDoWinThor(const ACodFilial: string): Boolean;
+    { SELECT Oracle → UPDATE PARAMETRO: CERTIFICADOA1, SENHACERTIFICADO, Id/Token CSC (rotina 535).
+      Sem efeito se WinThor off-line ou BLOB vazio. }
+    function AtualizarCertificadoDoWinThor(const ACodFilial: string): Boolean;
   end;
 
 implementation
@@ -41,8 +45,42 @@ const
     '       CANCELARITEM, CANCELARVENDA, ULTIMOCUPOMTV8, ' +
     '       CODIBGECIDADE, ENDERECO, NUMERO, BAIRRO, CIDADE, CEP, TELEFONE, REGIME, ' +
     '       UTILIZAPAYMENTHUB, HUBBASEURL, HUBUSERNAME, HUBPASSWORD, HUBCLIENTID, ' +
-    '       HUBCLIENTSECRET, HUBTOKEN, HUBAPI, VINCULAPAGTONFE ' +
+    '       HUBCLIENTSECRET, HUBTOKEN, HUBAPI, VINCULAPAGTONFE, ' +
+    '       CERTIFICADOA1, SENHACERTIFICADO, IDTOKENCERTIFICADOA1, TOKENCERTIFICADOA1, ' +
+    '       VERSAOLAYOUTNFCE, VERSAOQRCODE ' +
     '  FROM PARAMETRO';
+
+  { Certificado A1 + CSC da rotina 535 (BIN 39: DECRYPT + BLOB CERTIFICADOA1). }
+  SQL_ORA_CERT =
+    'SELECT DECRYPT(NVL(F.SENHACERTIFICADO, ''123''), F.CODIGO) SENHACERTIFICADO, ' +
+    '       F.IDTOKENCERTIFICADOA1 IDTOKENCERTIFICADOA1, ' +
+    '       F.TOKENCERTIFICADOA1 TOKENCERTIFICADOA1, ' +
+    '       F.CERTIFICADOA1 CERTIFICADOA1, ' +
+    '       DECODE(NVL(F.VERSAOLAYOUTNFCE, ''4.00''), ''3.10'', ''4.00'', ' +
+    '              NVL(F.VERSAOLAYOUTNFCE, ''4.00'')) VERSAOLAYOUTNFCE, ' +
+    '       DECODE(NVL(F.VERSAOQRCODE, ''2.0''), ''1.0'', ''2.0'', ' +
+    '              NVL(F.VERSAOQRCODE, ''2.0'')) VERSAOQRCODE ' +
+    '  FROM PCFILIAL F ' +
+    ' WHERE F.CODIGO = :CODFILIAL';
+
+  SQL_ORA_CERT_SIMPLES =
+    'SELECT F.SENHACERTIFICADO SENHACERTIFICADO, ' +
+    '       F.IDTOKENCERTIFICADOA1 IDTOKENCERTIFICADOA1, ' +
+    '       F.TOKENCERTIFICADOA1 TOKENCERTIFICADOA1, ' +
+    '       F.CERTIFICADOA1 CERTIFICADOA1, ' +
+    '       NVL(F.VERSAOLAYOUTNFCE, ''4.00'') VERSAOLAYOUTNFCE, ' +
+    '       NVL(F.VERSAOQRCODE, ''2.0'') VERSAOQRCODE ' +
+    '  FROM PCFILIAL F ' +
+    ' WHERE F.CODIGO = :CODFILIAL';
+
+  SQL_UPD_CERT =
+    'UPDATE PARAMETRO SET ' +
+    '  SENHACERTIFICADO = :SENHACERTIFICADO, ' +
+    '  IDTOKENCERTIFICADOA1 = :IDTOKENCERTIFICADOA1, ' +
+    '  TOKENCERTIFICADOA1 = :TOKENCERTIFICADOA1, ' +
+    '  CERTIFICADOA1 = :CERTIFICADOA1, ' +
+    '  VERSAOLAYOUTNFCE = :VERSAOLAYOUTNFCE, ' +
+    '  VERSAOQRCODE = :VERSAOQRCODE';
 
   { Espelha o SELECT do BIN 39 (PCFILIAL + PARAMFILIAL.OBTERCOMOVARCHAR2). }
   SQL_ORA_HUB =
@@ -290,6 +328,19 @@ begin
     Result.HubToken            := CampoStr(Q, 'HUBTOKEN');
     Result.HubApi              := CampoStr(Q, 'HUBAPI');
     Result.VinculaPagtoNFe     := CampoSim(Q, 'VINCULAPAGTONFE');
+
+    { Certificado A1 / CSC da rotina 535 (já espelhado no Firebird). }
+    if Q.FindField('CERTIFICADOA1') <> nil then
+      Result.CertificadoA1 := Q.FieldByName('CERTIFICADOA1').AsBytes;
+    Result.SenhaCertificado := CampoStr(Q, 'SENHACERTIFICADO');
+    Result.IdTokenCertificadoA1 := CampoStr(Q, 'IDTOKENCERTIFICADOA1');
+    Result.TokenCertificadoA1 := CampoStr(Q, 'TOKENCERTIFICADOA1');
+    Result.VersaoLayoutNFCe := CampoStr(Q, 'VERSAOLAYOUTNFCE');
+    if Result.VersaoLayoutNFCe = '' then
+      Result.VersaoLayoutNFCe := '4.00';
+    Result.VersaoQRCode := CampoStr(Q, 'VERSAOQRCODE');
+    if Result.VersaoQRCode = '' then
+      Result.VersaoQRCode := '2.0';
   finally
     Q.Free;
   end;
@@ -442,6 +493,75 @@ begin
     DefTexto(QLoc, 'TIPOIMPNFCE', Flag('TIPOIMPNFCE'), 1);
     DefTexto(QLoc, 'PESQUISAPRODUTO', Flag('PESQUISAPRODUTO'), 1);
     DefTexto(QLoc, 'PERMITIPESQUISAPRECO', Flag('PERMITIPESQUISAPRECO'), 1);
+    QLoc.ExecSQL;
+    Result := True;
+  finally
+    QLoc.Free;
+    QOra.Free;
+  end;
+end;
+
+function TRepoParametros.AtualizarCertificadoDoWinThor(const ACodFilial: string): Boolean;
+var
+  QOra, QLoc: TFDQuery;
+  Bytes: TBytes;
+  Senha, IdToken, Token, VersaoLayout, VersaoQR: string;
+  FBlob: TField;
+begin
+  Result := False;
+  if (Trim(ACodFilial) = '') or (not FConexoes.WinThorDisponivel) then
+    Exit;
+  try
+    FConexoes.ConectarWinThor;
+  except
+    Exit;
+  end;
+
+  QOra := FConexoes.NovaQueryWinThor;
+  QLoc := FConexoes.NovaQueryLocal;
+  try
+    QOra.SQL.Text := SQL_ORA_CERT;
+    QOra.ParamByName('CODFILIAL').AsString := ACodFilial;
+    try
+      QOra.Open;
+    except
+      try
+        QOra.Close;
+        QOra.SQL.Text := SQL_ORA_CERT_SIMPLES;
+        QOra.ParamByName('CODFILIAL').AsString := ACodFilial;
+        QOra.Open;
+      except
+        Exit;
+      end;
+    end;
+    if QOra.IsEmpty then
+      Exit;
+
+    FBlob := QOra.FindField('CERTIFICADOA1');
+    if (FBlob = nil) or FBlob.IsNull then
+      Exit;
+    Bytes := FBlob.AsBytes;
+    if Length(Bytes) = 0 then
+      Exit;
+
+    Senha := CampoStr(QOra, 'SENHACERTIFICADO');
+    IdToken := CampoStr(QOra, 'IDTOKENCERTIFICADOA1');
+    Token := CampoStr(QOra, 'TOKENCERTIFICADOA1');
+    VersaoLayout := CampoStr(QOra, 'VERSAOLAYOUTNFCE');
+    if VersaoLayout = '' then
+      VersaoLayout := '4.00';
+    VersaoQR := CampoStr(QOra, 'VERSAOQRCODE');
+    if VersaoQR = '' then
+      VersaoQR := '2.0';
+
+    QLoc.SQL.Text := SQL_UPD_CERT;
+    DefTexto(QLoc, 'SENHACERTIFICADO', Senha, 50);
+    DefTexto(QLoc, 'IDTOKENCERTIFICADOA1', IdToken, 50);
+    DefTexto(QLoc, 'TOKENCERTIFICADOA1', Token, 50);
+    DefTexto(QLoc, 'VERSAOLAYOUTNFCE', VersaoLayout, 4);
+    DefTexto(QLoc, 'VERSAOQRCODE', VersaoQR, 4);
+    QLoc.ParamByName('CERTIFICADOA1').DataType := ftBlob;
+    QLoc.ParamByName('CERTIFICADOA1').SetBlobRawData(Length(Bytes), @Bytes[0]);
     QLoc.ExecSQL;
     Result := True;
   finally

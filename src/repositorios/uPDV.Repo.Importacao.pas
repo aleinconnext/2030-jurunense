@@ -1482,6 +1482,19 @@ begin
     on E: Exception do
       FErros.Add('Parâmetros da filial: ' + E.Message);
   end;
+  { Certificado A1 + CSC da rotina 535 (PCFILIAL.CERTIFICADOA1 → PARAMETRO). }
+  try
+    with TRepoParametros.Create(FConexoes) do
+    try
+      if AtualizarCertificadoDoWinThor(FCodFilial) then
+        Informar('Certificado A1 / CSC (rotina 535) atualizado no PARAMETRO local');
+    finally
+      Free;
+    end;
+  except
+    on E: Exception do
+      FErros.Add('Certificado A1 / 535: ' + E.Message);
+  end;
   { Timer1Timer: grava o início da carga em PARAMETRO.DATAHORAULTIMACARGA (o valor anterior fica em
     FUltimaCarga, usado nos filtros de promoção vigente das cargas de preço). }
   FConexoes.Local.StartTransaction;

@@ -2,7 +2,7 @@
 
 { F4 / menu Controle NFC-e — base do ufrmControleNFCE do 2030.
   Lista notas do dia sem chave e com chave; estorno PIX Hub; cancelamento e
-  inutilização via ACBr (exigem A1+CSC no .ini). }
+  inutilização via ACBr (A1+CSC da rotina 535). }
 
 interface
 
@@ -95,7 +95,7 @@ begin
     lblStatus.WordWrap := True;
     lblStatus.Height := 36;
     lblStatus.Font.Color := clWhite;
-    lblStatus.Caption := Svc.StatusConfiguracao;
+    lblStatus.Caption := Svc.StatusConfiguracao(FContexto.Parametros);
   finally
     Svc.Free;
   end;

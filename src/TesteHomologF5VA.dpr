@@ -32,7 +32,7 @@ var
   Filtro: TFiltroPedidosVA;
   I, AchouRI, AchouLote: Integer;
   ItensRI: TArray<TItemRI>;
-  OkFilial, OkHub: Boolean;
+  OkFilial, OkHub, OkCert: Boolean;
   MsgExp: string;
   CodBanco: Integer;
 begin
@@ -66,15 +66,19 @@ begin
 
         OkHub := RepoParam.AtualizarHubDoWinThor(Antes.CodFilial);
         OkFilial := RepoParam.AtualizarFilialDoWinThor(Antes.CodFilial);
+        OkCert := RepoParam.AtualizarCertificadoDoWinThor(Antes.CodFilial);
         Depois := RepoParam.Carregar;
-        Writeln(Format('Espelho Hub=%s Filial=%s',
-          [BoolToStr(OkHub, True), BoolToStr(OkFilial, True)]));
+        Writeln(Format('Espelho Hub=%s Filial=%s Cert=%s; Cert535Pronto=%s (%d bytes A1)',
+          [BoolToStr(OkHub, True), BoolToStr(OkFilial, True), BoolToStr(OkCert, True),
+           BoolToStr(Depois.Certificado535Pronto, True), Length(Depois.CertificadoA1)]));
         Writeln(Format('PARAMETRO depois: emp=%s UF=%s CNPJ=%s VALIDARRI=%s USAVA=%s CONS=%d IBGE=%d',
           [Depois.Empresa, Depois.Estado, Depois.CpfCnpj,
            BoolToStr(Depois.ValidarRI, True), BoolToStr(Depois.UsaVendaAssistida, True),
            Depois.ConsumidorFinal, Depois.CodIbgeCidade]));
         if Depois.ConsumidorFinal <= 0 then
           Writeln('AVISO: CONSUMIDORFINAL ficou <= 0 apos espelho');
+        if not Depois.Certificado535Pronto then
+          Writeln('AVISO: Certificado A1/CSC ausente na rotina 535 (PCFILIAL) — NFC-e nao emitira na SEFAZ');
       finally
         RepoParam.Free;
       end;

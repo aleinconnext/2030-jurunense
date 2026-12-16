@@ -177,8 +177,9 @@ Pronto (compila limpo; **ainda não testado de verdade pelo usuário**):
 3. ~~**PCMEIOSPAGTO** local~~: venda (`Cupom Fiscal`) e sangria/suprimento (`Comprovante Nao Fiscal`) alimentam
    a tabela; o F5 já exportava.
 4. **NFC-e** com ACBrNFe: estrutura no fechamento, F4 Controle (lista + cancelar/inutilizar ACBr + estorno PIX),
-   Configurações, PCVENDACONSUM, `CHAVENFCE`, DANFE bobina (simulado ou pós-autorização). **Ainda falta** A1+CSC
-   SEFAZ-PA no `.ini` para transmitir de verdade; contingência off-line completa.
+   Configurações, PCVENDACONSUM, `CHAVENFCE`, DANFE bobina. Certificado A1+CSC vêm da **rotina 535**
+   (`PCFILIAL` → `PARAMETRO`), não do `.ini`. Falta: cert cadastrado na 535 em homologação + contingência
+   off-line completa; PathSchemas continua no `.ini`.
 5. **PIX Payment Hub (rotina 535)** — código pronto (`docs/PIX-PAYMENT-HUB.md`). **Teste E2E** depende de
    credenciais Hub na 535 + rede `HUBBASEURL`.
 6. **TEF SiTef** (F9 cartão). **Bloqueado**: ambiente SiTef de testes (IP, empresa, terminal). Separado do PIX Hub.

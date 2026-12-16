@@ -96,6 +96,13 @@ begin
     except
       { Off-line ou PCFILIAL/PARAMFILIAL indisponível: segue com o que já está no Firebird. }
     end;
+    { Certificado A1 + CSC da rotina 535 (BIN 39: CERTIFICADOA1 / IDTOKEN / TOKEN). }
+    try
+      if RepoParam.AtualizarCertificadoDoWinThor(Result.Parametros.CodFilial) then
+        Result.Parametros := RepoParam.Carregar;
+    except
+      { Off-line ou BLOB/DECRYPT ausente: emissão NFC-e usará o que já estiver no Firebird. }
+    end;
   finally
     RepoParam.Free;
   end;

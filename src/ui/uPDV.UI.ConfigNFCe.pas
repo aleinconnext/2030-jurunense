@@ -2,14 +2,14 @@
 
 { Configurações NFC-e (Utilitários → NFC-e → Configurações / uFrmConfiguracaoNFCe).
   Layout e legendas do DFM original (caminho, senha, IdToken/CSC, tipo emissão, F5/F1/Esc).
-  Dados no PDV2030.ini [NFCe] — certificado e CSC não são versionados.
+  Certificado A1 + CSC vêm da rotina 535 (PARAMETRO); o .ini guarda PathSchemas/SSL e fallback.
   "Registrar DLL" do DocFiscal/2097 não se aplica (ACBrNFe embutido). }
 
 interface
 
 uses
   Winapi.Windows, System.SysUtils, System.Classes, System.UITypes, System.IniFiles,
-  Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls,
+  System.Math, Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls,
   uPDV.Config, uPDV.Tipos, uPDV.UI.Tema, uPDV.Servico.NFCe;
 
 type
@@ -90,7 +90,31 @@ end;
 
 procedure TFrmConfigNFCe.CarregarCampos;
 begin
-  chkHabilitado.Checked := FConfig.NFCe.Habilitado;
+  { Com certificado da 535, os campos de A1/CSC ficam somente leitura (fonte WinThor). }
+  if FContexto.Parametros.Certificado535Pronto then
+  begin
+    chkHabilitado.Checked := True;
+    edtCaminho.Text := '(rotina 535 — CERTIFICADOA1)';
+    edtSenha.Text := StringOfChar('*', Min(8, Length(FContexto.Parametros.SenhaCertificado)));
+    edtIdToken.Text := FContexto.Parametros.IdTokenCertificadoA1;
+    edtToken.Text := StringOfChar('*', Min(8, Length(FContexto.Parametros.TokenCertificadoA1)));
+    edtCaminho.ReadOnly := True;
+    edtSenha.ReadOnly := True;
+    edtIdToken.ReadOnly := True;
+    edtToken.ReadOnly := True;
+  end
+  else
+  begin
+    chkHabilitado.Checked := FConfig.NFCe.Habilitado;
+    edtCaminho.Text := FConfig.NFCe.Certificado;
+    edtSenha.Text := FConfig.NFCe.SenhaCertificado;
+    edtIdToken.Text := FConfig.NFCe.IdCSC;
+    edtToken.Text := FConfig.NFCe.CSC;
+    edtCaminho.ReadOnly := False;
+    edtSenha.ReadOnly := False;
+    edtIdToken.ReadOnly := False;
+    edtToken.ReadOnly := False;
+  end;
   if SameText(FConfig.NFCe.Ambiente, 'P') then
     cbTipoEmissao.ItemIndex := 0
   else
@@ -99,10 +123,6 @@ begin
     cbTipoCriptografia.ItemIndex := 1
   else
     cbTipoCriptografia.ItemIndex := 0;
-  edtCaminho.Text := FConfig.NFCe.Certificado;
-  edtSenha.Text := FConfig.NFCe.SenhaCertificado;
-  edtIdToken.Text := FConfig.NFCe.IdCSC;
-  edtToken.Text := FConfig.NFCe.CSC;
   AtualizarStatus;
 end;
 
@@ -110,7 +130,7 @@ procedure TFrmConfigNFCe.AtualizarStatus;
 var
   Svc: TServicoNFCe;
 begin
-  FConfig.NFCe.Habilitado := chkHabilitado.Checked;
+  FConfig.NFCe.Habilitado := chkHabilitado.Checked or FContexto.Parametros.Certificado535Pronto;
   if cbTipoEmissao.ItemIndex = 0 then
     FConfig.NFCe.Ambiente := 'P'
   else
@@ -119,13 +139,16 @@ begin
     FConfig.NFCe.SSLLib := 1
   else
     FConfig.NFCe.SSLLib := 4;
-  FConfig.NFCe.Certificado := Trim(edtCaminho.Text);
-  FConfig.NFCe.SenhaCertificado := edtSenha.Text;
-  FConfig.NFCe.IdCSC := Trim(edtIdToken.Text);
-  FConfig.NFCe.CSC := Trim(edtToken.Text);
+  if not FContexto.Parametros.Certificado535Pronto then
+  begin
+    FConfig.NFCe.Certificado := Trim(edtCaminho.Text);
+    FConfig.NFCe.SenhaCertificado := edtSenha.Text;
+    FConfig.NFCe.IdCSC := Trim(edtIdToken.Text);
+    FConfig.NFCe.CSC := Trim(edtToken.Text);
+  end;
   Svc := TServicoNFCe.Create(FConfig);
   try
-    lblMensagem1.Caption := Svc.StatusConfiguracao;
+    lblMensagem1.Caption := Svc.StatusConfiguracao(FContexto.Parametros);
   finally
     Svc.Free;
   end;

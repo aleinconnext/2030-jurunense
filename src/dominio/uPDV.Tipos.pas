@@ -55,6 +55,14 @@ type
     HubToken: string;
     HubApi: string;
     VinculaPagtoNFe: Boolean;
+    { Certificado A1 + CSC da rotina 535 (PCFILIAL → PARAMETRO). Ver docs/PIX-PAYMENT-HUB.md. }
+    CertificadoA1: TBytes;
+    SenhaCertificado: string;
+    IdTokenCertificadoA1: string;
+    TokenCertificadoA1: string;
+    VersaoLayoutNFCe: string;
+    VersaoQRCode: string;
+    function Certificado535Pronto: Boolean;
   end;
 
   TOperador = record
@@ -170,6 +178,15 @@ end;
 function TPedidoVA.TemRI: Boolean;
 begin
   Result := QtItensRI > 0;
+end;
+
+function TParametrosPDV.Certificado535Pronto: Boolean;
+begin
+  { Mesmos campos obrigatórios da rotina 535: A1 + senha + IdToken + Token (CSC). }
+  Result := (Length(CertificadoA1) > 0) and
+    (Trim(SenhaCertificado) <> '') and
+    (Trim(IdTokenCertificadoA1) <> '') and
+    (Trim(TokenCertificadoA1) <> '');
 end;
 
 end.
