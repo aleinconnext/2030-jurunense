@@ -4,9 +4,9 @@
   Espelha o papel do DocFiscal/ACBr na rotina 2030 (TIPOIMP = E): monta o XML,
   assina, transmite, grava chave/protocolo/QR e deixa o DANFE para configuração.
 
-  Sem certificado/CSC no .ini (Habilitado=N ou dados incompletos) a emissão é
-  pulada e a venda segue só com gravação local + WinThor — até o usuário
-  informar o A1 e o CSC de homologação da SEFAZ-PA. }
+  Fonte do certificado: rotina 535 (PCFILIAL → PARAMETRO.CERTIFICADOA1 / CSC), igual ao BIN 39.
+  O .ini [NFCe] fica só com PathSchemas/SSL/timeouts e um fallback legado; não é o processo
+  operacional. Sem A1/CSC na 535 a emissão é pulada e a venda segue local + WinThor. }
 
 {$WARN SYMBOL_DEPRECATED OFF}
 {$WARN IMPLICIT_STRING_CAST_LOSS OFF}
@@ -25,6 +25,12 @@ type
   private
     FConfig: TPDVConfig;
     procedure GarantirPastas;
+    function MaterializarCertificado535(const AParametros: TParametrosPDV): string;
+    function IdCSCEfetivo(const AParametros: TParametrosPDV): string;
+    function CSCEfetivo(const AParametros: TParametrosPDV): string;
+    function SenhaCertEfetiva(const AParametros: TParametrosPDV): string;
+    function ArquivoCertEfetivo(const AParametros: TParametrosPDV): string;
+    function ProntoParaEmitir(const AParametros: TParametrosPDV): Boolean;
     procedure ConfigurarComponente(AComponente: TACBrNFe; const AContexto: TContextoPDV);
     procedure MontarNota(AComponente: TACBrNFe; const AContexto: TContextoPDV;
       const AVenda: TVendaBalcao; ANumNota: Integer);
@@ -36,12 +42,13 @@ type
     function SerieEfetiva(const AContexto: TContextoPDV): Integer;
   public
     constructor Create(AConfig: TPDVConfig);
-    { Status legível para a tela de configurações / F4. }
-    function StatusConfiguracao: string;
+    { Status legível para a tela de configurações / F4 (fonte 535 ou fallback .ini). }
+    function StatusConfiguracao(const AParametros: TParametrosPDV): string; overload;
+    function StatusConfiguracao: string; overload;
     { Emite a NFC-e da venda já numerada. Não grava no banco — o chamador persiste o resultado. }
     function Emitir(const AContexto: TContextoPDV; const AVenda: TVendaBalcao;
       ANumNota: Integer): TResultadoNFCe;
-    { Evento de cancelamento (teCancelamento). Exige A1+CSC e nota autorizada. }
+    { Evento de cancelamento (teCancelamento). Exige A1+CSC da 535 (ou fallback .ini). }
     function Cancelar(const AContexto: TContextoPDV; const AChave, AProtocolo,
       AJustificativa: string): TResultadoNFCe;
     { Inutilização de faixa de numeração. }
@@ -69,13 +76,91 @@ end;
 
 function TServicoNFCe.StatusConfiguracao: string;
 begin
-  Result := FConfig.NFCe.ResumoStatus;
+  Result := StatusConfiguracao(Default(TParametrosPDV));
+end;
+
+function TServicoNFCe.StatusConfiguracao(const AParametros: TParametrosPDV): string;
+begin
+  if Trim(FConfig.NFCe.PathSchemas) = '' then
+    Exit('Informe PathSchemas no .ini (pasta dos XSD da NFe do ACBr).');
+  if not DirectoryExists(FConfig.NFCe.PathSchemas) then
+    Exit('PathSchemas inválido: ' + FConfig.NFCe.PathSchemas);
+  if AParametros.Certificado535Pronto then
+    Exit('Pronto para emitir NFC-e com certificado da rotina 535.');
+  if Length(AParametros.CertificadoA1) = 0 then
+    Exit('Certificado A1 não informado na rotina 535.');
+  if (Trim(AParametros.IdTokenCertificadoA1) = '') or (Trim(AParametros.TokenCertificadoA1) = '') then
+    Exit('Token/IdToken CSC não informado na rotina 535.');
+  if Trim(AParametros.SenhaCertificado) = '' then
+    Exit('Senha do certificado A1 não informada na rotina 535.');
+  if FConfig.NFCe.ProntoParaEmitir then
+    Exit('Pronto para emitir NFC-e (fallback .ini; prefira configurar na rotina 535).');
+  Result := 'Certificado Digital não configurado e/ou não encontrado na rotina 535. Por favor, verifique.';
 end;
 
 procedure TServicoNFCe.GarantirPastas;
 begin
   ForceDirectories(FConfig.NFCe.PathXML);
   ForceDirectories(FConfig.NFCe.PathPDF);
+  ForceDirectories(ExtractFilePath(ParamStr(0)) + 'Certificado');
+end;
+
+function TServicoNFCe.MaterializarCertificado535(const AParametros: TParametrosPDV): string;
+var
+  Pasta, Cnpj: string;
+  FS: TFileStream;
+begin
+  Result := '';
+  if Length(AParametros.CertificadoA1) = 0 then
+    Exit;
+  Cnpj := SoNumeros(AParametros.CpfCnpj);
+  if Cnpj = '' then
+    Cnpj := 'CERT';
+  Pasta := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0)) + 'Certificado');
+  ForceDirectories(Pasta);
+  { Mesmo padrão do BIN 39: Certificado\<CNPJ>_A1.pfx }
+  Result := Pasta + Cnpj + '_A1.pfx';
+  FS := TFileStream.Create(Result, fmCreate);
+  try
+    FS.WriteBuffer(AParametros.CertificadoA1[0], Length(AParametros.CertificadoA1));
+  finally
+    FS.Free;
+  end;
+end;
+
+function TServicoNFCe.IdCSCEfetivo(const AParametros: TParametrosPDV): string;
+begin
+  Result := Trim(AParametros.IdTokenCertificadoA1);
+  if Result = '' then
+    Result := Trim(FConfig.NFCe.IdCSC);
+end;
+
+function TServicoNFCe.CSCEfetivo(const AParametros: TParametrosPDV): string;
+begin
+  Result := Trim(AParametros.TokenCertificadoA1);
+  if Result = '' then
+    Result := Trim(FConfig.NFCe.CSC);
+end;
+
+function TServicoNFCe.SenhaCertEfetiva(const AParametros: TParametrosPDV): string;
+begin
+  Result := AParametros.SenhaCertificado;
+  if Trim(Result) = '' then
+    Result := FConfig.NFCe.SenhaCertificado;
+end;
+
+function TServicoNFCe.ArquivoCertEfetivo(const AParametros: TParametrosPDV): string;
+begin
+  if Length(AParametros.CertificadoA1) > 0 then
+    Result := MaterializarCertificado535(AParametros)
+  else
+    Result := Trim(FConfig.NFCe.Certificado);
+end;
+
+function TServicoNFCe.ProntoParaEmitir(const AParametros: TParametrosPDV): Boolean;
+begin
+  Result := (Trim(FConfig.NFCe.PathSchemas) <> '') and DirectoryExists(FConfig.NFCe.PathSchemas) and
+    (AParametros.Certificado535Pronto or FConfig.NFCe.ProntoParaEmitir);
 end;
 
 function TServicoNFCe.AmbienteEfetivo(const AContexto: TContextoPDV): TACBrTipoAmbiente;
@@ -143,14 +228,17 @@ begin
 end;
 
 procedure TServicoNFCe.ConfigurarComponente(AComponente: TACBrNFe; const AContexto: TContextoPDV);
+var
+  ArqCert: string;
 begin
   GarantirPastas;
+  ArqCert := ArquivoCertEfetivo(AContexto.Parametros);
   with AComponente.Configuracoes do
   begin
     Geral.ModeloDF := moNFCe;
     Geral.VersaoDF := ve400;
-    Geral.IdCSC := FConfig.NFCe.IdCSC;
-    Geral.CSC := FConfig.NFCe.CSC;
+    Geral.IdCSC := IdCSCEfetivo(AContexto.Parametros);
+    Geral.CSC := CSCEfetivo(AContexto.Parametros);
     Geral.Salvar := True;
     Geral.ExibirErroSchema := True;
     Geral.FormatoAlerta := 'TAG:%TAGNIVEL% ID:%ID%/%TAG%(%DESCRICAO%) - %MSG%.';
@@ -163,8 +251,8 @@ begin
     WebServices.TimeOut := FConfig.NFCe.Timeout;
     WebServices.Visualizar := False;
 
-    Certificados.ArquivoPFX := FConfig.NFCe.Certificado;
-    Certificados.Senha := FConfig.NFCe.SenhaCertificado;
+    Certificados.ArquivoPFX := ArqCert;
+    Certificados.Senha := SenhaCertEfetiva(AContexto.Parametros);
 
     Arquivos.PathSalvar := FConfig.NFCe.PathXML;
     Arquivos.PathSchemas := FConfig.NFCe.PathSchemas;
@@ -423,16 +511,17 @@ begin
   Result := Default(TResultadoNFCe);
   Result.TipoEmissao := '1';
 
-  if not FConfig.NFCe.Habilitado then
+  { Desliga só se o .ini pedir explicitamente e não houver certificado da 535. }
+  if (not FConfig.NFCe.Habilitado) and (not AContexto.Parametros.Certificado535Pronto) then
   begin
-    Result.Mensagem := 'NFC-e desabilitada no .ini. A venda foi gravada sem emissão na SEFAZ.';
+    Result.Mensagem := 'NFC-e desabilitada no .ini e sem certificado da rotina 535. Venda gravada sem SEFAZ.';
     Exit;
   end;
 
-  if not FConfig.NFCe.ProntoParaEmitir then
+  if not ProntoParaEmitir(AContexto.Parametros) then
   begin
     Result.TentouEmitir := False;
-    Result.Mensagem := FConfig.NFCe.ResumoStatus;
+    Result.Mensagem := StatusConfiguracao(AContexto.Parametros);
     Exit;
   end;
 
@@ -484,9 +573,9 @@ var
   Just: string;
 begin
   Result := Default(TResultadoNFCe);
-  if not FConfig.NFCe.ProntoParaEmitir then
+  if not ProntoParaEmitir(AContexto.Parametros) then
   begin
-    Result.Mensagem := FConfig.NFCe.ResumoStatus;
+    Result.Mensagem := StatusConfiguracao(AContexto.Parametros);
     Exit;
   end;
   Just := Trim(AJustificativa);
@@ -547,9 +636,9 @@ var
   Ano: Integer;
 begin
   Result := Default(TResultadoNFCe);
-  if not FConfig.NFCe.ProntoParaEmitir then
+  if not ProntoParaEmitir(AContexto.Parametros) then
   begin
-    Result.Mensagem := FConfig.NFCe.ResumoStatus;
+    Result.Mensagem := StatusConfiguracao(AContexto.Parametros);
     Exit;
   end;
   Just := Trim(AJustificativa);

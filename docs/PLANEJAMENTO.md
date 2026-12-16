@@ -95,7 +95,7 @@ Código: `uPDV.Servico.NFCe` + `[NFCe]` no `.ini` + telas Config/Controle; com `
 
 | # | Item | Critério de pronto |
 |---|------|--------------------|
-| 3.1 | Config ACBrNFe no .ini (sem versionar certificado) | ✅ estrutura; emite quando A1+CSC forem preenchidos |
+| 3.1 | Config ACBrNFe: A1+CSC da rotina 535 (PCFILIAL→PARAMETRO); .ini só PathSchemas/SSL | ✅ emissão usa certificado da 535 (não mais insumo A1+CSC no .ini) |
 | 3.2 | Emissão no fechamento + DANFE + contingência | ✅ emissão/gravação CHAVE; DANFE bobina ligado (`ImprimirDANFE=S`); contingência parcial |
 | 3.3 | PCVENDACONSUM local; F4 Controle NFC-e; cancelamento | ✅ consumidor + F4 (listas, cancelar/inutilizar ACBr, estorno PIX) |
 | 3.4 | Impressão comprovantes (sangria/suprimento/reimpressão VA) | ✅ J/O na impressora Windows; VA TV8 + senha supervisor |

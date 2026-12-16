@@ -36,3 +36,8 @@ __pycache__/
 # Binários / dumps do PCINF2030 (GitHub limita a 100 MB; não versionar)
 *.BIN
 /docs/39.00.00.048_PCINF2030MG/
+
+# Certificado A1 materializado da rotina 535 (BIN 39: Certificado\<CNPJ>_A1.pfx)
+bin/Certificado/
+**/Certificado/*_A1.pfx
+*.pfx

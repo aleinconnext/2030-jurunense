@@ -37,15 +37,16 @@ VersaoRotina=PDV2030-JURUNENSE0.3
 
 [NFCe]
 ; Emissão NFC-e modelo 65 via ACBrNFe no fechamento da venda de balcão.
-; Com Habilitado=N (padrão) a venda grava/envia como hoje, sem chamar a SEFAZ.
-; Quando tiver o A1 e o CSC de homologação da SEFAZ-PA, preencha e mude para S.
-Habilitado=N
+; Fonte principal do A1/CSC: rotina 535 (PCFILIAL → PARAMETRO), igual ao 2030 BIN 39.
+; Com certificado da 535 a emissão ocorre automaticamente (não precisa A1/CSC neste .ini).
+; Habilitado=N só força desligar se NÃO houver certificado da 535.
+Habilitado=S
 ; H = homologação | P = produção (se vazio, usa PARAMETRO.AMBIENTE)
 Ambiente=H
-; Caminho do certificado A1 (.pfx). Nunca versione o .pfx nem a senha.
+; Fallback legado (só se a 535 não tiver CERTIFICADOA1). Nunca versione .pfx/senha.
 Certificado=
 SenhaCertificado=
-; CSC (Código de Segurança do Contribuinte) e Id do token na SEFAZ-PA
+; Fallback legado de IdCSC/CSC (preferir IDTOKENCERTIFICADOA1/TOKENCERTIFICADOA1 da 535)
 IdCSC=
 CSC=
 ; Série da NFC-e (número). Se vazio, usa NUMCXFISCAL do caixa.

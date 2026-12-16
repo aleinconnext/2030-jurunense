@@ -116,12 +116,17 @@ begin
     Adicionar('HUBPASSWORD', IfThen(Trim(P.HubPassword) <> '', '(preenchido)', ''));
     Adicionar('HUBCLIENTSECRET', IfThen(Trim(P.HubClientSecret) <> '', '(preenchido)', ''));
     Adicionar('VINCULAPAGTONFE', BoolToStr(P.VinculaPagtoNFe, True));
+    Adicionar('— NFC-e (rotina 535) —', '');
+    Adicionar('CERTIFICADOA1', IfThen(Length(P.CertificadoA1) > 0,
+      Format('%d bytes', [Length(P.CertificadoA1)]), '(vazio)'));
+    Adicionar('IDTOKENCERTIFICADOA1', P.IdTokenCertificadoA1);
+    Adicionar('TOKENCERTIFICADOA1', IfThen(Trim(P.TokenCertificadoA1) <> '', '(preenchido)', ''));
+    Adicionar('SENHACERTIFICADO', IfThen(Trim(P.SenhaCertificado) <> '', '(preenchido)', ''));
+    Adicionar('Certificado535Pronto', BoolToStr(P.Certificado535Pronto, True));
     Adicionar('— .ini [NFCe] —', '');
     Adicionar('Habilitado', BoolToStr(FConfig.NFCe.Habilitado, True));
     Adicionar('Ambiente (.ini)', FConfig.NFCe.Ambiente);
-    Adicionar('Certificado', FConfig.NFCe.Certificado);
-    Adicionar('IdCSC', FConfig.NFCe.IdCSC);
-    Adicionar('Status', FConfig.NFCe.ResumoStatus);
+    Adicionar('PathSchemas', FConfig.NFCe.PathSchemas);
     if not FMem.IsEmpty then
       FMem.First;
   finally
