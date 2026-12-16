@@ -2,7 +2,7 @@
 
 { Fechamento da venda de balcão, na ordem do Tfrm00300.spfecharClick do 2030:
     1. grava no banco local (NFSAID, SAIDAI, NFBASE, CRECEBER, PCDETALHECUPOM) e faz commit;
-    2. emite a NFC-e (ACBr) quando [NFCe] Habilitado=S e o certificado/CSC estiverem no .ini;
+    2. emite a NFC-e (ACBr) com A1/CSC da rotina 535 (PARAMETRO); .ini só PathSchemas/fallback;
        grava CHAVENFCE/PROTOCOLONFCE/QRCODENFCE e o PCVENDACONSUM local do destinatário;
     3. se o WinThor estiver acessível, envia na hora (prc_GRAVAONLINE). Se falhar, a venda fica no banco
        local e o caixa continua: o reenvio é pelo "W - Valida Notas no WinThor" (ValidaNFnoOracle). }
