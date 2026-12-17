@@ -1057,8 +1057,8 @@ begin
   MessageDlg(
     'O caixa está OFF-LINE (sem conexão com o WinThor/Oracle).'#13#13 +
     FConexoes.DiagnosticoOracle + #13#13 +
-    'O PDV é Win32: cliente Oracle 64-bit (ex. Oracle Client for Microsoft Tools) não serve.'#13 +
-    'Use Instant Client 32-bit e [Oracle] VendorLib=...\oci.dll, ou coloque em bin\instantclient\.'#13#13 +
+    'O PDV é Win32 e usa só as DLLs na pasta do executável (oci.dll + dependências).'#13 +
+    'Copie o Instant Client Oracle 32-bit para a mesma pasta do PDV2030.exe.'#13#13 +
     'Clique no indicador OFF-LINE ou use "Reconectar no Oracle" para tentar de novo.',
     mtWarning, [mbOK], 0);
 end;

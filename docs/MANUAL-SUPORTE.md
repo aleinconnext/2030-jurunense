@@ -75,7 +75,7 @@ Abra o `.ini` e preencha as seções abaixo. Modelo completo: `config/PDV2030.in
 | `Porta` | `3050` |
 | `Banco` | Caminho absoluto do `.GDB` |
 | `Usuario` / `Senha` | Em geral `SYSDBA` + senha do Firebird |
-| `VendorLib` | `...\Firebird_2_5\bin\fbclient.dll` (**32-bit**) |
+| `VendorLib` | Sempre `fbclient.dll` na **mesma pasta do `.exe`** (32-bit) |
 
 #### `[Oracle]` — WinThor
 
@@ -83,7 +83,7 @@ Abra o `.ini` e preencha as seções abaixo. Modelo completo: `config/PDV2030.in
 |-------|-----------------|
 | `Banco` | EZConnect: `host:porta/serviço` (ex. `10.1.1.241:1521/BDTESTE`) |
 | `Usuario` / `Senha` | Usuário do WinThor (homolog: owner **TESTE**) |
-| `VendorLib` | Caminho do `oci.dll` **32-bit** (Instant Client). Se o caminho da máquina de origem não existir, o PDV resolve sozinho (`bin\instantclient\`, `C:\instantclient*`, PATH). Client **64-bit** (ex. Oracle Client for Microsoft Tools) **não** serve — o `.exe` é Win32. |
+| `VendorLib` | Sempre `oci.dll` na **mesma pasta do `.exe`** (Instant Client **32-bit** + dependências, ex. `oraociei19.dll`). Client **64-bit** não serve. |
 
 #### `[PDV]`
 
@@ -228,7 +228,7 @@ Extensão Jurunense: no mesmo dia, sem flag pendente, o F5 pergunta se força ca
 - Com rede de volta: **W** (Valida notas) → depois **F5** se precisar exportar sangria/meios.  
 - Não apague o GDB sem backup: é a fonte das vendas pendentes.
 
-**OFF-LINE logo após copiar a pasta `bin` para outro PC:** o `.ini` costuma trazer `VendorLib=C:\instantclient_...\oci.dll` da máquina antiga. Nesse PC novo o Oracle “funcionando” quase sempre é **64-bit** — o PDV não carrega. Solução: Instant Client **32-bit** instalado (ou pasta em `bin\instantclient\`) e reiniciar; o PDV atualiza o `VendorLib` sozinho se achar um `oci.dll` Win32. Clique no indicador OFF-LINE / “Reconectar no Oracle” para ver o diagnóstico.
+**OFF-LINE ao copiar só o `.exe` sem as DLLs:** o PDV usa **somente** `oci.dll` / `fbclient.dll` na pasta do executável. Ao implantar, copie a pasta `bin` completa (`.exe` + Instant Client 32-bit + `fbclient.dll`). Client Oracle 64-bit do Windows **não** substitui. Clique no indicador OFF-LINE / “Reconectar no Oracle” para o diagnóstico.
 
 ### 5.3 Venda não sobe ao WinThor
 

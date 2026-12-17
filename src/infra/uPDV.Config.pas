@@ -222,10 +222,11 @@ var
 begin
   Ini := TMemIniFile.Create(FArquivo);
   try
+    { Nomes relativos: as DLLs ficam sempre na pasta do .exe. }
     if Trim(OraVendorLib) <> '' then
-      Ini.WriteString('Oracle', 'VendorLib', OraVendorLib);
+      Ini.WriteString('Oracle', 'VendorLib', ExtractFileName(OraVendorLib));
     if Trim(FbVendorLib) <> '' then
-      Ini.WriteString('Firebird', 'VendorLib', FbVendorLib);
+      Ini.WriteString('Firebird', 'VendorLib', ExtractFileName(FbVendorLib));
     Ini.UpdateFile;
   finally
     Ini.Free;
@@ -242,7 +243,7 @@ begin
     Ini.WriteString('Oracle', 'Usuario', OraUsuario);
     Ini.WriteString('Oracle', 'Senha', OraSenha);
     if Trim(OraVendorLib) <> '' then
-      Ini.WriteString('Oracle', 'VendorLib', OraVendorLib);
+      Ini.WriteString('Oracle', 'VendorLib', ExtractFileName(OraVendorLib));
     Ini.WriteString('PDV', 'SenhaADM', SenhaADM);
     Ini.WriteString('PDV', 'DirAtualizacao', DirAtualizacao);
     Ini.UpdateFile;

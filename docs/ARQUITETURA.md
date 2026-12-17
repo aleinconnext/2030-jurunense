@@ -13,7 +13,7 @@ código dela para `src/`; usa-se como especificação. Corpos stub no v36 podem 
 2. Plataforma Win32.
 3. Copie `config/PDV2030.ini.example` para a pasta do executável como `PDV2030.ini` e preencha:
    - Firebird 2.5 local (`TSD_DADOS.GDB`) com `fbclient.dll` 32-bit.
-   - Oracle WinThor de **homologação** com `oci.dll` 32-bit (ex.: `C:\instantclient_19_28`).
+   - Oracle WinThor de **homologação** com Instant Client **32-bit** (`oci.dll` + dependências) na **mesma pasta do `.exe`**.
    O `PDV2030.ini` está no `.gitignore` e nunca deve ser versionado.
 
 ## Camadas

@@ -152,8 +152,8 @@ begin
   if (Trim(VendorLib) = '') or (not FileExists(VendorLib)) or (not EhDllWin32(VendorLib)) then
   begin
     MessageDlg(
-      'Não há oci.dll 32-bit utilizável neste PC.'#13#13 + Aviso + #13#13 +
-      'O PDV é Win32. Cliente Oracle 64-bit não funciona.',
+      'Não há oci.dll 32-bit na pasta do executável.'#13#13 + Aviso + #13#13 +
+      'Copie o Instant Client Oracle 32-bit para a mesma pasta do PDV2030.exe.',
       mtError, [mbOK], 0);
     Exit;
   end;

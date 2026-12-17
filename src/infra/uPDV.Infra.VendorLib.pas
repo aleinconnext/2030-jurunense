@@ -1,9 +1,8 @@
 ﻿unit uPDV.Infra.VendorLib;
 
-{ Localiza fbclient.dll / oci.dll 32-bit para o PDV (Win32).
-  Ao copiar a pasta bin para outro PC, o VendorLib do .ini costuma apontar para um
-  caminho absoluto da máquina de origem; o Oracle "instalado e funcionando" em
-  Windows 64-bit quase sempre é o client 64-bit, que o PDV não carrega. }
+{ VendorLib do PDV (Win32): sempre na mesma pasta do executável.
+  Copie o Instant Client Oracle 32-bit (oci.dll + dependências) e o fbclient.dll
+  32-bit do Firebird 2.5 para a pasta do PDV2030.exe. Assim a pasta bin é portável. }
 
 interface
 
@@ -13,19 +12,25 @@ uses
 { True se o PE for IMAGE_FILE_MACHINE_I386 (Win32). }
 function EhDllWin32(const AArquivo: string): Boolean;
 
-{ Prefixo a pasta no PATH do processo (dependências do Instant Client / Firebird). }
-procedure GarantirPastaNoPath(const APasta: string);
+{ Pasta do .exe (com barra final). }
+function PastaDoExecutavel: string;
 
-{ Resolve oci.dll 32-bit. APreferido = valor do .ini (pode estar vazio ou inválido). }
+{ Garante que a pasta do .exe é a 1ª no PATH e no SetDllDirectory (dependências). }
+procedure PrepararPastaDllsDoExe;
+
+{ Resolve oci.dll na pasta do .exe (ignora caminhos absolutos de outra máquina). }
 function ResolverOracleVendorLib(const APreferido: string; out AAviso: string): string;
 
-{ Resolve fbclient.dll 32-bit. }
+{ Resolve fbclient.dll na pasta do .exe. }
 function ResolverFirebirdVendorLib(const APreferido: string; out AAviso: string): string;
+
+{ Compat: prefixa pasta no PATH do processo. }
+procedure GarantirPastaNoPath(const APasta: string);
 
 implementation
 
 uses
-  Winapi.Windows, System.Classes;
+  System.Classes, Winapi.Windows;
 
 const
   IMAGE_FILE_MACHINE_I386 = $014C;
@@ -102,6 +107,11 @@ begin
   end;
 end;
 
+function PastaDoExecutavel: string;
+begin
+  Result := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0)));
+end;
+
 procedure GarantirPastaNoPath(const APasta: string);
 var
   Pasta, PathAtual: string;
@@ -110,181 +120,73 @@ begin
   if (Pasta = '') or (not DirectoryExists(Pasta)) then
     Exit;
   PathAtual := GetEnvironmentVariable('PATH');
-  if Pos(AnsiUpperCase(Pasta), AnsiUpperCase(PathAtual)) > 0 then
+  if Pos(AnsiUpperCase(Pasta + PathSep), AnsiUpperCase(PathAtual + PathSep)) = 1 then
     Exit;
+  if Pos(AnsiUpperCase(Pasta), AnsiUpperCase(PathAtual)) > 0 then
+  begin
+    { Já está no PATH, mas garante prioridade no início. }
+  end;
   SetEnvironmentVariable(PChar('PATH'), PChar(Pasta + PathSep + PathAtual));
 end;
 
-procedure AdicionarCandidato(Lista: TStrings; const ACaminho: string);
+procedure PrepararPastaDllsDoExe;
 var
-  C: string;
+  Pasta: string;
 begin
-  C := ExpandFileName(Trim(ACaminho));
-  if (C = '') or (Lista.IndexOf(C) >= 0) then
-    Exit;
-  Lista.Add(C);
+  Pasta := ExcludeTrailingPathDelimiter(PastaDoExecutavel);
+  GarantirPastaNoPath(Pasta);
+  { Dependências do oci.dll/fbclient.dll carregam da pasta do .exe. }
+  SetDllDirectory(PChar(Pasta));
 end;
 
-procedure AdicionarGlobPasta(Lista: TStrings; const APai, AMascara, AArquivo: string);
-var
-  SR: TSearchRec;
-  Base: string;
+function DllNaPastaDoExe(const ANomeArquivo: string): string;
 begin
-  Base := IncludeTrailingPathDelimiter(APai);
-  if not DirectoryExists(APai) then
-    Exit;
-  if FindFirst(Base + AMascara, faDirectory, SR) = 0 then
-  try
-    repeat
-      if (SR.Name <> '.') and (SR.Name <> '..') and ((SR.Attr and faDirectory) <> 0) then
-      begin
-        AdicionarCandidato(Lista, Base + SR.Name + PathDelim + AArquivo);
-        AdicionarCandidato(Lista, Base + SR.Name + PathDelim + 'bin' + PathDelim + AArquivo);
-      end;
-    until FindNext(SR) <> 0;
-  finally
-    System.SysUtils.FindClose(SR);
-  end;
+  Result := PastaDoExecutavel + ANomeArquivo;
 end;
 
-procedure AdicionarDoPath(Lista: TStrings; const AArquivo: string);
+function ResolverDllNaPastaDoExe(const ANomeArquivo, ARotulo: string;
+  const APreferido: string; out AAviso: string): string;
 var
-  PathAtual, Parte: string;
-  Partes: TArray<string>;
+  Caminho: string;
 begin
-  PathAtual := GetEnvironmentVariable('PATH');
-  Partes := PathAtual.Split([PathSep]);
-  for Parte in Partes do
-    if Trim(Parte) <> '' then
-      AdicionarCandidato(Lista, IncludeTrailingPathDelimiter(Trim(Parte)) + AArquivo);
-end;
+  AAviso := '';
+  PrepararPastaDllsDoExe;
+  Caminho := DllNaPastaDoExe(ANomeArquivo);
+  Result := Caminho;
 
-function EscolherDllWin32(Lista: TStrings; out ASo64: string): string;
-var
-  I: Integer;
-  C: string;
-begin
-  Result := '';
-  ASo64 := '';
-  for I := 0 to Lista.Count - 1 do
+  if not FileExists(Caminho) then
   begin
-    C := Lista[I];
-    if not FileExists(C) then
-      Continue;
-    if EhDllWin32(C) then
-      Exit(C);
-    if ASo64 = '' then
-      ASo64 := C + ' (' + ArquiteturaDll(C) + ')';
+    AAviso := Format(
+      '%s não encontrado na pasta do executável:'#13#10'%s'#13#10#13#10 +
+      'Copie o %s 32-bit (e dependências) para a mesma pasta do PDV2030.exe.',
+      [ANomeArquivo, Caminho, ARotulo]);
+    Exit;
   end;
+
+  if not EhDllWin32(Caminho) then
+  begin
+    AAviso := Format(
+      '%s na pasta do executável é %s.'#13#10 +
+      'O PDV2030.exe é Win32 e precisa da DLL 32-bit na mesma pasta.',
+      [ANomeArquivo, ArquiteturaDll(Caminho)]);
+    Exit;
+  end;
+
+  if (Trim(APreferido) <> '') and
+     (not SameText(ExpandFileName(APreferido), ExpandFileName(Caminho))) then
+    AAviso := Format(
+      'Ignorando VendorLib do .ini (%s). Usando %s na pasta do executável.',
+      [APreferido, Caminho]);
 end;
 
 function ResolverOracleVendorLib(const APreferido: string; out AAviso: string): string;
-var
-  Cand: TStringList;
-  PastaExe, OracleHome, So64: string;
 begin
-  AAviso := '';
-  Cand := TStringList.Create;
-  try
-    Cand.CaseSensitive := False;
-    if Trim(APreferido) <> '' then
-      AdicionarCandidato(Cand, APreferido);
-
-    PastaExe := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0)));
-    AdicionarCandidato(Cand, PastaExe + 'oci.dll');
-    AdicionarCandidato(Cand, PastaExe + 'instantclient\oci.dll');
-    AdicionarCandidato(Cand, PastaExe + 'oracle\oci.dll');
-
-    OracleHome := Trim(GetEnvironmentVariable('ORACLE_HOME'));
-    if OracleHome <> '' then
-    begin
-      AdicionarCandidato(Cand, IncludeTrailingPathDelimiter(OracleHome) + 'bin\oci.dll');
-      AdicionarCandidato(Cand, IncludeTrailingPathDelimiter(OracleHome) + 'oci.dll');
-    end;
-
-    AdicionarDoPath(Cand, 'oci.dll');
-
-    AdicionarGlobPasta(Cand, 'C:\', 'instantclient*', 'oci.dll');
-    AdicionarGlobPasta(Cand, 'C:\oracle', '*', 'oci.dll');
-    AdicionarGlobPasta(Cand, 'C:\app', '*', 'oci.dll');
-    AdicionarGlobPasta(Cand, GetEnvironmentVariable('ProgramFiles(x86)'), 'Oracle*', 'oci.dll');
-    AdicionarGlobPasta(Cand, GetEnvironmentVariable('ProgramFiles(x86)'), 'instantclient*', 'oci.dll');
-
-    Result := EscolherDllWin32(Cand, So64);
-    if Result <> '' then
-    begin
-      GarantirPastaNoPath(ExtractFilePath(Result));
-      if (Trim(APreferido) <> '') and (not FileExists(APreferido)) then
-        AAviso := Format(
-          'VendorLib do .ini não existe (%s). Usando oci.dll 32-bit em %s.',
-          [APreferido, Result])
-      else if (Trim(APreferido) <> '') and FileExists(APreferido) and (not EhDllWin32(APreferido)) then
-        AAviso := Format(
-          'VendorLib do .ini é %s. O PDV é Win32; usando %s.',
-          [ArquiteturaDll(APreferido), Result]);
-      Exit;
-    end;
-
-    if So64 <> '' then
-      AAviso :=
-        'Encontrado Oracle Client apenas em 64-bit: ' + So64 + #13#10 +
-        'O PDV2030.exe é Win32 e precisa do Instant Client Oracle 32-bit (oci.dll).'#13#10 +
-        'Instale o Instant Client 32-bit (ex.: C:\instantclient_19_28) e aponte '#13#10 +
-        '[Oracle] VendorLib=...\oci.dll no PDV2030.ini, ou copie a pasta para bin\instantclient\.'
-    else
-      AAviso :=
-        'oci.dll 32-bit não encontrado. Instale o Instant Client Oracle 32-bit e configure '#13#10 +
-        '[Oracle] VendorLib no PDV2030.ini (ou coloque em bin\instantclient\oci.dll).';
-    Result := Trim(APreferido);
-  finally
-    Cand.Free;
-  end;
+  Result := ResolverDllNaPastaDoExe('oci.dll', 'Instant Client Oracle', APreferido, AAviso);
 end;
 
 function ResolverFirebirdVendorLib(const APreferido: string; out AAviso: string): string;
-var
-  Cand: TStringList;
-  PastaExe, So64: string;
 begin
-  AAviso := '';
-  Cand := TStringList.Create;
-  try
-    Cand.CaseSensitive := False;
-    if Trim(APreferido) <> '' then
-      AdicionarCandidato(Cand, APreferido);
-
-    PastaExe := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0)));
-    AdicionarCandidato(Cand, PastaExe + 'fbclient.dll');
-    AdicionarCandidato(Cand, PastaExe + 'firebird\fbclient.dll');
-
-    AdicionarDoPath(Cand, 'fbclient.dll');
-
-    AdicionarCandidato(Cand,
-      'C:\Program Files (x86)\Firebird\Firebird_2_5\bin\fbclient.dll');
-    AdicionarCandidato(Cand,
-      'C:\Program Files\Firebird\Firebird_2_5\bin\fbclient.dll');
-    AdicionarGlobPasta(Cand, 'C:\Program Files (x86)\Firebird', 'Firebird*', 'fbclient.dll');
-
-    Result := EscolherDllWin32(Cand, So64);
-    if Result <> '' then
-    begin
-      GarantirPastaNoPath(ExtractFilePath(Result));
-      if (Trim(APreferido) <> '') and (not FileExists(APreferido)) then
-        AAviso := Format(
-          'VendorLib Firebird do .ini não existe (%s). Usando %s.',
-          [APreferido, Result]);
-      Exit;
-    end;
-
-    if So64 <> '' then
-      AAviso := 'fbclient.dll encontrado só em 64-bit: ' + So64 +
-        '. O PDV precisa do Firebird 2.5 client 32-bit.'
-    else
-      AAviso := 'fbclient.dll 32-bit não encontrado. Instale o Firebird 2.5 (x86) ou copie fbclient.dll para a pasta do .exe.';
-    Result := Trim(APreferido);
-  finally
-    Cand.Free;
-  end;
+  Result := ResolverDllNaPastaDoExe('fbclient.dll', 'cliente Firebird 2.5', APreferido, AAviso);
 end;
 
 end.
