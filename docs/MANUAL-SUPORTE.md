@@ -83,7 +83,7 @@ Abra o `.ini` e preencha as seções abaixo. Modelo completo: `config/PDV2030.in
 |-------|-----------------|
 | `Banco` | EZConnect: `host:porta/serviço` (ex. `10.1.1.241:1521/BDTESTE`) |
 | `Usuario` / `Senha` | Usuário do WinThor (homolog: owner **TESTE**) |
-| `VendorLib` | Caminho do `oci.dll` **32-bit** |
+| `VendorLib` | Caminho do `oci.dll` **32-bit** (Instant Client). Se o caminho da máquina de origem não existir, o PDV resolve sozinho (`bin\instantclient\`, `C:\instantclient*`, PATH). Client **64-bit** (ex. Oracle Client for Microsoft Tools) **não** serve — o `.exe` é Win32. |
 
 #### `[PDV]`
 
@@ -227,6 +227,8 @@ Extensão Jurunense: no mesmo dia, sem flag pendente, o F5 pergunta se força ca
 - Vendas gravam só no Firebird (`JAVALIDOU` não marcado).  
 - Com rede de volta: **W** (Valida notas) → depois **F5** se precisar exportar sangria/meios.  
 - Não apague o GDB sem backup: é a fonte das vendas pendentes.
+
+**OFF-LINE logo após copiar a pasta `bin` para outro PC:** o `.ini` costuma trazer `VendorLib=C:\instantclient_...\oci.dll` da máquina antiga. Nesse PC novo o Oracle “funcionando” quase sempre é **64-bit** — o PDV não carrega. Solução: Instant Client **32-bit** instalado (ou pasta em `bin\instantclient\`) e reiniciar; o PDV atualiza o `VendorLib` sozinho se achar um `oci.dll` Win32. Clique no indicador OFF-LINE / “Reconectar no Oracle” para ver o diagnóstico.
 
 ### 5.3 Venda não sobe ao WinThor
 

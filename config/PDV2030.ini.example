@@ -16,7 +16,10 @@ VendorLib=C:\Program Files (x86)\Firebird\Firebird_2_5\bin\fbclient.dll
 Banco=10.1.1.241:1521/BDTESTE
 Usuario=
 Senha=
-; oci.dll 32-bit (Instant Client 19 32-bit), pois o PDV é Win32
+; oci.dll 32-bit (Instant Client 19 32-bit), pois o PDV é Win32.
+; Client 64-bit (Oracle Client for Microsoft Tools / Program Files) NÃO funciona.
+; Se o caminho não existir neste PC, o PDV procura sozinho em:
+;   bin\instantclient\oci.dll, C:\instantclient*, PATH, ORACLE_HOME (só se for 32-bit).
 VendorLib=C:\instantclient_19_28\oci.dll
 
 [PDV]

@@ -6,7 +6,7 @@
 interface
 
 uses
-  System.SysUtils, System.IniFiles;
+  System.SysUtils, System.IniFiles, uPDV.Infra.VendorLib;
 
 const
   { PCNFSAID.VERSAOROTINA no Oracle tem 20 chars — não ultrapassar. }
@@ -49,6 +49,9 @@ type
     OraUsuario: string;
     OraSenha: string;
     OraVendorLib: string;
+    { Aviso da resolução automática do oci.dll (vazio se o .ini já estava ok). }
+    OraVendorLibAviso: string;
+    FbVendorLibAviso: string;
 
     ModoSenha: TModoSenha;
     DiasPedidosVA: Integer;
@@ -63,8 +66,12 @@ type
     constructor Create(const AArquivo: string);
     class function CarregarPadrao: TPDVConfig;
     procedure Carregar;
+    { Localiza oci.dll/fbclient.dll 32-bit se o caminho do .ini não servir neste PC. }
+    procedure ResolverVendorLibs;
     { Persiste [Oracle] + SenhaADM/DirAtualizacao no .ini (F2 Conf.Senha). }
     procedure SalvarOracleESenhaADM;
+    { Grava VendorLib resolvido (Oracle/Firebird) no .ini. }
+    procedure SalvarVendorLibs;
     property Arquivo: string read FArquivo;
   end;
 
@@ -168,6 +175,58 @@ begin
       NFCe.PathXML := IncludeTrailingPathDelimiter(ExtractFilePath(FArquivo)) + 'nfce\xml';
     if NFCe.PathPDF = '' then
       NFCe.PathPDF := IncludeTrailingPathDelimiter(ExtractFilePath(FArquivo)) + 'nfce\pdf';
+
+    ResolverVendorLibs;
+  finally
+    Ini.Free;
+  end;
+end;
+
+procedure TPDVConfig.ResolverVendorLibs;
+var
+  Resolvido: string;
+  Mudou: Boolean;
+begin
+  Mudou := False;
+
+  Resolvido := ResolverOracleVendorLib(OraVendorLib, OraVendorLibAviso);
+  if Trim(Resolvido) <> '' then
+  begin
+    if not SameText(Resolvido, OraVendorLib) then
+      Mudou := True;
+    OraVendorLib := Resolvido;
+    GarantirPastaNoPath(ExtractFilePath(OraVendorLib));
+  end;
+
+  Resolvido := ResolverFirebirdVendorLib(FbVendorLib, FbVendorLibAviso);
+  if Trim(Resolvido) <> '' then
+  begin
+    if not SameText(Resolvido, FbVendorLib) then
+      Mudou := True;
+    FbVendorLib := Resolvido;
+    GarantirPastaNoPath(ExtractFilePath(FbVendorLib));
+  end;
+
+  { Atualiza o .ini neste PC para a próxima abertura não depender do caminho antigo. }
+  if Mudou then
+  try
+    SalvarVendorLibs;
+  except
+    { Sem permissão de escrita na pasta do .exe: segue com o caminho em memória. }
+  end;
+end;
+
+procedure TPDVConfig.SalvarVendorLibs;
+var
+  Ini: TMemIniFile;
+begin
+  Ini := TMemIniFile.Create(FArquivo);
+  try
+    if Trim(OraVendorLib) <> '' then
+      Ini.WriteString('Oracle', 'VendorLib', OraVendorLib);
+    if Trim(FbVendorLib) <> '' then
+      Ini.WriteString('Firebird', 'VendorLib', FbVendorLib);
+    Ini.UpdateFile;
   finally
     Ini.Free;
   end;
@@ -182,6 +241,8 @@ begin
     Ini.WriteString('Oracle', 'Banco', OraBanco);
     Ini.WriteString('Oracle', 'Usuario', OraUsuario);
     Ini.WriteString('Oracle', 'Senha', OraSenha);
+    if Trim(OraVendorLib) <> '' then
+      Ini.WriteString('Oracle', 'VendorLib', OraVendorLib);
     Ini.WriteString('PDV', 'SenhaADM', SenhaADM);
     Ini.WriteString('PDV', 'DirAtualizacao', DirAtualizacao);
     Ini.UpdateFile;
