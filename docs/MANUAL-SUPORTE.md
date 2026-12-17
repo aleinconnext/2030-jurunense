@@ -228,7 +228,7 @@ Extensão Jurunense: no mesmo dia, sem flag pendente, o F5 pergunta se força ca
 - Com rede de volta: **W** (Valida notas) → depois **F5** se precisar exportar sangria/meios.  
 - Não apague o GDB sem backup: é a fonte das vendas pendentes.
 
-**OFF-LINE ao copiar só o `.exe` sem as DLLs:** o PDV usa **somente** `oci.dll` / `fbclient.dll` na pasta do executável. Ao implantar, copie a pasta `bin` completa (`.exe` + Instant Client 32-bit + `fbclient.dll`). Client Oracle 64-bit do Windows **não** substitui. Clique no indicador OFF-LINE / “Reconectar no Oracle” para o diagnóstico.
+**OFF-LINE ao copiar só o `.exe` ou só o `oci.dll`:** precisa do Instant Client **completo** (`oci.dll` **e** `oraociei19.dll` ~190 MB + `orannzsbb19.dll` + VC++ x86). Use `tools\preparar-bin-deploy.ps1` e copie a pasta `bin` inteira (ou `bin\instantclient`). Client Oracle 64-bit **não** substitui. Clique no OFF-LINE para o diagnóstico.
 
 ### 5.3 Venda não sobe ao WinThor
 
