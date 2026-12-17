@@ -1,30 +1,20 @@
 ﻿unit uPDV.Infra.VendorLib;
 
-{ VendorLib do PDV (Win32): sempre na mesma pasta do executável.
-  Copie o Instant Client Oracle 32-bit (oci.dll + dependências) e o fbclient.dll
-  32-bit do Firebird 2.5 para a pasta do PDV2030.exe. Assim a pasta bin é portável. }
+{ VendorLib do PDV (Win32): DLLs na pasta do executável (ou subpasta instantclient).
+  Deploy: copie Instant Client Oracle 32-bit completo + fbclient.dll + VC++ x86
+  para a pasta do PDV2030.exe (tools/preparar-bin-deploy.ps1). }
 
 interface
 
 uses
   System.SysUtils;
 
-{ True se o PE for IMAGE_FILE_MACHINE_I386 (Win32). }
 function EhDllWin32(const AArquivo: string): Boolean;
-
-{ Pasta do .exe (com barra final). }
 function PastaDoExecutavel: string;
-
-{ Garante que a pasta do .exe é a 1ª no PATH e no SetDllDirectory (dependências). }
+procedure PrepararPastaDlls(const APasta: string);
 procedure PrepararPastaDllsDoExe;
-
-{ Resolve oci.dll na pasta do .exe (ignora caminhos absolutos de outra máquina). }
 function ResolverOracleVendorLib(const APreferido: string; out AAviso: string): string;
-
-{ Resolve fbclient.dll na pasta do .exe. }
 function ResolverFirebirdVendorLib(const APreferido: string; out AAviso: string): string;
-
-{ Compat: prefixa pasta no PATH do processo. }
 procedure GarantirPastaNoPath(const APasta: string);
 
 implementation
@@ -120,73 +110,151 @@ begin
   if (Pasta = '') or (not DirectoryExists(Pasta)) then
     Exit;
   PathAtual := GetEnvironmentVariable('PATH');
-  if Pos(AnsiUpperCase(Pasta + PathSep), AnsiUpperCase(PathAtual + PathSep)) = 1 then
-    Exit;
-  if Pos(AnsiUpperCase(Pasta), AnsiUpperCase(PathAtual)) > 0 then
-  begin
-    { Já está no PATH, mas garante prioridade no início. }
-  end;
   SetEnvironmentVariable(PChar('PATH'), PChar(Pasta + PathSep + PathAtual));
 end;
 
-procedure PrepararPastaDllsDoExe;
+procedure PrepararPastaDlls(const APasta: string);
 var
   Pasta: string;
 begin
-  Pasta := ExcludeTrailingPathDelimiter(PastaDoExecutavel);
+  Pasta := ExcludeTrailingPathDelimiter(Trim(APasta));
+  if Pasta = '' then
+    Pasta := ExcludeTrailingPathDelimiter(PastaDoExecutavel);
   GarantirPastaNoPath(Pasta);
-  { Dependências do oci.dll/fbclient.dll carregam da pasta do .exe. }
   SetDllDirectory(PChar(Pasta));
 end;
 
-function DllNaPastaDoExe(const ANomeArquivo: string): string;
+procedure PrepararPastaDllsDoExe;
 begin
-  Result := PastaDoExecutavel + ANomeArquivo;
+  PrepararPastaDlls(PastaDoExecutavel);
 end;
 
-function ResolverDllNaPastaDoExe(const ANomeArquivo, ARotulo: string;
-  const APreferido: string; out AAviso: string): string;
+function TemOraociei(const APasta: string): Boolean;
+var
+  SR: TSearchRec;
+  Base: string;
+begin
+  Base := IncludeTrailingPathDelimiter(APasta);
+  Result := FileExists(Base + 'oraociei19.dll') or FileExists(Base + 'oraociei.dll');
+  if Result then
+    Exit;
+  if FindFirst(Base + 'oraociei*.dll', faAnyFile, SR) = 0 then
+  try
+    Result := True;
+  finally
+    System.SysUtils.FindClose(SR);
+  end;
+end;
+
+function InstantClientOk(const APasta: string; out AOci, AMotivo: string): Boolean;
+var
+  Base: string;
+begin
+  Result := False;
+  AOci := '';
+  AMotivo := '';
+  Base := IncludeTrailingPathDelimiter(APasta);
+  if not DirectoryExists(APasta) then
+  begin
+    AMotivo := 'Pasta inexistente: ' + APasta;
+    Exit;
+  end;
+  AOci := Base + 'oci.dll';
+  if not FileExists(AOci) then
+  begin
+    AMotivo := 'Falta oci.dll em ' + Base;
+    Exit;
+  end;
+  if not EhDllWin32(AOci) then
+  begin
+    AMotivo := Format('oci.dll em %s é %s (precisa Win32).', [Base, ArquiteturaDll(AOci)]);
+    Exit;
+  end;
+  if not TemOraociei(Base) then
+  begin
+    AMotivo :=
+      'Falta oraociei19.dll (biblioteca principal do Instant Client, ~190 MB) em:'#13#10 +
+      Base + #13#10 +
+      'Copiar só oci.dll não basta — copie o Instant Client 32-bit completo.';
+    Exit;
+  end;
+  if not FileExists(Base + 'orannzsbb19.dll') and not FileExists(Base + 'orannzsbb.dll') then
+  begin
+    AMotivo := 'Falta orannzsbb19.dll em ' + Base;
+    Exit;
+  end;
+  Result := True;
+end;
+
+function ResolverOracleVendorLib(const APreferido: string; out AAviso: string): string;
+var
+  PastaExe, PastaIC, Oci, Motivo1, Motivo2: string;
+begin
+  AAviso := '';
+  Result := '';
+  PastaExe := PastaDoExecutavel;
+  PastaIC := PastaExe + 'instantclient\';
+
+  if InstantClientOk(PastaExe, Oci, Motivo1) then
+  begin
+    PrepararPastaDlls(PastaExe);
+    Result := Oci;
+    if (Trim(APreferido) <> '') and
+       (not SameText(ExpandFileName(APreferido), ExpandFileName(Oci))) then
+      AAviso := Format('Ignorando VendorLib do .ini (%s). Usando %s.', [APreferido, Oci]);
+    Exit;
+  end;
+
+  if InstantClientOk(PastaIC, Oci, Motivo2) then
+  begin
+    PrepararPastaDlls(PastaIC);
+    Result := Oci;
+    AAviso := Format('Usando Instant Client em %s', [PastaIC]);
+    Exit;
+  end;
+
+  { Fallback: aponta para oci na pasta do exe para a mensagem do FireDAC. }
+  Result := PastaExe + 'oci.dll';
+  PrepararPastaDlls(PastaExe);
+  AAviso :=
+    'Instant Client Oracle 32-bit incompleto na pasta do PDV.'#13#10#13#10 +
+    'Pasta do .exe: ' + Motivo1 + #13#10;
+  if DirectoryExists(PastaIC) then
+    AAviso := AAviso + 'Subpasta instantclient: ' + Motivo2 + #13#10;
+  AAviso := AAviso + #13#10 +
+    'Copie a pasta bin completa (oci.dll + oraociei19.dll + VC++ x86) para o PC do caixa.';
+end;
+
+function ResolverFirebirdVendorLib(const APreferido: string; out AAviso: string): string;
 var
   Caminho: string;
 begin
   AAviso := '';
   PrepararPastaDllsDoExe;
-  Caminho := DllNaPastaDoExe(ANomeArquivo);
+  Caminho := PastaDoExecutavel + 'fbclient.dll';
   Result := Caminho;
 
   if not FileExists(Caminho) then
   begin
-    AAviso := Format(
-      '%s não encontrado na pasta do executável:'#13#10'%s'#13#10#13#10 +
-      'Copie o %s 32-bit (e dependências) para a mesma pasta do PDV2030.exe.',
-      [ANomeArquivo, Caminho, ARotulo]);
+    AAviso :=
+      'fbclient.dll não encontrado na pasta do executável:'#13#10 + Caminho + #13#10 +
+      'Copie o fbclient.dll 32-bit do Firebird 2.5 para a mesma pasta do PDV2030.exe.';
     Exit;
   end;
 
   if not EhDllWin32(Caminho) then
   begin
     AAviso := Format(
-      '%s na pasta do executável é %s.'#13#10 +
-      'O PDV2030.exe é Win32 e precisa da DLL 32-bit na mesma pasta.',
-      [ANomeArquivo, ArquiteturaDll(Caminho)]);
+      'fbclient.dll na pasta do executável é %s. O PDV precisa da DLL 32-bit.',
+      [ArquiteturaDll(Caminho)]);
     Exit;
   end;
 
   if (Trim(APreferido) <> '') and
      (not SameText(ExpandFileName(APreferido), ExpandFileName(Caminho))) then
     AAviso := Format(
-      'Ignorando VendorLib do .ini (%s). Usando %s na pasta do executável.',
+      'Ignorando VendorLib Firebird do .ini (%s). Usando %s.',
       [APreferido, Caminho]);
-end;
-
-function ResolverOracleVendorLib(const APreferido: string; out AAviso: string): string;
-begin
-  Result := ResolverDllNaPastaDoExe('oci.dll', 'Instant Client Oracle', APreferido, AAviso);
-end;
-
-function ResolverFirebirdVendorLib(const APreferido: string; out AAviso: string): string;
-begin
-  Result := ResolverDllNaPastaDoExe('fbclient.dll', 'cliente Firebird 2.5', APreferido, AAviso);
 end;
 
 end.
