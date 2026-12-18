@@ -51,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -197,7 +198,16 @@ private fun ColumnScope.TelaLogin(vm: PdvViewModel) {
     var mat by remember { mutableStateOf("") }
     var senha by remember { mutableStateOf("") }
     Corpo {
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(12.dp))
+        Image(
+            painter = painterResource(R.drawable.ic_jota),
+            contentDescription = "Jurunense",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(96.dp)
+                .padding(bottom = 8.dp),
+        )
         Text("Abrir o caixa", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = Juru.Navy,
             modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
         Text("Use a mesma matrícula e senha do 2030.", color = Juru.Texto2, fontSize = 14.sp,
