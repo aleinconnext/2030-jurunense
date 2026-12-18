@@ -17,6 +17,16 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -61,8 +71,11 @@ import kotlin.math.ceil
 
 @Composable
 fun AppPdv(vm: PdvViewModel) {
+    // Edge-to-edge (Android 15): a barra azul passa por baixo da status bar, e o conteúdo e o rodapé
+    // ficam acima da barra de navegação e do teclado.
     Box(Modifier.fillMaxSize().background(Juru.Fundo)) {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().background(Color.White).windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)).background(Juru.Fundo)) {
             BarraTopo(vm)
             when (vm.tela) {
                 Tela.LOGIN -> TelaLogin(vm)
@@ -77,7 +90,7 @@ fun AppPdv(vm: PdvViewModel) {
                 Tela.FIM_DIA -> TelaFimDia(vm)
             }
         }
-        if (vm.carregando && vm.tela != Tela.NOTA) {
+        if (vm.carregando && vm.tela != Tela.NOTA && vm.dialogo !is Dialogo.Progresso) {
             Box(Modifier.fillMaxSize().background(Color(0x55131D52)), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = Color.White)
             }
@@ -89,7 +102,7 @@ fun AppPdv(vm: PdvViewModel) {
 
 @Composable
 private fun BarraTopo(vm: PdvViewModel) {
-    Column(Modifier.fillMaxWidth().background(Juru.Azul).padding(horizontal = 14.dp, vertical = 10.dp)) {
+    Column(Modifier.fillMaxWidth().background(Juru.Azul).statusBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Image(painterResource(R.drawable.logo_jurunense), "Jurunense", Modifier.height(24.dp))
             if (vm.offline) {
@@ -192,15 +205,24 @@ private fun ColumnScope.TelaLogin(vm: PdvViewModel) {
         Campo(mat, { mat = it.filter(Char::isDigit) }, "Matrícula", numerico = true)
         Campo(senha, { senha = it }, "Senha", senha = true) { vm.entrar(mat, senha) }
         Spacer(Modifier.height(12.dp))
-        Text("Terminal ${vm.serial} · servidor ${vm.urlApi}", color = Juru.Texto2, fontSize = 12.sp,
+        if (vm.simuladoSemServidor) {
+            Cartao {
+                Text("Modo simulado", fontWeight = FontWeight.Bold, color = Juru.Navy)
+                Text("Funciona sozinho, como o simulador: entre com a matrícula 1 e a senha 1. Supervisor: 2 / 2. " +
+                    "Para usar a API da loja, toque em Configurar.", color = Juru.Texto2, fontSize = 13.sp)
+            }
+        }
+        Text("Terminal ${vm.serial} · servidor ${if (vm.simuladoSemServidor) "não configurado" else vm.urlApi}", color = Juru.Texto2, fontSize = 12.sp,
             modifier = Modifier.fillMaxWidth().clickable { vm.irPara(Tela.CONFIG) }.padding(8.dp), textAlign = TextAlign.Center)
         if (vm.ultimaCarga.isNotBlank() || vm.pendentes > 0) {
             Text("Última carga ${vm.ultimaCarga.ifBlank { "—" }} · ${vm.pendentes} venda(s) off-line na fila", color = Juru.Texto2,
                 fontSize = 12.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
         }
+        if (!vm.simuladoSemServidor) {
         Spacer(Modifier.height(18.dp))
         Text("Testar em modo demonstração (sem servidor)", color = Juru.Azul, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
             modifier = Modifier.fillMaxWidth().clickable { vm.entrarDemonstracao() }.padding(10.dp), textAlign = TextAlign.Center)
+        }
     }
     Rodape {
         Botao("Configurar", principal = false, peso = 0.6f) { vm.irPara(Tela.CONFIG) }
@@ -210,7 +232,7 @@ private fun ColumnScope.TelaLogin(vm: PdvViewModel) {
 
 @Composable
 private fun ColumnScope.TelaConfig(vm: PdvViewModel) {
-    var url by remember { mutableStateOf(vm.urlApi) }
+    var url by remember { mutableStateOf(if (vm.simuladoSemServidor) "" else vm.urlApi) }
     var serial by remember { mutableStateOf(vm.serial) }
     Corpo {
         Text("Configurações", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Juru.Navy)
@@ -218,7 +240,7 @@ private fun ColumnScope.TelaConfig(vm: PdvViewModel) {
             color = Juru.Texto2, fontSize = 13.sp)
         Campo(url, { url = it }, "Servidor (ex.: http://192.168.0.10:9000)")
         Campo(serial, { serial = it }, "Número de série do terminal")
-        Text(if (vm.posSimulado) "Modo simulado: o cartão é aprovado na tela e o cupom aparece na tela."
+        Text(if (vm.posSimulado) "Modo simulado: o cartão é aprovado na tela e o cupom aparece na tela. Deixe o servidor em branco para o app funcionar sozinho, com os dados de demonstração."
         else "Getnet: o número de série vem do aparelho; cadastre-o em [Terminais] do PDV2030Api.ini.",
             color = Juru.Texto2, fontSize = 13.sp)
     }
@@ -506,7 +528,8 @@ private fun ColumnScope.TelaFimDia(vm: PdvViewModel) {
 
 @Composable
 private fun Bobina(cupom: android.graphics.Bitmap, vm: PdvViewModel) {
-    Box(Modifier.fillMaxSize().background(Color(0xCC131D52)).clickable { vm.fecharCupom() }, contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().background(Color(0xCC131D52)).clickable { vm.fecharCupom() }.windowInsetsPadding(WindowInsets.safeDrawing),
+        contentAlignment = Alignment.TopCenter) {
         Column(Modifier.padding(top = 24.dp).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             Image(cupom.asImageBitmap(), "Cupom impresso", Modifier.width(300.dp).background(Color.White))
             Text(if (vm.posSimulado) "Prévia da bobina (modo simulado). Toque para fechar." else "Cupom enviado à impressora. Toque para fechar.",

@@ -76,7 +76,8 @@ object Demonstracao {
             banco.inserir(db, "TRIBUTACAO", mapOf("CODTRIBUT" to 5, "SITTRIBUT" to "00", "ALIQICMS" to 19.0, "CODFISCALEST" to 5102, "PERCTRIBUTOS" to 31.45))
             banco.inserir(db, "TRIBUTACAO", mapOf("CODTRIBUT" to 6, "SITTRIBUT" to "60", "ALIQICMS" to 0.0, "CODFISCALEST" to 5405, "PERCTRIBUTOS" to 31.45))
             banco.inserir(db, "CLIENTE", mapOf("CODCLI" to 1, "CLIENTE" to "CONSUMIDOR FINAL", "CODPLPAG" to 1, "CODCOB" to "D", "NUMREGIAO" to 1))
-            for ((cob, desc, sefaz) in listOf(Triple("D", "DINHEIRO", "01"), Triple("CAR", "CARTAO", ""), Triple("TK", "VALE ALIMENTACAO", "10"))) {
+            for ((cob, desc, sefaz) in listOf(Triple("D", "DINHEIRO", "01"), Triple("CAR", "CARTAO", ""), Triple("TK", "VALE ALIMENTACAO", "10"),
+                Triple("PIX", "PIX", "17"), Triple("BL", "BOLETO 28 DIAS", "15"))) {
                 banco.inserir(db, "COBRANCA", mapOf("CODCOB" to cob, "DESCRICAO" to desc, "CODCOBSEFAZ" to sefaz))
             }
             banco.inserir(db, "EMPREGADO", mapOf("CODFUNC" to 1, "NOME" to "OPERADOR DEMONSTRACAO", "SENHA" to RepoLocal.hashSenha(SERIAL, 1, "1"),

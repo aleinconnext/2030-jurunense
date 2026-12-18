@@ -68,6 +68,15 @@ class ApiLocal(private val ctx: Context, val banco: BancoLocal) {
                 operador = null; JSONObject()
             }
             metodo == "POST" && rota == "/caixa/inicio-dia" -> JSONObject()
+            demonstracao && metodo == "POST" && rota == "/caixa/sangria" -> movimentoDemo("Sangria", b)
+            demonstracao && metodo == "POST" && rota == "/caixa/suprimento" -> movimentoDemo("Suprimento", b)
+            demonstracao && rota == "/caixa/validar-notas" -> JSONObject().put("verificadas", notasDemo).put("enviadas", 0)
+                .put("jaExistiam", 0).put("erros", 0).put("mensagens", "Modo demonstração: nada vai para o WinThor.")
+            demonstracao && metodo == "GET" && rota == "/va/pedidos" -> pedidosDemo()
+            demonstracao && metodo == "GET" && seg.size == 3 && seg[0] == "va" -> pedidoDemo(seg[2])
+            demonstracao && metodo == "POST" && seg.size == 4 && seg[0] == "va" && seg[3] == "faturar" -> faturarDemo(seg[2])
+            demonstracao && metodo == "POST" && rota == "/vendas/atual/pix" -> pixDemo()
+            demonstracao && metodo == "GET" && rota == "/vendas/atual/pix" -> pixStatusDemo()
             rota.startsWith("/caixa/") -> throw ApiErro(422, "Sangria, suprimento e envio de notas precisam do servidor da loja (POS off-line).")
             rota.startsWith("/va/") -> throw ApiErro(422, "A venda assistida precisa do WinThor (POS off-line).")
             metodo == "GET" && rota == "/produtos" -> buscar(java.net.URLDecoder.decode(query.substringAfter("busca=", ""), "UTF-8"))
@@ -109,7 +118,7 @@ class ApiLocal(private val ctx: Context, val banco: BancoLocal) {
         return JSONObject()
             .put("operador", JSONObject().put("matricula", op.codFunc).put("nome", op.nome))
             .put("caixa", JSONObject().put("numcx", caixa().optInt("numcx")).put("filial", filial())
-                .put("empresa", c.optJSONObject("emitente")?.optString("nome")).put("pixHabilitado", false))
+                .put("empresa", c.optJSONObject("emitente")?.optString("nome")).put("pixHabilitado", demonstracao))
             .put("winthorOnline", false).put("offline", true).put("vendaAberta", vendaAberta)
     }
 
@@ -229,7 +238,7 @@ class ApiLocal(private val ctx: Context, val banco: BancoLocal) {
         exigirVenda()
         if (venda.itens.isEmpty()) throw ApiErro(409, "A venda não tem itens.")
         val forma = b.optString("forma").lowercase()
-        if (forma == "pix") throw ApiErro(422, "O PIX precisa do servidor da loja.")
+        if (forma == "pix" && !demonstracao) throw ApiErro(422, "O PIX precisa do servidor da loja.")
         val cod = b.optString("codcob").ifEmpty { cobDaForma(forma) }
         if (cod.isEmpty()) throw ApiErro(422, "Forma de pagamento não configurada: $forma")
         val cob = repo.cobranca(cod) ?: throw ApiErro(422, "Cobrança não encontrada no caixa: $cod")
@@ -276,27 +285,143 @@ class ApiLocal(private val ctx: Context, val banco: BancoLocal) {
         exigirVenda()
         if (venda.itens.isEmpty()) throw ApiErro(409, "A venda não tem itens.")
         if (venda.pago < venda.total) throw ApiErro(409, "Falta pagar ${String.format(Locale("pt", "BR"), "%,.2f", venda.total - venda.pago)}.")
+        val rateada = venda.rateada()
+        val (numero, nf, danfe) = emitirEGravar(rateada)
+        vendaAberta = false
+        venda = VendaFiscal()
+        return JSONObject().put("numNota", numero).put("troco", rateada.troco).put("enviadaWinThor", false).put("numTransVenda", 0)
+            .put("mensagem", if (demonstracao) "Modo demonstração: a nota fica só neste POS."
+                else "Venda off-line: a nota fica no POS e vai ao servidor quando a rede voltar.")
+            .put("nfce", JSONObject().put("tentouEmitir", true).put("autorizada", false).put("contingencia", true)
+                .put("chave", nf.chave).put("protocolo", "").put("mensagem", "NFC-e emitida em contingência off-line."))
+            .put("impressao", danfe)
+    }
+
+    /** Numera, emite a NFC-e em contingência, monta o DANFE e grava (NFSAID/SAIDAI/CRECEBER + fila). */
+    private fun emitirEGravar(rateada: VendaFiscal): Triple<Int, br.com.jurunense.pdvpos.fiscal.NfceEmitida, JSONObject> {
         val c = ctxJson()
         val assinador = if (demonstracao) (assinadorDemo ?: CertificadoPos.assinadorDemonstracao().also { assinadorDemo = it })
         else CertificadoPos.assinador(ctx) ?: throw ApiErro(422, "O POS não tem o certificado A1 para emitir em contingência.")
         val numero = (banco.config("proxNumNota")?.toIntOrNull() ?: 0).takeIf { it > 0 }
             ?: throw ApiErro(422, "Não é possível obter o próximo número de cupom! Faça a carga com o servidor.")
         val quando = Date()
-        val rateada = venda.rateada()
         val emit = emitente(c)
         val nf = NfceXml.emitir(emit, Carga.configNfce(c.optJSONObject("nfce") ?: JSONObject()), rateada, numero, quando, assinador)
         val danfe = DanfeLocal.montar(emit, rateada, nf, caixa().optInt("numcx"), operador?.codFunc ?: 0, demonstracao, quando)
-
         gravar(rateada, numero, nf, quando)
         ultimoDanfe = danfe
-        vendaAberta = false
-        val troco = rateada.troco
-        venda = VendaFiscal()
-        return JSONObject().put("numNota", numero).put("troco", troco).put("enviadaWinThor", false).put("numTransVenda", 0)
-            .put("mensagem", "Venda off-line: a nota fica no POS e vai ao servidor quando a rede voltar.")
-            .put("nfce", JSONObject().put("tentouEmitir", true).put("autorizada", false).put("contingencia", true)
-                .put("chave", nf.chave).put("protocolo", "").put("mensagem", "NFC-e emitida em contingência off-line."))
-            .put("impressao", danfe)
+        if (demonstracao) notasDemo++
+        return Triple(numero, nf, danfe)
+    }
+
+    // ---------- modo demonstração: o resto do caixa, como no simulador HTML ----------
+
+    private var notasDemo = 0
+    private var pixInicio = 0L
+    private val faturadosDemo = mutableSetOf<String>()
+
+    private class PedidoDemo(val numped: String, val cliente: String, val vendedor: String, val itens: List<Pair<String, Double>>, val codCob: String)
+
+    private val pedidosVaDemo = listOf(
+        PedidoDemo("1048213", "CONSTRUTORA EXEMPLO LTDA", "VENDEDOR 12", listOf("7896005800012" to 10.0, "7898921370013" to 6.0), "BL"),
+        PedidoDemo("1048220", "CLIENTE EXEMPLO", "VENDEDOR 07", listOf("7891136090018" to 2.0, "7898043420253" to 1.0), "CAR"),
+    )
+
+    private fun comprovante(titulo: String, linhas: List<String>): JSONObject {
+        val a = JSONArray()
+        fun t(x: String, al: String = "esquerda", tam: String = "normal") =
+            a.put(JSONObject().put("tipo", "texto").put("texto", x).put("alinhamento", al).put("tamanho", tam))
+        t(ctxJson().optJSONObject("emitente")?.optString("nome").orEmpty(), "centro")
+        t("COMPROVANTE NÃO FISCAL", "centro")
+        a.put(JSONObject().put("tipo", "linha"))
+        t(titulo, "centro", "grande")
+        linhas.filter { it.isNotBlank() }.forEach { t(it) }
+        a.put(JSONObject().put("tipo", "linha"))
+        t(SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.US).format(Date()), "centro")
+        t("Caixa ${caixa().optInt("numcx")} - Operador ${operador?.codFunc ?: 0}", "centro")
+        t("DEMONSTRAÇÃO", "centro")
+        return JSONObject().put("colunas", DanfeLocal.COLUNAS).put("linhas", a)
+    }
+
+    private fun movimentoDemo(nome: String, b: JSONObject): JSONObject {
+        val valor = arred(b.optDouble("valor"))
+        if (valor <= 0) throw ApiErro(422, "Informe o valor.")
+        autorizar(b, nome)
+        val coo = (banco.config("cooDemo")?.toIntOrNull() ?: 0) + 1
+        banco.salvarConfig("cooDemo", coo.toString())
+        return JSONObject().put("coo", coo).put("valor", valor).put("impressao", comprovante(nome.uppercase(), listOf(
+            "Valor R$ " + String.format(Locale("pt", "BR"), "%,.2f", valor), "COO $coo", b.optString("observacao"))))
+    }
+
+    private fun itensPedido(p: PedidoDemo) = p.itens.mapNotNull { (cod, qt) ->
+        repo.buscarProduto(cod, filial(), regiao())?.let { ItemFiscal(it, qt, arred(it.pVenda * qt)) }
+    }
+
+    private fun pedidosDemo() = JSONArray().apply {
+        pedidosVaDemo.filter { it.numped !in faturadosDemo }.forEach { p ->
+            put(JSONObject().put("numped", p.numped.toLong()).put("cliente", p.cliente).put("vendedor", p.vendedor)
+                .put("valor", arred(itensPedido(p).sumOf { it.total })).put("cobranca", repo.cobranca(p.codCob)?.descricao ?: p.codCob))
+        }
+    }
+
+    private fun pedidoDemo(num: String): JSONObject {
+        val p = pedidosVaDemo.firstOrNull { it.numped == num } ?: throw ApiErro(404, "Pedido $num não encontrado.")
+        val itens = itensPedido(p)
+        return JSONObject().put("numped", num.toLong())
+            .put("itens", JSONArray().apply { itens.forEach { put(JSONObject().put("descricao", it.produto.descricao).put("qtde", it.qtde).put("preco", it.produto.pVenda)) } })
+            .put("formaPagamento", JSONArray().put(JSONObject().put("cobranca", repo.cobranca(p.codCob)?.descricao ?: p.codCob)
+                .put("valor", arred(itens.sumOf { it.total }))))
+    }
+
+    private fun faturarDemo(num: String): JSONObject {
+        if (vendaAberta && venda.itens.isNotEmpty()) throw ApiErro(409, "Existe uma venda iniciada. Finalize ou cancele a venda antes.")
+        val p = pedidosVaDemo.firstOrNull { it.numped == num } ?: throw ApiErro(404, "Pedido $num não encontrado.")
+        if (num in faturadosDemo) throw ApiErro(409, "O pedido $num já foi faturado.")
+        val itens = itensPedido(p)
+        val cob = repo.cobranca(p.codCob) ?: throw ApiErro(422, "Cobrança não encontrada no caixa: ${p.codCob}")
+        val total = arred(itens.sumOf { it.total })
+        val v = VendaFiscal(itens = itens, pagamentos = listOf(PagamentoFiscal(if (p.codCob == "CAR") "credito" else "boleto",
+            cob.codCob, cob.descricao, cob.codCobSefaz, total, total, 0.0)), horaInicio = System.currentTimeMillis()).rateada()
+        val (numero, _, danfe) = emitirEGravar(v)
+        faturadosDemo += num
+        return JSONObject().put("numPedTV8", num.toLong() + 1).put("numTransVenda", 900000L + numero).put("numNota", numero).put("impressao", danfe)
+    }
+
+    private fun pixDemo(): JSONObject {
+        exigirVenda()
+        if (venda.itens.isEmpty()) throw ApiErro(409, "A venda não tem itens.")
+        val falta = venda.falta
+        if (falta <= 0) throw ApiErro(409, "A venda já está paga.")
+        pixInicio = System.currentTimeMillis()
+        val txt = "00020126360014BR.GOV.BCB.PIX0114DEMONSTRACAO52040000530398654" +
+            String.format(Locale.US, "%02d%.2f", String.format(Locale.US, "%.2f", falta).length, falta) + "5802BR5912JURUNENSE6005BELEM6304ABCD"
+        val m = com.google.zxing.qrcode.QRCodeWriter().encode(txt, com.google.zxing.BarcodeFormat.QR_CODE, 0, 0,
+            mapOf(com.google.zxing.EncodeHintType.MARGIN to 2))
+        val esc = 8
+        val bmp = android.graphics.Bitmap.createBitmap(m.width * esc, m.height * esc, android.graphics.Bitmap.Config.ARGB_8888)
+        for (y in 0 until m.height) for (x in 0 until m.width) {
+            val cor = if (m[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+            for (dy in 0 until esc) for (dx in 0 until esc) bmp.setPixel(x * esc + dx, y * esc + dy, cor)
+        }
+        val out = java.io.ByteArrayOutputStream()
+        bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+        return JSONObject().put("valor", falta).put("transacao", "DEMO$pixInicio")
+            .put("qrcodePngBase64", android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP))
+    }
+
+    /** O "cliente" paga o PIX sozinho uns 6 segundos depois de o QR aparecer. */
+    private fun pixStatusDemo(): JSONObject {
+        exigirVenda()
+        val st = when {
+            pixInicio == 0L -> "cancelado"
+            System.currentTimeMillis() - pixInicio < 6000 -> "aguardando"
+            else -> {
+                pixInicio = 0L
+                pagamento(JSONObject().put("forma", "pix").put("valor", venda.falta))
+                "aprovado"
+            }
+        }
+        return JSONObject().put("status", st).put("mensagem", if (st == "aprovado") "PIX recebido (demonstração)." else "").put("venda", vendaJson())
     }
 
     /** NFSAID/SAIDAI/CRECEBER no SQLite (mesmas colunas do Firebird) + a fila para o servidor, numa transação. */

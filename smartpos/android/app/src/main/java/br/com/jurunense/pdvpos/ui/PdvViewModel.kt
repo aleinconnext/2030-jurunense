@@ -136,9 +136,10 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
     }
 
     fun salvarConfig(url: String, novoSerial: String) {
-        api.baseUrl = url.trim()
+        // Endereço em branco no modo simulado: volta a funcionar sozinho (demonstração).
+        api.baseUrl = url.trim().ifBlank { BuildConfig.API_PADRAO }
         serial = novoSerial.trim()
-        prefs.edit().putString("api", api.baseUrl).putString("serial", serial).apply()
+        prefs.edit().apply { if (url.isBlank()) remove("api") else putString("api", api.baseUrl) }.putString("serial", serial).apply()
         tela = Tela.LOGIN
     }
 
@@ -156,7 +157,14 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
 
     // ---------- caixa ----------
 
-    fun entrar(matricula: String, senha: String) = executar {
+    /** Modo simulado sem servidor configurado: o login entra direto na demonstração, como o simulador HTML. */
+    val simuladoSemServidor get() = pos.simulado && prefs.getString("api", null) == null
+
+    fun entrar(matricula: String, senha: String) {
+        if (simuladoSemServidor) entrarDemonstracao(matricula, senha) else entrarServidor(matricula, senha)
+    }
+
+    private fun entrarServidor(matricula: String, senha: String) = executar {
         if (demonstracao) { sairDemonstracao() }
         try {
             api.offline = false
@@ -179,17 +187,24 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
     }
 
     /** Modo demonstração: SQLite de exemplo, sem servidor. Operador 1 / senha 1, supervisor 2 / senha 2. */
-    fun entrarDemonstracao() = executar {
+    fun entrarDemonstracao(matricula: String = "1", senha: String = "1") = executar {
         Demonstracao.preparar(localDemo.banco)
         api.local = localDemo
         api.offline = true
         offline = true
         demonstracao = true
-        api.obj("POST", "/sessao/login", corpo("matricula" to 1, "senha" to "1"))
+        try {
+            api.obj("POST", "/sessao/login", corpo("matricula" to matricula.toIntOrNull(), "senha" to senha))
+        } catch (e: ApiErro) {
+            sairDemonstracao()
+            throw ApiErro(e.status, "${e.message}\n\nNo modo demonstração use o operador 1, senha 1 (ou o supervisor 2, senha 2).")
+        }
         sessao = Sessao.de(api.obj("GET", "/sessao"))
+        diaIniciado = false
         tela = Tela.MENU
         dialogo = Dialogo.Mensagem("Modo demonstração",
-            "Produtos de exemplo, sem servidor. A nota sai em contingência, SEM VALOR FISCAL.\n\n" +
+            "Produtos de exemplo, sem servidor. Venda, cartão, PIX, desconto, sangria, suprimento e venda assistida funcionam como no simulador. " +
+                "A nota sai em contingência, SEM VALOR FISCAL.\n\n" +
                 "Códigos para bipar: 7896005800012 (cimento), 7898921370013 (argamassa), 7896545510106 (lâmpada) ou toque em Buscar.\n\n" +
                 "Senha do supervisor (desconto e cancelamento): matrícula 2, senha 2.")
     }
@@ -223,6 +238,7 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
 
     /** Carga de dados (F5 do POS): WinThor → GDB do caixa no servidor → SQLite do POS. */
     fun carga() {
+        if (demonstracao) { dialogo = Dialogo.Mensagem("Carga de dados", "No modo demonstração os produtos já vêm de exemplo. A carga de verdade precisa do servidor da loja (Configurar, no login)."); return }
         if (offline) { dialogo = Dialogo.Mensagem("Carga de dados", "A carga precisa do servidor da loja. Saia e entre de novo com a rede no ar."); return }
         viewModelScope.launch {
             carregando = true
@@ -242,6 +258,7 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
 
     /** Manda ao servidor as vendas feitas off-line. */
     fun enviarPendentes() = executar {
+        if (demonstracao) throw ApiErro(422, "No modo demonstração as vendas ficam só neste POS e não vão ao servidor.")
         if (offline) throw ApiErro(0, "O POS está off-line. Saia e entre de novo com o servidor no ar para enviar as vendas.")
         val r = EnvioVendas(api.online, bancoReal).enviar()
         pendentes = r.pendentes
@@ -321,6 +338,9 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
     fun fecharCaixa() = executar {
         api.post("/sessao/logout")
         api.token = ""
+        if (demonstracao) sairDemonstracao()
+        api.offline = false
+        offline = false
         vendasDia = 0
         totalDia = 0.0
         tela = Tela.LOGIN
