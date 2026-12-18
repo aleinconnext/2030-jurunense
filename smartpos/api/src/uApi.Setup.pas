@@ -27,8 +27,9 @@ function InterpretarQr(const ATexto: string; out AUrl: string; out ANumCx, ANumC
   out ACodFilial, AChave, ASig: string): Boolean;
 { Página HTML com todos os caixas e o QR embutido (SVG), para imprimir/mostrar. }
 function HtmlPaginaSetup(AConfig: TApiConfig): string;
-{ JSON do payload de um caixa (QR + status). }
-function JsonSetupCaixa(AConfig: TApiConfig; const ACaixa: TCaixaPOS): TJSONObject;
+{ JSON do payload de um caixa (QR + status). AComSvg=False na listagem (mais leve). }
+function JsonSetupCaixa(AConfig: TApiConfig; const ACaixa: TCaixaPOS;
+  AComSvg: Boolean = True): TJSONObject;
 function JsonListaCaixas(AConfig: TApiConfig): TJSONArray;
 
 implementation
@@ -187,7 +188,8 @@ begin
   end;
 end;
 
-function JsonSetupCaixa(AConfig: TApiConfig; const ACaixa: TCaixaPOS): TJSONObject;
+function JsonSetupCaixa(AConfig: TApiConfig; const ACaixa: TCaixaPOS;
+  AComSvg: Boolean): TJSONObject;
 var
   Url, Chave, Sig, Texto, Serial: string;
 begin
@@ -208,7 +210,8 @@ begin
   Result.AddPair('chave', Chave);
   Result.AddPair('sig', Sig);
   Result.AddPair('texto', Texto);
-  Result.AddPair('svg', SvgQr(Texto));
+  if AComSvg then
+    Result.AddPair('svg', SvgQr(Texto));
   Result.AddPair('serialVinculado', Serial);
 end;
 
@@ -218,7 +221,7 @@ var
 begin
   Result := TJSONArray.Create;
   for Cx in AConfig.ListarCaixas do
-    Result.AddElement(JsonSetupCaixa(AConfig, Cx));
+    Result.AddElement(JsonSetupCaixa(AConfig, Cx, False));
 end;
 
 function HtmlPaginaSetup(AConfig: TApiConfig): string;
@@ -259,10 +262,12 @@ begin
     '<div class="sub">Servidor ' + EscHtml(AConfig.UrlPublica) + ' · requer permissão WinThor rotina 551</div></div>' +
     '<div id="who" class="sub"></div></header><main>' +
     '<div id="loginBox" class="card"><h2>Entrar com WinThor</h2>' +
-    '<p style="color:#5A5F7A;font-size:14px">Usuário e senha do WinThor (USUARIOBD). É necessário acesso à rotina 551 na 530.</p>' +
-    '<label>Usuário</label><input id="usuario" autocomplete="username"/>' +
-    '<label>Senha</label><input id="senha" type="password" autocomplete="current-password"/>' +
-    '<div style="margin-top:14px"><button id="btnLogin">Entrar</button></div><div class="err" id="loginErr"></div></div>' +
+    '<p style="color:#5A5F7A;font-size:14px">Usuario e senha do WinThor (USUARIOBD). Precisa de acesso a rotina 551 na 530.</p>' +
+    '<form id="frmLogin">' +
+    '<label>Usuario</label><input id="usuario" name="usuario" autocomplete="username" required/>' +
+    '<label>Senha</label><input id="senha" name="senha" type="password" autocomplete="current-password" required/>' +
+    '<div style="margin-top:14px"><button type="submit" id="btnLogin">Entrar</button></div>' +
+    '<div class="err" id="loginErr"></div></form></div>' +
     '<div id="painel" class="hide">' +
     '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">' +
     '<h2 style="margin:0">Caixas POS</h2><div><button id="btnNovo">Novo caixa</button><button class="sec" id="btnSair">Sair</button></div></div>' +
@@ -318,19 +323,29 @@ begin
     'function painel(on,nome){document.getElementById("loginBox").classList.toggle("hide",on);' +
     'document.getElementById("painel").classList.toggle("hide",!on);' +
     'document.getElementById("who").textContent=on?(nome||""):""}' +
-    'document.getElementById("btnLogin").onclick=async()=>{' +
-    'document.getElementById("loginErr").textContent="";' +
-    'try{const j=await api("POST","/setup/login",{usuario:usuario.value,senha:senha.value});' +
-    'tok=j.token;sessionStorage.setItem("setupTok",tok);painel(true,j.nome+" · mat. "+j.matricula);await carregar()}' +
-    'catch(e){document.getElementById("loginErr").textContent=e.message}}' +
+    'async function doLogin(ev){if(ev)ev.preventDefault();' +
+    'const u=(document.getElementById("usuario").value||"").trim();' +
+    'const s=(document.getElementById("senha").value||"");' +
+    'const err=document.getElementById("loginErr");err.textContent="";' +
+    'const btn=document.getElementById("btnLogin");btn.disabled=true;' +
+    'try{const j=await api("POST","/setup/login",{usuario:u,senha:s});' +
+    'tok=j.token;sessionStorage.setItem("setupTok",tok);' +
+    'painel(true,(j.nome||u)+" · mat. "+j.matricula);await carregar()}' +
+    'catch(e){err.textContent=e.message||String(e)}finally{btn.disabled=false}}' +
+    'document.getElementById("frmLogin").addEventListener("submit",doLogin);' +
     'document.getElementById("btnSair").onclick=()=>{tok="";sessionStorage.removeItem("setupTok");painel(false)}' +
-    'document.getElementById("btnNovo").onclick=()=>formNovo.classList.remove("hide");' +
-    'document.getElementById("btnCancelNovo").onclick=()=>formNovo.classList.add("hide");' +
+    'document.getElementById("btnNovo").onclick=()=>document.getElementById("formNovo").classList.remove("hide");' +
+    'document.getElementById("btnCancelNovo").onclick=()=>document.getElementById("formNovo").classList.add("hide");' +
     'document.getElementById("btnSalvarNovo").onclick=async()=>{' +
-    'novoErr.textContent="";try{await api("POST","/setup/caixas",{numcx:+nNum.value,numcxfiscal:+nSerie.value,' +
-    'codfilial:nFilial.value,nome:nNome.value,liberado:nLib.checked});formNovo.classList.add("hide");carregar()}' +
-    'catch(e){novoErr.textContent=e.message}}' +
-    'if(tok){painel(true,"Sessão");carregar().catch(()=>{tok="";sessionStorage.removeItem("setupTok");painel(false)})}' +
+    'const ne=document.getElementById("novoErr");ne.textContent="";' +
+    'try{await api("POST","/setup/caixas",{numcx:+document.getElementById("nNum").value,' +
+    'numcxfiscal:+document.getElementById("nSerie").value,' +
+    'codfilial:document.getElementById("nFilial").value,' +
+    'nome:document.getElementById("nNome").value,' +
+    'liberado:document.getElementById("nLib").checked});' +
+    'document.getElementById("formNovo").classList.add("hide");carregar()}' +
+    'catch(e){ne.textContent=e.message}}' +
+    'if(tok){painel(true,"Sessao");carregar().catch(()=>{tok="";sessionStorage.removeItem("setupTok");painel(false)})}' +
     '</script></body></html>';
 end;
 

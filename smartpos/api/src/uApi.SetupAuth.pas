@@ -66,7 +66,7 @@ begin
   Result := Default(TSessaoSetup);
   Usuario := Trim(AUsuario);
   if (Usuario = '') or (Trim(ASenha) = '') then
-    raise Exception.Create('Informe usuário e senha do WinThor.');
+    raise Exception.Create('Informe usuario e senha do WinThor.');
 
   C := TConexoes.Create(AConfigPDV);
   try
@@ -74,7 +74,7 @@ begin
       C.ConectarWinThor;
     except
       on E: Exception do
-        raise Exception.Create('WinThor indisponível: ' + E.Message);
+        raise Exception.Create('WinThor indisponivel: ' + E.Message);
     end;
 
     Q := C.NovaQueryWinThor;
@@ -88,7 +88,7 @@ begin
         '   AND DECRYPT(SENHABD, LTRIM(RTRIM(UPPER(:U2)))) = :S';
       Q.ParamByName('U').AsString := Usuario;
       Q.ParamByName('U2').AsString := Usuario;
-      Q.ParamByName('S').AsString := ASenha;
+      Q.ParamByName('S').AsString := Trim(ASenha);
       Q.Open;
       if Q.IsEmpty then
         raise Exception.Create('Usuario ou senha do WinThor invalidos.');
