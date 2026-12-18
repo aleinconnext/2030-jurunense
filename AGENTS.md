@@ -97,6 +97,7 @@ Documentação do próprio repo (leia antes de codar na área):
   (`prc_GRAVAONLINE`), W Valida Notas, abertura do caixa no login e F10 Início do Dia.
 - `docs/OPERACAO-CAIXA.md` — sangria/suprimento, suspender, fim do dia, exportação PCVALECX/PCESTCR/PCMOVCR.
 - `docs/IMPORTACAO-F5.md` — carga Oracle→Firebird (flags ATUALIZA* do PCCAIXA), o que ficou de fora.
+- `docs/API-REST-SMARTPOS.md` — avaliação do serviço REST em Delphi para um app Android (smart POS).
 
 ---
 
