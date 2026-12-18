@@ -1,133 +1,156 @@
 # PDV 2030 Jurunense no smart POS Getnet
 
 Projeto à parte do PDV Windows. Nada em `src/` foi alterado: a API só **usa** as units de lá (domínio,
-repositórios e serviços), então a regra de negócio é a mesma do caixa Windows e do 2030.
+repositórios e serviços), então a gravação no WinThor e a NFC-e seguem o mesmo código do caixa Windows.
 
 ```
 smartpos/
   simulador/index.html   protótipo clicável das telas (abre no navegador, sem servidor)
-  api/                   webservice REST em Delphi 11 (Horse), roda no servidor da loja
-  android/               app Android em Kotlin (Jetpack Compose) para o smart POS Getnet
+  api/                   webservice REST em Delphi 11 (Horse): ponte entre os POS e o WinThor, a SEFAZ e o Hub
+  android/               app Android em Kotlin (Jetpack Compose): o caixa, com SQLite próprio
 ```
+
+## Arquitetura: cada POS é um caixa, o servidor é só a ponte
+
+```
+POS 801 (SQLite) ─┐                                   ┌─ Oracle WinThor (PCNFSAID, PCPEDC, PCCAIXA…)
+POS 802 (SQLite) ─┼─ Wi-Fi ─ PDV2030Api (sem banco) ──┼─ SEFAZ-PA (NFC-e, certificado da 535)
+POS 803 (SQLite) ─┘          pool de conexões Oracle  └─ Payment Hub (PIX)
+```
+
+- **O banco fica no POS.** Cada POS tem um SQLite (`pdv2030.db`) com as tabelas e colunas do Firebird do
+  caixa Windows: PARAMETRO, PRODUTO, EMBALAGEM, ESTOQUE, TABPR, TRIBUTACAO, CLIENTE, COBRANCA, PLANOPAGTO,
+  EMPREGADO, NFSAID, SAIDAI, CRECEBER e PCDETALHECUPOM. A venda, o login do operador, a sangria, o
+  suprimento e a numeração (PROXNUMAUX, PROXNUMCOO) acontecem ali, com ou sem rede.
+- **O servidor não tem banco nem sessão.** Ele não guarda nada entre uma chamada e outra. Cada requisição
+  pega uma conexão Oracle do pool (`ConexoesOracle`) e devolve no fim. Reiniciar o servidor não derruba
+  nenhum POS. Vários POS chamam ao mesmo tempo sem disputar arquivo, porque não existe GDB no servidor.
+- **Banco de passagem.** Para reaproveitar o código do PDV sem mexer em `src/`, cada requisição monta um
+  SQLite em memória com as linhas que o POS mandou e chama os mesmos repositórios do caixa Windows
+  (`TRepoVendaWinThor.Enviar`, `TRepoExportacao`, `TRepoCaixa`, `TRepoImportacao`). Esse banco some no fim
+  da requisição.
+- **Um caixa por POS, sem conflito.** O `[Terminais]` do `PDV2030Api.ini` liga o número de série do POS a
+  `NUMCAIXA;NUMCXFISCAL;CODFILIAL`. O servidor não inicia se dois terminais repetirem o caixa ou a série.
+  Cada POS numera só a sua série da NFC-e, então dois POS nunca pegam o mesmo número. No WinThor, os
+  números (PROXNUMTRANS, PROXNUMCAR) são reservados com `SELECT ... FOR UPDATE` dentro da transação, como
+  já acontece com vários caixas Windows.
+- **Registro do aparelho.** Na tela *Configurar*, o técnico põe o endereço do servidor, o número de série e
+  a chave (se o .ini tiver `ChaveRegistro`). O app chama `POST /dispositivo/registro` e recebe um token
+  assinado (HMAC com o `Segredo`, vale 30 dias, o app renova sozinho). O operador não faz login no servidor.
 
 ## Como funciona uma venda
 
-1. O operador entra com a matrícula e a senha do 2030. O app manda o número de série do POS, e a API abre
-   o caixa daquele terminal (cada POS é um caixa, com o próprio banco Firebird no servidor).
-2. Itens: bipa pelo campo, pela câmera do POS ou busca pelo nome.
-3. Cliente: consumidor final ou CPF na nota.
-4. Pagamento:
-   - **Cartão:** o app abre o app de pagamento da Getnet (`getnet://pagamento/v3/payment`) e manda o NSU e
-     a autorização para a API.
-   - **PIX:** a API gera o QR pelo Payment Hub da rotina 535 e o app consulta o status a cada 3 s.
-   - **Dinheiro:** com troco.
-   - **Desconto e cancelamentos:** pedem a senha do supervisor quando o PARAMETRO exige, como no 2030.
-5. Nota: a API grava no Firebird, emite a NFC-e (ACBr, certificado da 535), envia ao WinThor e devolve o
-   DANFE pronto. O app desenha o cupom (58 mm) e imprime na térmica do POS (biblioteca PosDigital).
+1. **Login no POS.** Matrícula e senha do 2030, conferidas no EMPREGADO da carga (hash de
+   `serial|codfunc|SENHA`, a senha em texto não sai do servidor). Grava PARAMETRO.CODFUNC/DTINICIO e põe
+   a abertura do caixa na fila (PCCAIXA no WinThor).
+2. **Itens, cliente e pagamento** no SQLite, com as regras do PDV: preço da região, fração, venda proibida,
+   supervisor para desconto e cancelamento, troco só no dinheiro. Cartão pelo app de pagamento da Getnet;
+   PIX pelo servidor (Payment Hub da 535).
+3. **NFC-e.** O POS numera (PROXNUMAUX), monta e assina a nota com o certificado A1 da carga e manda ao
+   servidor (`POST /nfce/autorizar`), que transmite com o ACBr.
+   - *Autorizada:* imprime com o protocolo.
+   - *Rejeitada:* a venda continua aberta e o número não é usado.
+   - *Sem resposta* (Wi-Fi, servidor ou SEFAZ fora): o POS emite em contingência off-line (tpEmis 9) e
+     imprime com "EMITIDA EM CONTINGÊNCIA". Quando a fila sobe, o servidor consulta a chave normal; se ela
+     chegou a ser autorizada, cancela antes de transmitir a contingência.
+4. **Gravação.** NFSAID, SAIDAI e CRECEBER no SQLite e um evento na fila `_EVENTOS`, na mesma transação.
 
-## 1. Simulador
+## Fila de eventos (POS → WinThor)
 
-Abra `smartpos/simulador/index.html` no navegador. Ele é só visual, com dados de exemplo, e mostra ao
-lado as chamadas que o app faria à API.
+Vendas, sangrias, suprimentos, aberturas e fechamentos entram na tabela `_EVENTOS` do POS. O
+`Sincronizador` manda em ordem, em lotes de 20, para `POST /sync/eventos`, depois de cada venda, ao abrir o
+menu e no bloco *Fila do servidor*.
 
-## 2. API Delphi (`smartpos/api`)
+- **Idempotente.** Cada evento tem um id (`venda-FILIAL-SERIE-NUMNOTA`). Se a rede cair antes da resposta e
+  o POS mandar de novo, o servidor vê que a nota já está no WinThor e não duplica.
+- **Em ordem.** O servidor para no primeiro evento que não passar. SEFAZ ou WinThor fora fica pendente e
+  vai na próxima vez; recusa de regra fica com erro e a mensagem aparece no POS.
+- **Venda:** o servidor transmite a contingência (se precisar), monta o banco de passagem com a venda e os
+  cadastros usados nela, e grava no Oracle numa transação: `TRepoVendaWinThor.Enviar`, PCMEIOSPAGTO e
+  PCDETALHECUPOM, com as datas da venda.
+- **Sangria e suprimento:** PCDETALHECUPOM (A/U) e o "Comprovante Nao Fiscal" no PCMEIOSPAGTO, pelo
+  `TRepoExportacao.ExportarSangriaSuprimento`.
+- **Abertura e fechamento:** `TRepoCaixa.AtualizarPCCAIXA`.
 
-Precisa: Delphi 11.3, ACBr e ReportBuilder (os mesmos do PDV Windows) e o
-[Horse](https://github.com/HashLoad/horse).
+## Carga de dados (o F5 do POS)
+
+*Carga de dados* no menu (ou a primeira carga, no login de um POS novo) chama:
+
+1. `POST /carga/plano`: o servidor olha os flags do PCCAIXA deste caixa e as datas da última carga que o POS
+   mandou, e devolve as etapas. Os SELECTs são os mesmos do F5 (`TRepoImportacao`).
+2. `POST /carga/pagina`: páginas das tabelas (ROW_NUMBER no Oracle). Na primeira carga ou na completa, cada
+   tabela entra numa cópia e só troca no fim, então uma carga interrompida não estraga a anterior. Na
+   normal, só o que mudou (e as exclusões).
+3. `POST /carga/confirmar`: baixa os flags do PCCAIXA e devolve as datas novas (ULTIMAATU*).
+4. `GET /contexto`: PARAMETRO do caixa, dados do emitente, CSC, URLs da SEFAZ-PA e o certificado A1 da 535.
+   O app importa o certificado no Android Keystore e apaga o .pfx e a senha logo depois.
+
+## Rotas da API
+
+| Uso | Rota |
+|---|---|
+| Sem token | `GET /status`, `POST /dispositivo/registro` |
+| Contexto e carga | `GET /contexto`, `POST /carga/plano`, `/carga/pagina`, `/carga/confirmar` |
+| NFC-e | `POST /nfce/autorizar`, `/nfce/consultar`, `/nfce/cancelar` |
+| Fila | `POST /sync/eventos` |
+| PIX | `POST /pix/cobrancas`, `GET /pix/cobrancas/{id}` |
+| Venda assistida | `GET /va/pedidos?codfunc=`, `GET /va/pedidos/{n}`, `POST /va/pedidos/{n}/faturar` |
+
+Todas, menos as duas primeiras, com `Authorization: Bearer <token>`. Erros: 401 token vencido (o app
+registra de novo), 403 aparelho fora do `[Terminais]`, 422 regra de negócio, com `{"erro": "..."}`.
+
+## Como rodar
+
+### API Delphi (`smartpos/api`)
+
+Precisa: Delphi 11.3, ACBr (os mesmos do PDV Windows) e o [Horse](https://github.com/HashLoad/horse).
 
 ```bat
 cd smartpos\api
 boss install                        :: ou: git clone https://github.com/HashLoad/horse modules\horse
-compilar-api.bat                    :: gera bin\PDV2030Api.exe
+compilar-api.bat                    :: gera bin\PDV2030Api.exe e copia as DLLs do Oracle do bin\ do PDV
 copy PDV2030Api.ini.example bin\PDV2030Api.ini
 ```
 
-No `PDV2030Api.ini`:
-- `[Servidor] ConfigPDV`: um `PDV2030.ini` igual ao do caixa Windows (Oracle, NFC-e, VersaoRotina).
-- `[Terminais]`: o número de série de cada POS e o banco Firebird do caixa dele. Prepare o banco como o de um
-  caixa novo: copie o `TSD_DADOS.GDB`, ajuste o `PARAMETRO.NUMCX` e rode a carga F5.
-- `[Cobrancas]`: o CODCOB de cada forma de pagamento.
+No `PDV2030Api.ini`: `[Servidor] ConfigPDV` aponta para um `PDV2030.ini` igual ao do caixa Windows (Oracle,
+NFC-e, VersaoRotina; o `[Firebird]` é ignorado), `Segredo` com um texto longo, `[Terminais]` com um caixa
+por POS, `[Cobrancas]` e `[ParametroCaixa]`. Rode `bin\PDV2030Api.exe` e teste com
+`GET http://localhost:9000/status`.
 
-Rode `bin\PDV2030Api.exe` e teste com `GET http://localhost:9000/status`.
+### App Android (`smartpos/android`)
 
-Rotas principais (todas com `Authorization: Bearer <token>`, menos status e login):
+Abra a pasta `smartpos/android` no Android Studio. Duas variantes:
 
-| Etapa | Rota |
-|---|---|
-| Login / caixa | `POST /sessao/login`, `GET /sessao`, `POST /sessao/logout`, `POST /caixa/inicio-dia` |
-| Produtos | `GET /produtos/{codigo}`, `GET /produtos?busca=` |
-| Venda | `POST /vendas`, `GET/DELETE /vendas/atual`, `POST /vendas/atual/itens`, `PUT/DELETE /vendas/atual/itens/{seq}` |
-| Cliente e desconto | `PUT /vendas/atual/consumidor`, `POST /vendas/atual/desconto` |
-| Pagamento | `POST /vendas/atual/pagamentos`, `POST/GET /vendas/atual/pix` |
-| Nota | `POST /vendas/atual/finalizar`, `GET /nfce/ultima` |
-| Caixa | `POST /caixa/sangria`, `/caixa/suprimento`, `/caixa/validar-notas` |
-| Venda assistida | `GET /va/pedidos`, `GET /va/pedidos/{n}`, `POST /va/pedidos/{n}/faturar` |
-
-Quando a API pede a senha do supervisor, ela responde `403`, e o app repete a chamada com
-`"supervisor": {"matricula": 123, "senha": "..."}` no corpo.
-
-## 3. App Android (`smartpos/android`)
-
-Abra a pasta `smartpos/android` no Android Studio. Ele tem duas variantes (Build Variants):
-
-- **simuladoDebug:** roda no emulador do Android Studio ou em qualquer celular. O cartão é aprovado
-  num diálogo e o cupom aparece na tela. No emulador, o servidor do seu PC é `http://10.0.2.2:9000`.
-- **getnetDebug:** para o POS da Getnet. Copie a `libposdigital-*.aar` do portal de desenvolvedores da
-  Getnet para `android/app/libs/` (não vai para o git). O POS precisa ter o app de pagamento da Getnet.
-
-O endereço da API e o número de série ficam na tela **Configurar** do login.
-
-## Arquitetura com vários POS na loja
-
-A ideia é repetir o que já funciona hoje com vários caixas Windows. Cada POS é um caixa do 2030, e o servidor da loja faz o papel do PC de cada caixa.
-
-```
-POS 1 ─┐                          ┌─ CX801.GDB (PARAMETRO NUMCX 801) ─┐
-POS 2 ─┼─ Wi-Fi da loja ─ PDV2030Api ─┼─ CX802.GDB (PARAMETRO NUMCX 802) ─┼─ Oracle WinThor
-POS 3 ─┘   (HTTP, LAN)    (servidor)  └─ CX803.GDB (PARAMETRO NUMCX 803) ─┘   (quando online)
-```
-
-- **Um caixa por terminal.** O `[Terminais]` do `PDV2030Api.ini` liga o número de série do POS (o que o `getinfos` da Getnet devolve) a um GDB próprio. Cada GDB tem seu PARAMETRO (NUMCX, NUMCXFISCAL, PROXNUMAUX) e seu PCCAIXA no WinThor, igual a um caixa Windows. Os GDBs saem da mesma carga F5 de hoje.
-- **Sem colisão de numeração.** A API recusa iniciar se dois terminais apontarem para o mesmo GDB. Também recusa o login (409) se o mesmo NUMCX já estiver aberto em outro POS. A série da NFC-e é o NUMCXFISCAL de cada GDB: a `Serie` do `[NFCe]` do .ini é ignorada no servidor, porque é comum a todos os POS.
-- **Cadastro do terminal.** Um POS novo só entra depois que o suporte põe o número de série dele no `[Terminais]`. O número de série vem do aparelho, então não precisa de código de pareamento. Se depois quiser trocar o POS de caixa sem editar o .ini, dá para pôr uma tela de pareamento na API.
-- **Sessão por terminal.** Cada POS tem sua sessão, com conexões próprias ao GDB e ao Oracle. As requisições do mesmo POS rodam uma de cada vez, e os POS diferentes rodam em paralelo. Um login novo no mesmo POS derruba a sessão anterior.
-- **Envio ao WinThor.**
-  - Cada venda é gravada primeiro no GDB do caixa e enviada ao Oracle logo em seguida, com o mesmo código do PDV (`TServicoVendaBalcao`).
-  - Os números do Oracle (PROXNUMTRANS, PROXNUMCAR) são reservados com `SELECT ... FOR UPDATE` dentro da transação. Assim, dois POS enviando juntos esperam um pelo outro e não pegam o mesmo número, como já acontece com vários caixas Windows.
-  - O reenvio automático (o "W") roda no servidor a cada 5 minutos, um terminal de cada vez.
-- **Queda de rede.**
-  - *Internet ou WinThor fora:* o POS continua vendendo. A venda fica no GDB e a NFC-e sai pelo servidor (em contingência, se a SEFAZ estiver fora, como no PDV). O reenvio automático manda tudo quando o Oracle voltar.
-  - *Wi-Fi da loja ou o servidor fora:* o POS vende sozinho, pelo SQLite (veja abaixo), com NFC-e em contingência emitida no próprio POS. Mesmo assim, o servidor deve ficar num PC com nobreak e IP fixo, e o Wi-Fi precisa cobrir a área dos POS.
-- **DLLs.** A API usa o mesmo esquema do PDV (`fix/oracle-vendorlib-deploy`): Instant Client e fbclient.dll 32-bit na pasta do exe. O `compilar-api.bat` copia as DLLs do `bin\` do PDV.
-
-## SQLite no POS e venda off-line
-
-O POS guarda um espelho do GDB do seu caixa num SQLite (`pdv2030.db`), com os mesmos nomes de tabela e de coluna do Firebird. Assim a venda off-line vira NFSAID, SAIDAI e CRECEBER iguais às do PDV.
-
-- **Carga de dados (o F5 do POS).** No menu, *Carga de dados* chama `POST /sync/carga`: o servidor roda a mesma importação do F5 (`TRepoImportacao`, depois do `ExportarCaixa`) no GDB do caixa. Depois o app baixa só as tabelas que o POS usa (`GET /sync/schema` e `GET /sync/tabelas/{tabela}`, em páginas de 3.000): PARAMETRO (sem o certificado), PRODUTO, EMBALAGEM, ESTOQUE da filial, TABPR da região, TRIBUTACAO, CLIENTE, COBRANCA, PLANOPAGTO e EMPREGADO. NFSAID, SAIDAI e CRECEBER vêm só com a estrutura. Cada tabela entra numa cópia e só troca no fim, então uma carga interrompida não estraga a anterior.
-- **Senhas.** A senha do operador não sai do servidor. O EMPREGADO do POS recebe um hash SHA-256 de `serial|codfunc|SENHA`, que só serve naquele aparelho.
-- **Contexto fiscal.** `GET /sync/contexto` manda o emitente, o CSC, as URLs da SEFAZ-PA e o certificado A1 da 535. O app importa o certificado no Android Keystore e apaga o .pfx e a senha logo depois. A resposta traz um QR Code de teste calculado pelo ACBr, que o app confere com o seu.
-- **Venda sem servidor.** Quando o servidor não responde, o app pergunta se quer seguir off-line. A venda usa as mesmas regras de preço e tributação do PDV, e a NFC-e 4.00 sai em contingência off-line (tpEmis 9), assinada no POS. O XML foi validado contra o XSD oficial (nfe_v4.00) e a assinatura conferida nos testes. O cupom sai com "EMITIDA EM CONTINGÊNCIA".
-- **Fila de envio.** Cada venda off-line fica na tabela `_FILA`. Quando a rede volta (ao abrir uma venda nova ou pelo bloco *Vendas off-line*), o app manda as vendas em ordem para `POST /sync/vendas`. O servidor grava no GDB com o mesmo número de nota, transmite o XML do POS sem mexer (o ACBr não reassina), e envia ao WinThor. A rota é idempotente: reenviar a mesma nota não duplica.
-- **Numeração.** O POS usa o PROXNUMAUX do seu caixa. Enquanto há fila, ele fica com o maior entre o local e o do servidor. A venda nova no servidor só abre com a fila vazia.
+- **simuladoDebug:** emulador ou qualquer celular. O cartão é aprovado num diálogo e o cupom aparece na
+  tela. No emulador, o servidor do seu PC é `http://10.0.2.2:9000`.
+- **getnetDebug:** POS da Getnet. Copie a `libposdigital-*.aar` do portal da Getnet para `android/app/libs/`
+  (não vai para o git).
 
 ### Modo demonstração
 
-Na tela de login, *Testar em modo demonstração (sem servidor)* cria um banco à parte (`pdv2030-demo.db`) com 10 produtos de exemplo (código de barras 7896005800012, por exemplo). Operador **1**, senha **1**; supervisor **2**, senha **2**. A NFC-e é de homologação, assinada com uma chave de teste, e o cupom sai com "DEMONSTRAÇÃO - SEM VALOR FISCAL". Nada vai para o servidor.
+Sem servidor configurado (ou em *Testar em modo demonstração*), o app usa um banco à parte
+(`pdv2030-demo.db`) com 10 produtos de exemplo (código 7896005800012, por exemplo). Operador **1**, senha
+**1**; supervisor **2**, senha **2**. A NFC-e é assinada com uma chave de teste e sai "SEM VALOR FISCAL".
+Nada vai para o servidor.
 
 ### APK de teste
 
-O GitHub Actions (`.github/workflows/smartpos-apk.yml`) compila a variante simulado a cada push nesta branch e publica o APK em [smartpos-apk](https://github.com/aleinconnext/2030-jurunense/releases/download/smartpos-apk/pdv-smartpos-simulado.apk).
+O GitHub Actions (`.github/workflows/smartpos-apk.yml`) compila a variante simulado a cada push nesta
+branch e publica em [smartpos-apk](https://github.com/aleinconnext/2030-jurunense/releases/download/smartpos-apk/pdv-smartpos-simulado.apk).
 
-## O que ainda falta
+## Riscos e o que conferir no primeiro teste
 
-- **Compilação:** nada foi compilado ainda. Este ambiente não tem Delphi nem o Android SDK. A primeira
-  compilação no seu PC pode apontar ajustes pequenos.
-- **TEF:** os dados do cartão da Getnet (NSU, autorização, bandeira) chegam à API, mas ainda não são
-  gravados no CRECEBER nem no grupo de cartão da NFC-e. É a mesma pendência do SiTef no PDV Windows.
-- **Venda assistida:** pedidos com retirada imediata a conferir ou sem lote continuam no caixa Windows.
-  A conferência (V) e a escolha de lote (T) ainda não têm tela no POS.
-- **2ª via:** só a última nota da sessão. A reimpressão de qualquer nota (pelo XML) é o próximo passo.
+- **Compilação da API:** este ambiente não tem Delphi. Conferir os nomes da API do ACBr usados na
+  transmissão, consulta e cancelamento (`TpEmisToStr`, `Consulta.Protocolo`, `EnvEvento`), os tipos do
+  FireDAC no SQLite em memória e o savepoint das transações aninhadas do `TRepoVendaWinThor`.
+- **Carga paginada:** o ROW_NUMBER roda sobre dados vivos. Uma alteração no WinThor no meio da carga pode
+  pular ou repetir uma linha; a próxima carga normal corrige.
+- **PCDETALHECUPOM da venda:** como no Windows, a linha com COO 0 entra uma vez por cobrança por dia.
+- **Sangria:** o POS não confere o saldo do caixa antes da retirada.
+- **Cancelamento de venda já no WinThor** não existe no POS (fica no caixa Windows).
+- **Chave normal x contingência:** se a SEFAZ autorizou a nota normal e não respondeu, o servidor cancela a
+  chave normal antes de mandar a contingência. Conferir esse caminho em homologação.
+- **TEF:** NSU, autorização e bandeira da Getnet vão no evento, mas ainda não no grupo de cartão da NFC-e.
+- **Venda assistida e PIX** precisam do servidor no ar. Retirada imediata a conferir (V) e lote (T)
+  continuam no caixa Windows.
 - **Rede:** a API está em http na rede da loja. Para produção, use https.
-- **Vendas off-line no WinThor:** o envio ao Oracle reaproveita o código do PDV. Ele grava TIPOEMISSAO '1', e PCMEIOSPAGTO e PCDETALHECUPOM ficam com a data do envio, não a da venda. O reenvio automático (W) só olha as notas do dia.
-- **Off-line no POS:** sangria, suprimento, PIX e venda assistida precisam do servidor.

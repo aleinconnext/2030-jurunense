@@ -107,7 +107,7 @@ private fun BarraTopo(vm: PdvViewModel) {
             Image(painterResource(R.drawable.logo_jurunense), "Jurunense", Modifier.height(24.dp))
             if (vm.offline) {
                 Spacer(Modifier.width(8.dp))
-                Text(if (vm.demonstracao) "DEMONSTRAÇÃO" else "OFF-LINE", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                Text(if (vm.demonstracao) "DEMONSTRAÇÃO" else "SEM SERVIDOR", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.background(Juru.Vermelho, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
             }
             Spacer(Modifier.weight(1f))
@@ -215,7 +215,7 @@ private fun ColumnScope.TelaLogin(vm: PdvViewModel) {
         Text("Terminal ${vm.serial} · servidor ${if (vm.simuladoSemServidor) "não configurado" else vm.urlApi}", color = Juru.Texto2, fontSize = 12.sp,
             modifier = Modifier.fillMaxWidth().clickable { vm.irPara(Tela.CONFIG) }.padding(8.dp), textAlign = TextAlign.Center)
         if (vm.ultimaCarga.isNotBlank() || vm.pendentes > 0) {
-            Text("Última carga ${vm.ultimaCarga.ifBlank { "—" }} · ${vm.pendentes} venda(s) off-line na fila", color = Juru.Texto2,
+            Text("Última carga ${vm.ultimaCarga.ifBlank { "—" }} · ${vm.pendentes} evento(s) na fila do servidor", color = Juru.Texto2,
                 fontSize = 12.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
         }
         if (!vm.simuladoSemServidor) {
@@ -234,19 +234,23 @@ private fun ColumnScope.TelaLogin(vm: PdvViewModel) {
 private fun ColumnScope.TelaConfig(vm: PdvViewModel) {
     var url by remember { mutableStateOf(if (vm.simuladoSemServidor) "" else vm.urlApi) }
     var serial by remember { mutableStateOf(vm.serial) }
+    var chave by remember { mutableStateOf(vm.chaveRegistro) }
     Corpo {
         Text("Configurações", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Juru.Navy)
         Text("Endereço da API Delphi no servidor da loja. No emulador do Android Studio o computador é 10.0.2.2.",
             color = Juru.Texto2, fontSize = 13.sp)
         Campo(url, { url = it }, "Servidor (ex.: http://192.168.0.10:9000)")
         Campo(serial, { serial = it }, "Número de série do terminal")
+        Campo(chave, { chave = it }, "Chave de registro (se o servidor pedir)")
+        Text("Salvar registra o aparelho no servidor. Cada POS é um caixa: o número do caixa e a série da NFC-e vêm do [Terminais] do PDV2030Api.ini. As vendas ficam no banco do próprio POS.",
+            color = Juru.Texto2, fontSize = 13.sp)
         Text(if (vm.posSimulado) "Modo simulado: o cartão é aprovado na tela e o cupom aparece na tela. Deixe o servidor em branco para o app funcionar sozinho, com os dados de demonstração."
         else "Getnet: o número de série vem do aparelho; cadastre-o em [Terminais] do PDV2030Api.ini.",
             color = Juru.Texto2, fontSize = 13.sp)
     }
     Rodape {
         Botao("Voltar", principal = false) { vm.irPara(Tela.LOGIN) }
-        Botao("Salvar") { vm.salvarConfig(url, serial) }
+        Botao("Salvar") { vm.salvarConfig(url, serial, chave) }
     }
 }
 
@@ -255,13 +259,11 @@ private fun ColumnScope.TelaMenu(vm: PdvViewModel) {
     Corpo {
         if (vm.offline) {
             Cartao {
-                Text(if (vm.demonstracao) "Modo demonstração" else "POS off-line", fontWeight = FontWeight.Bold)
+                Text(if (vm.demonstracao) "Modo demonstração" else "Sem resposta do servidor", fontWeight = FontWeight.Bold)
                 Text(if (vm.demonstracao) "Produtos de exemplo. A NFC-e sai em contingência, sem valor fiscal."
-                    else "Vendendo sem o servidor: NFC-e em contingência. ${vm.pendentes} venda(s) esperando o servidor.",
+                    else "O caixa vende normalmente, com NFC-e em contingência. ${vm.pendentes} evento(s) esperando o servidor.",
                     color = Juru.Texto2, fontSize = 13.sp)
             }
-        } else if (!vm.sessao.winthorOnline) {
-            Cartao { Text("WinThor fora do ar", fontWeight = FontWeight.Bold); Text("O caixa vende normalmente. As notas vão depois pelo Enviar notas.", color = Juru.Texto2, fontSize = 13.sp) }
         }
         Bloco("Nova venda", "Balcão e autosserviço · NFC-e", destaque = true) { vm.novaVenda() }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -273,13 +275,10 @@ private fun ColumnScope.TelaMenu(vm: PdvViewModel) {
             Bloco("Suprimento", "Entrada de troco", Modifier.weight(1f)) { vm.abrirMovimento("Suprimento") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Bloco("Enviar notas", "Ao WinThor", Modifier.weight(1f)) { vm.enviarNotas() }
+            Bloco("Fila do servidor", "${vm.pendentes} para o WinThor", Modifier.weight(1f)) { vm.enviarPendentes() }
             Bloco("Fim do dia", "${vm.vendasDia} venda(s) · ${brl(vm.totalDia)}", Modifier.weight(1f)) { vm.abrirFimDia() }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Bloco("Carga de dados", "F5 · ${vm.ultimaCarga.ifBlank { "nunca feita" }}", Modifier.weight(1f)) { vm.carga() }
-            Bloco("Vendas off-line", "${vm.pendentes} na fila", Modifier.weight(1f)) { vm.enviarPendentes() }
-        }
+        Bloco("Carga de dados", "F5 · ${vm.ultimaCarga.ifBlank { "nunca feita" }}") { vm.carga() }
     }
     Rodape { Botao("Sair", principal = false) { vm.sair() } }
 }

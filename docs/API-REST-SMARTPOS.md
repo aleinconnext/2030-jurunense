@@ -16,6 +16,12 @@ a NFC-e?
   (AAR + AIDL), e o Kotlin usa direto, sem ponte.
 - **Telas adaptadas ao POS** com a identidade da Jurunense e uma trilha Caixa → Itens → Cliente → Pagar → Nota.
 - Código em `smartpos/` (simulador, API Delphi com Horse, app Android). Como rodar: `smartpos/README.md`.
+- **Arquitetura revista (18/12/2026, pedido do Alessandro):** o servidor Delphi **não tem banco**. Cada POS é
+  um caixa com o próprio SQLite (mesmas tabelas do Firebird), onde acontecem a venda, o login e a numeração.
+  O servidor é só a ponte para o WinThor, a SEFAZ e o Payment Hub, sem sessão e com um pool de conexões
+  Oracle, então vários POS não disputam nada no servidor. As seções 4 e 5 abaixo descrevem a primeira
+  proposta (um GDB por terminal no servidor) e ficam como histórico; a arquitetura em vigor está em
+  `smartpos/README.md`.
 
 ## 1. Resposta curta
 

@@ -13,7 +13,8 @@
                  PCMEIOSPAGTO e PCDETALHECUPOM, tudo numa transação do Oracle.
      movimento   sangria (A) / suprimento (U): PCDETALHECUPOM do POS no banco de passagem e
                  TRepoExportacao.ExportarSangriaSuprimento (PCVALECX, PCESTCR, PCMOVCR), na mesma
-                 transação em que o PCDETALHECUPOM entra no Oracle. Se ele já está lá, nada é feito.
+                 transação em que o PCDETALHECUPOM e o PCMEIOSPAGTO ('Comprovante Nao Fiscal') entram
+                 no Oracle. Se o PCDETALHECUPOM já está lá, nada é feito.
      abertura    login do operador no POS: PCCAIXA.CODFUNCCX (TRepoCaixa.AtualizarPCCAIXA).
      fechamento  saída do operador: PCCAIXA.CODFUNCCX nulo.
 
@@ -484,6 +485,10 @@ begin
       Q.ParamByName('CF').AsInteger := P.Caixa.NumCxFiscal;
     end);
 
+  { GRAVARMEIOSPAGTO da sangria/suprimento (TRepoCaixa.RegistrarMovimento): CODCOB D, 'Comprovante Nao Fiscal'. }
+  P.Executar('INSERT INTO PCMEIOSPAGTO (CODFILIAL, NUMCAIXA, NUMCAIXAFISCAL, CODCOB, DATA, TIPODOC, VALOR) ' +
+    'SELECT CODFILIAL, NUMCAIXA, NUMCAIXAFISCAL, ''D'', DATA, ''Comprovante Nao Fiscal'', VALORPAGO FROM PCDETALHECUPOM');
+
   Par := Default(TParametrosPDV);
   Par.CodFilial := P.Caixa.CodFilial;
   Par.NumCx := P.Caixa.NumCx;
@@ -504,6 +509,7 @@ begin
       end;
       if Erros <> '' then
         raise EErroApi.Create(422, Erros);
+      SomarMeiosPagto(P);
       EnviarDetalhes(P);
       P.Conexoes.WinThor.Commit;
     except

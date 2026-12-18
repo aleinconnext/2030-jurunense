@@ -86,6 +86,20 @@ class NfceXmlTest {
     }
 
     @Test
+    fun emissaoNormalOnline() {
+        val nf = NfceXml.emitir(emit, cfg, venda(), 1235, Date(1797600000000L), assinador, cnf = 87654321, contingencia = false)
+        assertEquals('1', nf.chave[34])
+        assertTrue(nf.xml.contains("<tpEmis>1</tpEmis>"))
+        assertTrue(!nf.xml.contains("<dhCont>"))
+        // QR Code v2 on-line: chave|2|tpAmb|idCSC|hash (sem dia, valor e digest).
+        val p = nf.qrCode.substringAfter("?p=").split("|")
+        assertEquals(5, p.size)
+        assertEquals(nf.chave, p[0])
+        assertEquals("1", p[3])
+        assertEquals(40, p[4].length)
+    }
+
+    @Test
     fun base64IgualAoDaJvm() {
         for (n in 0..40) {
             val b = ByteArray(n) { (it * 37 + n).toByte() }

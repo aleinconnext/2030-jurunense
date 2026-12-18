@@ -9,25 +9,47 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * SQLite do POS com as mesmas tabelas e colunas do Firebird do caixa (só as que o POS usa, ver
- * smartpos/api/src/uApi.Espelho.pas). As tabelas são criadas pela carga, a partir do schema que o
- * servidor lê do GDB, para os nomes nunca divergirem.
+ * SQLite do POS: o banco do caixa. Tem as mesmas tabelas e colunas do Firebird do caixa Windows (só as que
+ * o POS usa). Os cadastros vêm da carga (colunas dos SELECTs do F5); PARAMETRO e as tabelas de movimento
+ * (NFSAID, SAIDAI, CRECEBER, PCDETALHECUPOM...) vêm da estrutura que o servidor manda no /contexto.
+ *
+ * O POS é dono da numeração: PARAMETRO.PROXNUMAUX (NFC-e) e PROXNUMCOO (sangria/suprimento), e das datas da
+ * carga (ULTIMAATU*, DATAHORAULTIMACARGA). O servidor não guarda nada disso.
  *
  * Tabelas próprias do POS (prefixo _):
- *   _CONFIG  chave/valor (contexto do caixa, data da última carga, credenciais em hash);
- *   _FILA    vendas feitas off-line esperando o servidor (payload JSON + XML da NFC-e).
+ *   _CONFIG   chave/valor (contexto do caixa, data da última carga);
+ *   _EVENTOS  o que o WinThor ainda precisa receber, na ordem (venda, movimento, abertura, fechamento).
  */
-class BancoLocal(context: Context, nome: String = "pdv2030.db") : SQLiteOpenHelper(context, nome, null, 1) {
+class BancoLocal(context: Context, nome: String = "pdv2030.db") : SQLiteOpenHelper(context, nome, null, 2) {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS _CONFIG (CHAVE TEXT PRIMARY KEY, VALOR TEXT)")
+        criarEventos(db)
+    }
+
+    private fun criarEventos(db: SQLiteDatabase) {
         db.execSQL(
-            "CREATE TABLE IF NOT EXISTS _FILA (NUMNOTA INTEGER PRIMARY KEY, CRIADO TEXT, CHAVE TEXT, " +
-                "PAYLOAD TEXT, ESTADO TEXT, MENSAGEM TEXT, TENTATIVAS INTEGER DEFAULT 0)"
+            "CREATE TABLE IF NOT EXISTS _EVENTOS (SEQ INTEGER PRIMARY KEY AUTOINCREMENT, ID TEXT UNIQUE, TIPO TEXT, " +
+                "CRIADO TEXT, PAYLOAD TEXT, ESTADO TEXT, MENSAGEM TEXT, TENTATIVAS INTEGER DEFAULT 0, RESPOSTA TEXT)"
         )
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {}
+    /** Versão 1 tinha a _FILA (vendas off-line para o servidor antigo, com GDB): vira _EVENTOS. */
+    override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
+        criarEventos(db)
+        if (old < 2 && existeTabelaEm(db, "_FILA")) {
+            db.rawQuery("SELECT NUMNOTA, CRIADO, PAYLOAD FROM _FILA WHERE ESTADO <> 'OK' ORDER BY NUMNOTA", null).use { c ->
+                while (c.moveToNext()) {
+                    val p = JSONObject(c.getString(2)).put("tipo", "venda").put("id", "venda-${c.getInt(0)}")
+                    db.insert("_EVENTOS", null, ContentValues().apply {
+                        put("ID", p.getString("id")); put("TIPO", "venda"); put("CRIADO", c.getString(1))
+                        put("PAYLOAD", p.toString()); put("ESTADO", "PENDENTE"); put("MENSAGEM", "")
+                    })
+                }
+            }
+            db.execSQL("DROP TABLE _FILA")
+        }
+    }
 
     // ---------- _CONFIG ----------
 
@@ -80,7 +102,7 @@ class BancoLocal(context: Context, nome: String = "pdv2030.db") : SQLiteOpenHelp
         }
     }
 
-    private fun existeTabelaEm(db: SQLiteDatabase, nome: String): Boolean =
+    fun existeTabelaEm(db: SQLiteDatabase, nome: String): Boolean =
         db.rawQuery("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", arrayOf(nome)).use { it.moveToFirst() }
 
     /** Grava uma linha só com as colunas que existem na tabela do espelho. */
@@ -111,20 +133,96 @@ class BancoLocal(context: Context, nome: String = "pdv2030.db") : SQLiteOpenHelp
 
     fun limparCacheColunas() = cacheColunas.clear()
 
-    // ---------- _FILA ----------
+    /** Cria a tabela (se não existe) e acrescenta as colunas que faltarem ([{"nome","tipo"}]). */
+    fun garantirColunas(db: SQLiteDatabase, nome: String, colunas: JSONArray) {
+        if (!existeTabelaEm(db, nome)) { criarTabela(db, nome, colunas); cacheColunas.remove(nome); return }
+        val tem = colunasEm(db, nome)
+        for (i in 0 until colunas.length()) {
+            val c = colunas.getJSONObject(i)
+            if (c.getString("nome").uppercase() !in tem)
+                db.execSQL("ALTER TABLE \"$nome\" ADD COLUMN \"${c.getString("nome")}\" ${c.optString("tipo", "TEXT")}")
+        }
+        cacheColunas.remove(nome)
+    }
 
-    fun pendentes(): List<JSONObject> =
-        readableDatabase.rawQuery("SELECT NUMNOTA, PAYLOAD, ESTADO, MENSAGEM FROM _FILA WHERE ESTADO <> 'OK' ORDER BY NUMNOTA", null).use { c ->
-            buildList { while (c.moveToNext()) add(JSONObject(c.getString(1)).put("_estado", c.getString(2)).put("_mensagem", c.getString(3) ?: "")) }
+    // ---------- PARAMETRO (uma linha, como no GDB) ----------
+
+    /** Colunas do PARAMETRO que são do POS: o /contexto do servidor nunca as sobrescreve. */
+    val colunasDoPos = listOf("PROXNUMAUX", "PROXNUMCOO", "ULTIMAATUCLI", "ULTIMAATUPROD", "ULTIMAATUPRECO",
+        "DATAHORAULTIMACARGA", "CODFUNC", "DTINICIO", "DTFIM")
+
+    fun garantirParametro(db: SQLiteDatabase) {
+        if (!existeTabelaEm(db, "PARAMETRO")) cacheColunas.remove("PARAMETRO")
+        db.execSQL("CREATE TABLE IF NOT EXISTS PARAMETRO (PROXNUMAUX INTEGER, PROXNUMCOO INTEGER, ULTIMAATUCLI TEXT, " +
+            "ULTIMAATUPROD TEXT, ULTIMAATUPRECO TEXT, DATAHORAULTIMACARGA TEXT, CODFUNC INTEGER, DTINICIO TEXT, DTFIM TEXT)")
+        db.rawQuery("SELECT COUNT(*) FROM PARAMETRO", null).use { c ->
+            if (c.moveToFirst() && c.getInt(0) == 0) db.execSQL("INSERT INTO PARAMETRO (PROXNUMAUX, PROXNUMCOO) VALUES (NULL, 1)")
+        }
+    }
+
+    fun parametro(coluna: String): String? {
+        val db = writableDatabase
+        garantirParametro(db)
+        if (coluna.uppercase() !in colunasEm(db, "PARAMETRO")) return null
+        return db.rawQuery("SELECT \"$coluna\" FROM PARAMETRO", null).use { if (it.moveToFirst() && !it.isNull(0)) it.getString(0) else null }
+    }
+
+    fun definirParametro(db: SQLiteDatabase, coluna: String, valor: Any?) {
+        garantirParametro(db)
+        if (coluna.uppercase() !in colunasEm(db, "PARAMETRO")) return
+        val cv = ContentValues()
+        when (valor) {
+            null, JSONObject.NULL -> cv.putNull(coluna)
+            is Int -> cv.put(coluna, valor)
+            is Long -> cv.put(coluna, valor)
+            is Double -> cv.put(coluna, valor)
+            else -> cv.put(coluna, valor.toString())
+        }
+        db.update("PARAMETRO", cv, null, null)
+    }
+
+    /** As colunas do POS no PARAMETRO, para o servidor montar o PARAMETRO do caixa no banco de passagem. */
+    fun valoresDoPos(): JSONObject {
+        val o = JSONObject()
+        for (c in colunasDoPos) o.put(c, parametro(c) ?: JSONObject.NULL)
+        return o
+    }
+
+    /** Próximo número da NFC-e (PARAMETRO.PROXNUMAUX). A versão 1 guardava em _CONFIG. */
+    fun proxNumNota(): Int {
+        parametro("PROXNUMAUX")?.toIntOrNull()?.takeIf { it > 0 }?.let { return it }
+        val antigo = config("proxNumNota")?.toIntOrNull() ?: 0
+        if (antigo > 0) definirParametro(writableDatabase, "PROXNUMAUX", antigo)
+        return antigo
+    }
+
+    // ---------- _EVENTOS ----------
+
+    fun enfileirar(db: SQLiteDatabase, tipo: String, id: String, payload: JSONObject) {
+        payload.put("tipo", tipo).put("id", id)
+        db.insertOrThrow("_EVENTOS", null, ContentValues().apply {
+            put("ID", id); put("TIPO", tipo)
+            put("CRIADO", java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date()))
+            put("PAYLOAD", payload.toString()); put("ESTADO", "PENDENTE"); put("MENSAGEM", "")
+        })
+    }
+
+    data class Evento(val seq: Long, val id: String, val tipo: String, val payload: JSONObject, val estado: String, val mensagem: String)
+
+    fun eventosPendentes(limite: Int = 50): List<Evento> =
+        readableDatabase.rawQuery(
+            "SELECT SEQ, ID, TIPO, PAYLOAD, ESTADO, MENSAGEM FROM _EVENTOS WHERE ESTADO <> 'OK' ORDER BY SEQ LIMIT $limite", null
+        ).use { c ->
+            buildList { while (c.moveToNext()) add(Evento(c.getLong(0), c.getString(1), c.getString(2), JSONObject(c.getString(3)), c.getString(4), c.getString(5) ?: "")) }
         }
 
     fun qtdePendentes(): Int =
-        readableDatabase.rawQuery("SELECT COUNT(*) FROM _FILA WHERE ESTADO <> 'OK'", null).use { if (it.moveToFirst()) it.getInt(0) else 0 }
+        readableDatabase.rawQuery("SELECT COUNT(*) FROM _EVENTOS WHERE ESTADO <> 'OK'", null).use { if (it.moveToFirst()) it.getInt(0) else 0 }
 
-    fun marcarFila(numNota: Int, estado: String, mensagem: String) {
+    fun marcarEvento(seq: Long, estado: String, mensagem: String, resposta: JSONObject? = null) {
         writableDatabase.execSQL(
-            "UPDATE _FILA SET ESTADO = ?, MENSAGEM = ?, TENTATIVAS = TENTATIVAS + 1 WHERE NUMNOTA = ?",
-            arrayOf(estado, mensagem, numNota)
+            "UPDATE _EVENTOS SET ESTADO = ?, MENSAGEM = ?, RESPOSTA = ?, TENTATIVAS = TENTATIVAS + 1 WHERE SEQ = ?",
+            arrayOf(estado, mensagem, resposta?.toString(), seq)
         )
     }
 

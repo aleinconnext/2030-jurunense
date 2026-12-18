@@ -29,7 +29,7 @@ open class ApiPdv(var baseUrl: String) {
         .readTimeout(90, TimeUnit.SECONDS)
         .build()
 
-    /** A carga (F5) roda a importação do WinThor no servidor: pode levar minutos. */
+    /** Carga (páginas grandes do Oracle) e envio da fila: podem levar minutos. */
     private val httpLento = http.newBuilder().readTimeout(30, TimeUnit.MINUTES).build()
 
     private val json = "application/json; charset=utf-8".toMediaType()
@@ -53,7 +53,7 @@ open class ApiPdv(var baseUrl: String) {
                 .method(metodo, corpo?.toString()?.toRequestBody(json))
                 .build()
             try {
-                (if (caminho.startsWith("/sync/carga")) httpLento else http).newCall(req).execute().use { resp ->
+                (if (caminho.startsWith("/carga/") || caminho == "/sync/eventos") httpLento else http).newCall(req).execute().use { resp ->
                     val texto = resp.body?.string().orEmpty()
                     val valor: Any = if (texto.isBlank()) JSONObject() else JSONTokener(texto).nextValue()
                     if (!resp.isSuccessful) {

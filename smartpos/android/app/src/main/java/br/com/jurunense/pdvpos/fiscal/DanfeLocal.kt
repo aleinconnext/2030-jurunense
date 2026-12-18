@@ -45,8 +45,9 @@ object DanfeLocal {
 
     fun montar(
         emit: Emitente, venda: VendaFiscal, nf: NfceEmitida, numCx: Int, codFunc: Int,
-        demonstracao: Boolean, quando: Date,
+        demonstracao: Boolean, quando: Date, protocolo: String? = null,
     ): JSONObject {
+        val autorizada = !protocolo.isNullOrBlank()
         val l = Linhas()
         l.centro(emit.nome)
         l.centro("CNPJ ${emit.cnpj}  IE ${emit.ie}")
@@ -57,8 +58,10 @@ object DanfeLocal {
         l.centro("da Nota Fiscal de Consumidor")
         l.centro("Eletrônica")
         l.linha()
-        l.texto("EMITIDA EM CONTINGÊNCIA", "centro", "grande")
-        l.centro("Pendente de autorização")
+        if (!autorizada) {
+            l.texto("EMITIDA EM CONTINGÊNCIA", "centro", "grande")
+            l.centro("Pendente de autorização")
+        }
         if (demonstracao) l.texto("DEMONSTRAÇÃO - SEM VALOR FISCAL", "centro", "grande")
         l.linha()
         l.texto("#  CÓDIGO  DESCRIÇÃO", "esquerda", "pequeno")
@@ -84,11 +87,12 @@ object DanfeLocal {
         l.centro(if (cpf.isNotEmpty()) "CONSUMIDOR - CPF $cpf" else "CONSUMIDOR NÃO IDENTIFICADO")
         l.centro("NFC-e nº ${nf.numero}  Série ${nf.serie}")
         l.centro(SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.US).format(quando))
+        if (autorizada) l.centro("Protocolo de autorização $protocolo")
         l.qr(nf.qrCode)
         l.centro("Tributos totais incidentes")
         l.centro("(Lei 12.741/2012) R$ " + v(venda.itens.sumOf { arred(it.vlTributos) }))
         l.centro("Caixa $numCx - Operador $codFunc")
-        l.centro("Venda off-line no POS")
+        if (!autorizada) l.centro("Venda off-line no POS")
         return JSONObject().put("colunas", COLUNAS).put("linhas", l.a)
     }
 }

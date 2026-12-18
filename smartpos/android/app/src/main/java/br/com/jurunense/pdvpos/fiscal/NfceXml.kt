@@ -8,7 +8,9 @@ import java.util.Locale
 import java.util.Random
 
 /**
- * NFC-e modelo 65, layout 4.00, em contingência off-line (tpEmis 9), montada e assinada no POS.
+ * NFC-e modelo 65, layout 4.00, montada e assinada no POS: normal (tpEmis 1, o servidor transmite na
+ * hora pelo /nfce/autorizar) ou em contingência off-line (tpEmis 9, quando a SEFAZ ou o servidor não
+ * respondem).
  *
  * O conteúdo segue o TServicoNFCe.MontarNota do PDV Delphi (src/servicos/uPDV.Servico.NFCe.pas).
  * O XML já sai na forma canônica (C14N 1.0: sem espaços entre as tags, sem tag vazia "/>", atributos em
@@ -121,14 +123,16 @@ object NfceXml {
     fun emitir(
         emit: Emitente, cfg: ConfigNfce, venda: VendaFiscal, numero: Int, quando: Date,
         assinador: Assinador, cnf: Int = Random().nextInt(99_999_998) + 1,
+        contingencia: Boolean = true,
     ): NfceEmitida {
+        val tpEmis = if (contingencia) "9" else "1"
         val homolog = cfg.tpAmb == "2"
         val dh = dataHora(quando)
         val aamm = SimpleDateFormat("yyMM", Locale.US).format(quando)
         var cNF = cnf
         if (cNF == numero) cNF = (cNF + 1) % 100_000_000
-        val chave43 = String.format(Locale.US, "%02d%s%s65%03d%09d9%08d",
-            emit.cUF, aamm, soNumeros(emit.cnpj).padStart(14, '0').take(14), cfg.serie, numero, cNF)
+        val chave43 = String.format(Locale.US, "%02d%s%s65%03d%09d%s%08d",
+            emit.cUF, aamm, soNumeros(emit.cnpj).padStart(14, '0').take(14), cfg.serie, numero, tpEmis, cNF)
         val cDV = digito(chave43)
         val chave = chave43 + cDV
         val id = "NFe$chave"
@@ -147,7 +151,7 @@ object NfceXml {
             campo("idDest", "1")
             campo("cMunFG", emit.codIbge.toString())
             campo("tpImp", "4")
-            campo("tpEmis", "9")
+            campo("tpEmis", tpEmis)
             campo("cDV", cDV.toString())
             campo("tpAmb", cfg.tpAmb)
             campo("finNFe", "1")
@@ -155,8 +159,10 @@ object NfceXml {
             campo("indPres", "1")
             campo("procEmi", "0")
             campo("verProc", limpar(cfg.verProc).take(20))
-            campo("dhCont", dh)
-            campo("xJust", JUSTIFICATIVA)
+            if (contingencia) {
+                campo("dhCont", dh)
+                campo("xJust", JUSTIFICATIVA)
+            }
         }
         t.grupo("emit") {
             campo("CNPJ", soNumeros(emit.cnpj))
@@ -289,7 +295,7 @@ object NfceXml {
                 }
             }
         }
-        t.grupo("infAdic") { campo("infCpl", "EMITIDA EM CONTINGENCIA - PENDENTE DE AUTORIZACAO") }
+        if (contingencia) t.grupo("infAdic") { campo("infCpl", "EMITIDA EM CONTINGENCIA - PENDENTE DE AUTORIZACAO") }
 
         val atributos = " Id=\"$id\" versao=\"4.00\""
         val infNFeCanonico = "<infNFe xmlns=\"$NS_NFE\"$atributos>$corpo</infNFe>"
