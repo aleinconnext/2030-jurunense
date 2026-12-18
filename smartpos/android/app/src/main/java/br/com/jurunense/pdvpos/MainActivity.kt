@@ -87,9 +87,10 @@ class MainActivity : ComponentActivity() {
         val opcoes = ScanOptions().apply {
             setDesiredBarcodeFormats(ScanOptions.QR_CODE)
             setPrompt("Aponte para o QR do caixa (página /setup)")
-            setBeepEnabled(false)
+            setBeepEnabled(true)
             setBarcodeImageEnabled(false)
-            setOrientationLocked(true)
+            setOrientationLocked(false)
+            setCameraId(0)
             setCaptureActivity(com.journeyapps.barcodescanner.CaptureActivity::class.java)
         }
         scannerQr.launch(opcoes)

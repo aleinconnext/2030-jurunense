@@ -114,7 +114,7 @@ private fun BarraTopo(vm: PdvViewModel) {
             Spacer(Modifier.weight(1f))
             val s = vm.sessao
             Text(
-                if (s.numCx > 0) "${s.operador}\nCaixa ${s.numCx} · Filial ${s.filial}" else if (vm.posSimulado) "Modo simulado" else "",
+                if (s.numCx > 0) "${s.operador}\nCaixa ${s.numCx} · Filial ${s.filial}" else if (vm.semServidorConfigurado) "Não vinculado" else "",
                 color = Color(0xFFDFE3F5), fontSize = 12.sp, textAlign = TextAlign.End, lineHeight = 15.sp,
             )
         }
@@ -215,23 +215,18 @@ private fun ColumnScope.TelaLogin(vm: PdvViewModel) {
         Campo(mat, { mat = it.filter(Char::isDigit) }, "Matrícula", numerico = true)
         Campo(senha, { senha = it }, "Senha", senha = true) { vm.entrar(mat, senha) }
         Spacer(Modifier.height(12.dp))
-        if (vm.simuladoSemServidor) {
+        if (vm.semServidorConfigurado) {
             Cartao {
-                Text("Modo simulado", fontWeight = FontWeight.Bold, color = Juru.Navy)
-                Text("Funciona sozinho, como o simulador: entre com a matrícula 1 e a senha 1. Supervisor: 2 / 2. " +
-                    "Para usar a API da loja, toque em Configurar.", color = Juru.Texto2, fontSize = 13.sp)
+                Text("POS ainda não vinculado", fontWeight = FontWeight.Bold, color = Juru.Navy)
+                Text("Toque em Configurar, leia o QR do caixa em http://IP:9000/setup e registre na API da loja. Depois entre com a matrícula e senha do 2030.",
+                    color = Juru.Texto2, fontSize = 13.sp)
             }
         }
-        Text("Terminal ${vm.serial} · servidor ${if (vm.simuladoSemServidor) "não configurado" else vm.urlApi}", color = Juru.Texto2, fontSize = 12.sp,
+        Text("Terminal ${vm.serial} · servidor ${if (vm.semServidorConfigurado) "não configurado" else vm.urlApi}", color = Juru.Texto2, fontSize = 12.sp,
             modifier = Modifier.fillMaxWidth().clickable { vm.irPara(Tela.CONFIG) }.padding(8.dp), textAlign = TextAlign.Center)
         if (vm.ultimaCarga.isNotBlank() || vm.pendentes > 0) {
             Text("Última carga ${vm.ultimaCarga.ifBlank { "—" }} · ${vm.pendentes} evento(s) na fila do servidor", color = Juru.Texto2,
                 fontSize = 12.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-        }
-        if (!vm.simuladoSemServidor) {
-        Spacer(Modifier.height(18.dp))
-        Text("Testar em modo demonstração (sem servidor)", color = Juru.Azul, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
-            modifier = Modifier.fillMaxWidth().clickable { vm.entrarDemonstracao() }.padding(10.dp), textAlign = TextAlign.Center)
         }
     }
     Rodape {
@@ -242,12 +237,12 @@ private fun ColumnScope.TelaLogin(vm: PdvViewModel) {
 
 @Composable
 private fun ColumnScope.TelaConfig(vm: PdvViewModel) {
-    var url by remember { mutableStateOf(if (vm.simuladoSemServidor) "" else vm.urlApi) }
+    var url by remember { mutableStateOf(if (vm.semServidorConfigurado) "" else vm.urlApi) }
     var serial by remember { mutableStateOf(vm.serial) }
     var chave by remember { mutableStateOf(vm.chaveRegistro) }
     Corpo {
         Text("Configurações", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Juru.Navy)
-        Text("No PC da loja abra http://IP:9000/setup, libere o caixa e mostre o QR. No aparelho toque em «Ler QR» — a câmera configura URL, caixa e filial sozinha.",
+        Text("No PC da loja: http://IP:9000/setup → liberar caixa → mostrar QR. Aqui: Ler QR (registra na API Delphi na hora).",
             color = Juru.Texto2, fontSize = 13.sp)
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -259,13 +254,12 @@ private fun ColumnScope.TelaConfig(vm: PdvViewModel) {
         }
         Spacer(Modifier.height(16.dp))
         Text("Ajuste manual (se precisar)", fontWeight = FontWeight.SemiBold, color = Juru.Navy)
-        Text("No emulador o QR da LAN vira 10.0.2.2 na conexão. Serial fixo só se o terminal já estiver em [Terminais] sem QR.",
+        Text("Serial deste aparelho já vem do hardware. Emulador: a LAN do QR vira 10.0.2.2 na conexão.",
             color = Juru.Texto2, fontSize = 13.sp)
-        Campo(url, { url = it }, "Servidor (ex.: http://192.168.0.10:9000)")
+        Campo(url, { url = it }, "Servidor (ex.: http://10.1.119.21:9000)")
         Campo(serial, { serial = it }, "Número de série do terminal")
         Campo(chave, { chave = it }, "Chave de registro (se o servidor pedir)")
-        Text(if (vm.posSimulado) "Modo simulado: deixe o servidor em branco para demonstração sem WinThor."
-        else "Getnet: o serial vem do aparelho; o QR vincula esse serial ao caixa no servidor.",
+        Text("Após o registro, use matrícula/senha do 2030, faça a carga e opere pela API (venda, PIX, sangria, VA).",
             color = Juru.Texto2, fontSize = 13.sp)
     }
     Rodape {
@@ -655,9 +649,15 @@ private fun Dialogos(vm: PdvViewModel) {
             }
         }
         is Dialogo.ColarQr -> {
-            var texto by remember { mutableStateOf(d.texto) }
-            Folha("QR de configuração", "Cole o texto gerado em /setup (ou o JSON do caixa).") {
-                Campo(texto, { texto = it }, "PDV2030|1|http://…|801|…")
+            var texto by remember(d.texto) { mutableStateOf(d.texto) }
+            Folha(
+                "QR de configuração",
+                d.aviso.ifBlank { "Texto do /setup. Com o campo preenchido, toque em Registrar para vincular à API." },
+            ) {
+                if (d.aviso.isNotBlank()) {
+                    Text(d.aviso, color = Juru.Vermelho, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))
+                }
+                Campo(texto, { texto = it }, "PDV2030|1|http://…|caixa|…")
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Botao("Cancelar", principal = false) { vm.dialogo = null }
                     Botao("Registrar", habilitado = texto.isNotBlank()) { vm.confirmarColarQr(texto) }

@@ -16,7 +16,8 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         // Endereço padrão da API Delphi (pode trocar na tela de configurações do app).
-        buildConfigField("String", "API_PADRAO", "\"http://10.0.2.2:9000\"")
+        // IP da loja (UrlPublica). Emulador: o app troca o host por 10.0.2.2 na conexão.
+        buildConfigField("String", "API_PADRAO", "\"http://10.1.119.21:9000\"")
     }
 
     // "getnet": aparelho real, usa a libposdigital da Getnet (app/libs) e o app de pagamento por deeplink.

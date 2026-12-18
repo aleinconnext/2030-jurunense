@@ -21,8 +21,8 @@ data class ConfigQr(
      * URL usada pelo OkHttp neste aparelho. No emulador Android o host da LAN do QR
      * (ex.: 10.1.x.x) vira 10.0.2.2; o [url] original continua no corpo do registro (assinatura).
      */
-    fun urlConexao(simulado: Boolean): String {
-        if (!simulado || !emuladorAndroid()) return url.trimEnd('/')
+    fun urlConexao(): String {
+        if (!emuladorAndroid()) return url.trimEnd('/')
         return url.trimEnd('/').replace(Regex("""^http://(\d{1,3}\.){3}\d{1,3}"""), "http://10.0.2.2")
     }
 
@@ -36,15 +36,17 @@ data class ConfigQr(
         .put("sig", sig)
 
     companion object {
+        fun limpar(texto: String?): String =
+            texto?.trim()?.removePrefix("\uFEFF")?.trim().orEmpty()
+
         fun parse(texto: String): ConfigQr? {
-            val t = texto.trim().removePrefix("\uFEFF")
+            val t = limpar(texto)
             if (t.isEmpty()) return null
             if (t.startsWith("{")) {
                 val o = runCatching { JSONObject(t) }.getOrNull() ?: return null
-                if (o.optInt("v") != 1) return null
-                val url = o.optString("url").ifBlank { o.optString("texto").let { parse(it)?.url } ?: "" }.trim()
-                // Se veio só o campo "texto" do JSON da API, parseia o pipe.
                 if (o.has("texto") && !o.has("numcx")) return parse(o.optString("texto"))
+                if (o.optInt("v") != 1 && !o.has("numcx")) return null
+                val url = o.optString("url").trim()
                 val numCx = o.optInt("numcx")
                 val numCxFiscal = o.optInt("numcxfiscal")
                 val filial = o.optString("codfilial").trim()
@@ -61,7 +63,7 @@ data class ConfigQr(
             return ConfigQr(url, numCx, numCxFiscal, filial, p[6].trim(), p[7].trim())
         }
 
-        private fun emuladorAndroid(): Boolean {
+        fun emuladorAndroid(): Boolean {
             val fp = Build.FINGERPRINT
             return fp.startsWith("generic") || fp.contains("emulator") ||
                 Build.MODEL.contains("Emulator", ignoreCase = true) ||

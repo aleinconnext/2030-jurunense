@@ -168,7 +168,8 @@ begin
   SB := TStringBuilder.Create;
   try
     QR.Data := ATexto;
-    QR.Encoding := qrUTF8BOM;
+    { ISO-8859-1: payload e ASCII (PDV2030|1|http...). UTF8BOM quebrava leitores Android/ZXing. }
+    QR.Encoding := qrISO88591;
     QR.QuietZone := 2;
     QR.Update;
     N := QR.Rows;

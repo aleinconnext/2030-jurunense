@@ -22,23 +22,27 @@ data class ResultadoCartao(
 
 /**
  * O que o app precisa do aparelho. Duas implementações, uma por flavor do Gradle:
- *  - getnet:   PosGetnet (src/getnet): app de pagamento por deeplink + PosDigital (impressora, câmera)
- *  - simulado: PosSimulado (src/simulado): emulador ou celular comum; o cartão é aprovado num diálogo
+ *  - getnet: PosGetnet — deeplink de pagamento + PosDigital (impressora, câmera)
+ *  - simulado (build sem AAR Getnet): câmera ZXing + serial ANDROID_ID; API Delphi de verdade
  */
 interface Pos {
     val nome: String
+    /** true só quando o cartão for aprovado em diálogo de teste (não usar em loja). */
     val simulado: Boolean
 
-    /** Intent que abre o app de pagamento da Getnet. null = aparelho simulado (o app mostra um diálogo). */
+    /** Intent do app de pagamento Getnet. null = cartão indisponível neste build. */
     fun intentPagamento(forma: FormaCartao, valor: Double, parcelas: Int, pedido: String): Intent?
 
-    /** Intent que pede o número de série ao app da Getnet. null = usa o da configuração. */
+    /** Intent getinfos (serial Getnet). null = usar [serialAparelho]. */
     fun intentInfo(): Intent?
+
+    /** Serial estável para POST /dispositivo/registro (Getnet ou ANDROID_ID). */
+    fun serialAparelho(): String = "POS-01"
 
     /** Imprime o cupom já desenhado (384 px de largura). Lança exceção com a mensagem da impressora. */
     suspend fun imprimir(cupom: Bitmap)
 
-    /** Lê código de barras pela câmera do POS. null = sem leitor (digite ou use o leitor USB/bluetooth). */
+    /** Lê código de barras pela câmera do POS. null = abrir scanner ZXing na Activity. */
     suspend fun lerCodigo(): String?
 }
 
