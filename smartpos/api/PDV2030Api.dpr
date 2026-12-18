@@ -54,13 +54,19 @@ begin
     end;
   end;
 
-  { Sessões paradas há mais de 12 h são descartadas a cada 10 minutos. }
+  { A cada 5 minutos: reenvia ao WinThor o que ficou off-line (um terminal por vez) e descarta
+    sessões paradas há mais de 12 h. Os dois na mesma thread, nessa ordem, para uma sessão não ser
+    liberada no meio do reenvio. }
   Limpeza := TThread.CreateAnonymousThread(
     procedure
     begin
       while True do
       begin
-        Sleep(10 * 60 * 1000);
+        Sleep(5 * 60 * 1000);
+        try
+          ReenviarNotasPendentes;
+        except
+        end;
         try
           ExpirarSessoes;
         except

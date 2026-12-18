@@ -41,6 +41,8 @@ type
     constructor Create(const ASerial, AArquivoConfigPDV, ABancoTerminal: string);
     destructor Destroy; override;
     procedure Travar;
+    { Trava só se ninguém estiver usando a sessão agora (usado pelo reenvio automático). }
+    function TentarTravar: Boolean;
     procedure Liberar;
     procedure NovaVenda;
   end;
@@ -62,6 +64,11 @@ type
     function BuscarETravar(const AToken: string): TSessaoTerminal;
     procedure Remover(const AToken: string);
     procedure ExpirarOciosas(AHoras: Integer);
+    { Terminal (serial) de outra sessão ativa que já usa o caixa ANumCx, ou '' se ninguém usa. }
+    function TerminalNoCaixa(ANumCx: Integer; const ASerial: string): string;
+    { Roda AProc em cada sessão ativa que estiver livre agora, uma de cada vez (sessão travada
+      durante AProc). Sessão ocupada com uma requisição fica para a próxima rodada. }
+    procedure ParaCadaLivre(const AProc: TProc<TSessaoTerminal>);
   end;
 
 const
@@ -82,6 +89,9 @@ begin
   Config.FbBanco := ABancoTerminal;
   { No servidor não há impressora: o DANFE vai em JSON para o POS imprimir. }
   Config.NFCe.ImprimirDANFE := False;
+  { Vários POS usam o mesmo .ini da loja: a série da NFC-e não pode vir de lá, senão dois caixas
+    numerariam a mesma série. Com 0 vale o NUMCXFISCAL do PARAMETRO de cada GDB (um por caixa). }
+  Config.NFCe.Serie := 0;
   Conexoes := TConexoes.Create(Config);
   Conexoes.ConectarLocal;
   try
@@ -104,6 +114,11 @@ procedure TSessaoTerminal.Travar;
 begin
   FLock.Enter;
   UltimoAcesso := Now;
+end;
+
+function TSessaoTerminal.TentarTravar: Boolean;
+begin
+  Result := FLock.TryEnter;
 end;
 
 procedure TSessaoTerminal.Liberar;
@@ -232,6 +247,47 @@ begin
   finally
     Velhas.Free;
     FLock.Leave;
+  end;
+end;
+
+function TGerenciadorSessoes.TerminalNoCaixa(ANumCx: Integer; const ASerial: string): string;
+var
+  S: TSessaoTerminal;
+begin
+  Result := '';
+  FLock.Enter;
+  try
+    for S in FSessoes.Values do
+      if (S.Contexto.Parametros.NumCx = ANumCx) and not SameText(S.Serial, ASerial) then
+        Exit(S.Serial);
+  finally
+    FLock.Leave;
+  end;
+end;
+
+procedure TGerenciadorSessoes.ParaCadaLivre(const AProc: TProc<TSessaoTerminal>);
+var
+  Lista: TArray<TSessaoTerminal>;
+  S: TSessaoTerminal;
+begin
+  { Foto da lista; os objetos não somem durante a rodada porque ExpirarOciosas roda na mesma
+    thread, depois desta. }
+  FLock.Enter;
+  try
+    Lista := FSessoes.Values.ToArray;
+  finally
+    FLock.Leave;
+  end;
+  for S in Lista do
+  begin
+    if not S.TentarTravar then
+      Continue;
+    try
+      if S.Token <> '' then
+        AProc(S);
+    finally
+      S.Liberar;
+    end;
   end;
 end;
 

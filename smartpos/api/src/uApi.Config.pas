@@ -81,7 +81,8 @@ procedure TApiConfig.Carregar;
 var
   Ini: TMemIniFile;
   Chaves: TStringList;
-  Chave: string;
+  Chave, Banco, Outro: string;
+  Bancos: TDictionary<string, string>;
 begin
   if not FileExists(FArquivo) then
     raise Exception.CreateFmt('Arquivo de configuração não encontrado: %s', [FArquivo]);
@@ -94,8 +95,22 @@ begin
       FConfigPDV := ExtractFilePath(FArquivo) + 'PDV2030.ini';
     FTerminais.Clear;
     Ini.ReadSection('Terminais', Chaves);
-    for Chave in Chaves do
-      FTerminais.AddOrSetValue(UpperCase(Trim(Chave)), Trim(Ini.ReadString('Terminais', Chave, '')));
+    Bancos := TDictionary<string, string>.Create;
+    try
+      for Chave in Chaves do
+      begin
+        Banco := Trim(Ini.ReadString('Terminais', Chave, ''));
+        { Cada POS é um caixa: dois terminais no mesmo GDB disputariam PARAMETRO.PROXNUMAUX e o
+          mesmo NUMCX/série. }
+        if Bancos.TryGetValue(UpperCase(Banco), Outro) then
+          raise Exception.CreateFmt('[Terminais] %s e %s apontam para o mesmo banco %s. Cada POS precisa do seu GDB (um caixa por terminal).',
+            [Outro, Chave, Banco]);
+        Bancos.Add(UpperCase(Banco), Chave);
+        FTerminais.AddOrSetValue(UpperCase(Trim(Chave)), Banco);
+      end;
+    finally
+      Bancos.Free;
+    end;
     FCobrancas.Clear;
     FCobrancas.Add('DINHEIRO', Ini.ReadString('Cobrancas', 'Dinheiro', 'D'));
     FCobrancas.Add('CREDITO', Ini.ReadString('Cobrancas', 'Credito', 'CAR'));

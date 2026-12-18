@@ -15,6 +15,8 @@ interface
 procedure RegistrarRotas;
 { Descarta sessões paradas há mais de HORAS_SESSAO_OCIOSA. O programa chama de tempos em tempos. }
 procedure ExpirarSessoes;
+{ Reenvia ao WinThor as notas do dia que ficaram off-line, um terminal livre de cada vez. }
+procedure ReenviarNotasPendentes;
 { Porta do [Servidor] do PDV2030Api.ini. }
 function PortaServidor: Integer;
 
@@ -248,7 +250,7 @@ end;
 procedure RotaLogin(Req: THorseRequest; Res: THorseResponse; Next: TProc);
 var
   B, O: TJSONObject;
-  Serial, Banco: string;
+  Serial, Banco, Outro: string;
   S: TSessaoTerminal;
   Login: TServicoLogin;
   Token: string;
@@ -267,6 +269,11 @@ begin
       finally
         Login.Free;
       end;
+      { Um POS = um caixa: o mesmo NUMCX em dois terminais duplicaria cupom e série. }
+      Outro := Sessoes.TerminalNoCaixa(S.Contexto.Parametros.NumCx, Serial);
+      if Outro <> '' then
+        raise EErroApi.Create(409, Format('O caixa %d já está aberto no terminal %s. Feche a sessão lá ou ajuste o [Terminais] do PDV2030Api.ini.',
+          [S.Contexto.Parametros.NumCx, Outro]));
       Token := Sessoes.Adicionar(S);
       S := nil; // agora é do gerenciador
 
@@ -1221,6 +1228,44 @@ end;
 function PortaServidor: Integer;
 begin
   Result := Config.Porta;
+end;
+
+procedure ReenviarNotasPendentes;
+begin
+  { O "W" automático: a cada rodada, um terminal livre de cada vez reenvia ao WinThor as notas do
+    dia que ficaram off-line. Um de cada vez para não disputar o PCCONSUM (os números do Oracle já
+    são reservados com FOR UPDATE, como em vários caixas Windows). }
+  if Sessoes = nil then
+    Exit;
+  Sessoes.ParaCadaLivre(
+    procedure(S: TSessaoTerminal)
+    var
+      Serv: TServicoVendaBalcao;
+      Resumo: TResumoValidaNotas;
+    begin
+      CoInitialize(nil);
+      try
+        try
+          if not S.Conexoes.WinThorDisponivel then
+            Exit;
+          Serv := TServicoVendaBalcao.Create(S.Config, S.Conexoes);
+          try
+            Resumo := Serv.ValidarNotas(S.Contexto, Date, Date);
+          finally
+            Serv.Free;
+          end;
+          if (Resumo.Enviadas > 0) or (Resumo.Erros > 0) then
+            Writeln(Format('[%s] reenvio WinThor terminal %s: %d enviadas, %d erros',
+              [FormatDateTime('hh:nn', Now), S.Serial, Resumo.Enviadas, Resumo.Erros]));
+        except
+          on E: Exception do
+            Writeln(Format('[%s] reenvio WinThor terminal %s falhou: %s',
+              [FormatDateTime('hh:nn', Now), S.Serial, E.Message]));
+        end;
+      finally
+        CoUninitialize;
+      end;
+    end);
 end;
 
 procedure ExpirarSessoes;
