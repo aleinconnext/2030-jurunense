@@ -390,7 +390,7 @@ begin
     Nota := NFe.NotasFiscais.Items[0];
     Result.Chave := OnlyNumber(Nota.NFe.infNFe.ID);
     Result.QRCode := Nota.NFe.infNFeSupl.qrCode;
-    Result.TpEmis := TpEmisToStr(Nota.NFe.Ide.tpEmis);
+    Result.TpEmis := TipoEmissaoToStr(Nota.NFe.Ide.tpEmis);
     if Result.TpEmis = '1' then
       NFe.Configuracoes.Geral.FormaEmissao := teNormal;
     try
@@ -508,7 +508,8 @@ begin
     end;
     Result.Comunicou := Result.CStat > 0;
     { 135 registrado; 155 fora do prazo, mas registrado; 573 duplicidade de evento = já cancelada. }
-    Result.Cancelada := Result.CStat in [135, 155, 573];
+    { 573 > 255: nao cabe em set de Byte do operador "in". }
+    Result.Cancelada := (Result.CStat = 135) or (Result.CStat = 155) or (Result.CStat = 573);
   finally
     NFe.Free;
   end;

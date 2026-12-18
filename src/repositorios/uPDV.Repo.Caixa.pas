@@ -75,9 +75,10 @@ type
   private
     FConexoes: TConexoes;
     function ControlaAbertura: Boolean;
-    procedure AtualizarPCCAIXA(ANumCx: Integer; ACodFunc: Integer);
   public
     constructor Create(AConexoes: TConexoes);
+    { PCCAIXA.CODFUNCCX: operador na abertura; 0 na liberação (fim de sessão / smart POS). }
+    procedure AtualizarPCCAIXA(ANumCx: Integer; ACodFunc: Integer);
     procedure AbrirSessao(const AContexto: TContextoPDV);
     procedure FecharSessao(const AContexto: TContextoPDV);
     function RegistrarInicioDia(const AContexto: TContextoPDV): TResultadoInicioDia;
