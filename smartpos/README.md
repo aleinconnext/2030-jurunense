@@ -112,19 +112,22 @@ compilar-api.bat                    :: gera bin\PDV2030Api.exe e copia as DLLs d
 copy PDV2030Api.ini.example bin\PDV2030Api.ini
 ```
 
-No `PDV2030Api.ini`: `[Servidor] ConfigPDV` aponta para um `PDV2030.ini` igual ao do caixa Windows (Oracle,
-NFC-e, VersaoRotina; o `[Firebird]` é ignorado), `Segredo` com um texto longo, `[Terminais]` com um caixa
-por POS, `[Cobrancas]` e `[ParametroCaixa]`. Rode `bin\PDV2030Api.exe` e teste com
-`GET http://localhost:9000/status`.
+No `PDV2030Api.ini`: `[Servidor] ConfigPDV` e `UrlPublica` (IP da loja no QR), `Segredo`, `[Caixas]` com
+os caixas do WinThor (NUMCAIXA;NUMCXFISCAL;CODFILIAL), `[Cobrancas]` e `[ParametroCaixa]`. `[Terminais]`
+fica opcional (vínculo fixo); com QR o vínculo vai para `PDV2030Api.vinculos.json`.
+
+Rode `bin\PDV2030Api.exe` e teste `GET http://localhost:9000/status`. Abra **`http://IP:9000/setup`**
+para ver/imprimir o QR de cada caixa.
 
 ### App Android (`smartpos/android`)
 
 Abra a pasta `smartpos/android` no Android Studio. Duas variantes:
 
 - **simuladoDebug:** emulador ou qualquer celular. O cartão é aprovado num diálogo e o cupom aparece na
-  tela. No emulador, o servidor do seu PC é `http://10.0.2.2:9000`.
+  tela. No emulador, o servidor do seu PC é `http://10.0.2.2:9000` (use **Colar texto do QR** se não
+  houver câmera).
 - **getnetDebug:** POS da Getnet. Copie a `libposdigital-*.aar` do portal da Getnet para `android/app/libs/`
-  (não vai para o git).
+  (não vai para o git). Em **Configurar → Ler QR de configuração**, a câmera lê o QR do `/setup`.
 
 ### Modo demonstração
 

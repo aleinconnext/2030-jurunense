@@ -14,6 +14,7 @@ import androidx.lifecycle.viewModelScope
 import br.com.jurunense.pdvpos.BuildConfig
 import br.com.jurunense.pdvpos.api.ApiErro
 import br.com.jurunense.pdvpos.api.ApiPdv
+import br.com.jurunense.pdvpos.api.ConfigQr
 import br.com.jurunense.pdvpos.api.RoteadorPdv
 import br.com.jurunense.pdvpos.local.BancoLocal
 import br.com.jurunense.pdvpos.local.Carga
@@ -140,36 +141,69 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
     }
 
     /**
-     * Salva o endereço do servidor e registra o aparelho (POST /dispositivo/registro). O servidor devolve um
-     * token assinado para o número de série cadastrado no [Terminais]; ele não guarda sessão.
-     * Endereço em branco no modo simulado: o app volta a funcionar sozinho (demonstração).
+     * Salva o endereço do servidor e registra o aparelho (POST /dispositivo/registro).
+     * Preferível: [lerQrConfig] / [aplicarTextoQr] (QR por caixa gerado em GET /setup).
+     * Endereço em branco no modo simulado: volta à demonstração.
      */
     fun salvarConfig(url: String, novoSerial: String, chave: String) = executar {
-        serial = novoSerial.trim().uppercase()
-        val ed = prefs.edit().putString("serial", serial).putString("chave", chave.trim())
+        concluirRegistro(url.trim(), novoSerial.trim().uppercase(), chave.trim(), qr = null)
+    }
+
+    /** Câmera do POS (Getnet) lê o QR impresso/mostrado em http://servidor:9000/setup. */
+    fun lerQrConfig() = executar {
+        val lido = pos.lerCodigo()
+        if (lido == null) {
+            dialogo = Dialogo.ColarQr()
+            return@executar
+        }
+        aplicarTextoQr(lido)
+    }
+
+    fun pedirColarQr() {
+        dialogo = Dialogo.ColarQr()
+    }
+
+    fun confirmarColarQr(texto: String) = executar {
+        dialogo = null
+        aplicarTextoQr(texto)
+    }
+
+    private suspend fun aplicarTextoQr(texto: String) {
+        val qr = ConfigQr.parse(texto)
+            ?: throw ApiErro(422, "QR inválido. Use o código gerado em ${BuildConfig.API_PADRAO.trimEnd('/')}/setup (ou a URL da loja).")
+        concluirRegistro(qr.url, serial, qr.chave, qr)
+    }
+
+    private suspend fun concluirRegistro(url: String, novoSerial: String, chave: String, qr: ConfigQr?) {
+        serial = novoSerial.ifBlank { serial }.uppercase()
+        val ed = prefs.edit().putString("serial", serial).putString("chave", chave)
         if (url.isBlank()) {
             servidor.baseUrl = BuildConfig.API_PADRAO
             servidor.token = ""
             ed.remove("api").remove("token").apply()
             offline = true
             tela = Tela.LOGIN
-            return@executar
+            return
         }
-        servidor.baseUrl = url.trim()
+        servidor.baseUrl = url.trimEnd('/')
         ed.putString("api", servidor.baseUrl).apply()
-        registrar()
+        registrar(qr)
         localReal.semServidor = false
         offline = false
         tela = Tela.LOGIN
+        val caixaTxt = qr?.let { "caixa ${it.numCx} · série ${it.numCxFiscal} · filial ${it.codFilial}" }
+            ?: "terminal $serial"
         dialogo = Dialogo.Mensagem("Aparelho registrado",
-            "O servidor reconheceu o terminal $serial.\n\n" +
+            "O servidor reconheceu o $caixaTxt.\n\n" +
                 (if (localReal.disponivel) "Use Carga de dados no menu para atualizar os cadastros."
                 else "Agora faça a primeira carga de dados: toque em Entrar e confirme a carga."))
     }
 
-    private suspend fun registrar() {
+    private suspend fun registrar(qr: ConfigQr? = null) {
         servidor.token = ""
-        val r = servidor.obj("POST", "/dispositivo/registro", corpo("serial" to serial, "chave" to chaveRegistro))
+        val corpo = qr?.corpoRegistro(serial)
+            ?: corpo("serial" to serial, "chave" to chaveRegistro)
+        val r = servidor.obj("POST", "/dispositivo/registro", corpo)
         servidor.token = r.optString("token")
         prefs.edit().putString("token", servidor.token).putLong("tokenEm", System.currentTimeMillis()).apply()
     }

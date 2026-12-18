@@ -11,8 +11,9 @@
    Cada requisição pega uma vaga do pool (uma conexão Oracle e um banco de passagem em memória) e devolve
    no fim, então vários POS são atendidos ao mesmo tempo sem disputar estado no servidor.
 
-   Autenticação: POST /dispositivo/registro devolve um token assinado (HMAC) para o número de série
-   cadastrado no [Terminais]; as demais rotas, menos /status, exigem  Authorization: Bearer <token>.
+   Autenticação: POST /dispositivo/registro devolve um token assinado (HMAC). O aparelho pode já estar
+   em [Terminais] ou chegar pelo QR de /setup (vincula serial→caixa). Demais rotas, menos /status e
+   /setup*, exigem Authorization: Bearer <token>.
 
    Erros: 401 token inválido, 403 aparelho não cadastrado, 409 estado, 422 regra de negócio (mensagem do
    PDV), 503 WinThor/servidor ocupado, 500 inesperado. Corpo de erro: {"erro": "mensagem"} *)
@@ -32,7 +33,7 @@ uses
   uPDV.Repo.PedidoVA, uPDV.Repo.Operador,
   uPDV.Servico.VendaAssistida, uPDV.Servico.PaymentHub,
   uApi.Config, uApi.Json, uApi.Seguranca, uApi.Passagem, uApi.Carga, uApi.Eventos, uApi.Contingencia,
-  uApi.Danfe;
+  uApi.Danfe, uApi.Setup;
 
 type
   TAcaoCaixa = reference to function(P: TPassagem; B: TJSONObject; R: THorseRequest): TJSONValue;
@@ -141,29 +142,70 @@ begin
   Responder(Res, 200, O);
 end;
 
-{ O técnico registra o POS uma vez: número de série (getinfos da Getnet) e, se o .ini pedir, a chave. }
+{ Registra o POS: serial já em [Terminais]/vinculos, ou QR (numcx + sig) que vincula o aparelho ao caixa. }
 procedure RotaRegistro(Req: THorseRequest; Res: THorseResponse; Next: TProc);
 var
-  B, O, Cx: TJSONObject;
-  Caixa: TCaixaPOS;
-  Serial: string;
+  B, O, CxJson: TJSONObject;
+  Caixa, Slot: TCaixaPOS;
+  Serial, Chave, Sig, Url: string;
+  NumCx, NumCxFiscal: Integer;
+  CodFilial: string;
 begin
   B := Corpo(Req);
   try
     try
       Serial := UpperCase(Trim(LerStr(B, 'serial')));
-      if not ConfigApi.CaixaDoTerminal(Serial, Caixa) then
-        raise EErroApi.Create(403, Format('Aparelho %s não cadastrado no [Terminais] do PDV2030Api.ini.', [Serial]));
-      if (ConfigApi.ChaveRegistro <> '') and (LerStr(B, 'chave') <> ConfigApi.ChaveRegistro) then
+      if Serial = '' then
+        raise EErroApi.Create(422, 'Informe o número de série do aparelho.');
+      Chave := LerStr(B, 'chave');
+      if (ConfigApi.ChaveRegistro <> '') and (Chave <> ConfigApi.ChaveRegistro) then
         raise EErroApi.Create(403, 'Chave de registro inválida.');
+
+      NumCx := LerInt(B, 'numcx');
+      if NumCx > 0 then
+      begin
+        { Provisionamento pelo QR: confere assinatura e encaixa o serial no caixa. }
+        NumCxFiscal := LerInt(B, 'numcxfiscal');
+        CodFilial := Trim(LerStr(B, 'codfilial'));
+        Sig := Trim(LerStr(B, 'sig'));
+        Url := Trim(LerStr(B, 'url'));
+        if Url = '' then
+          Url := ConfigApi.UrlPublica;
+        if not ConfigApi.CaixaPorNum(NumCx, Slot) then
+          raise EErroApi.Create(403, Format('Caixa %d não está em [Caixas] do PDV2030Api.ini.', [NumCx]));
+        if NumCxFiscal <= 0 then
+          NumCxFiscal := Slot.NumCxFiscal;
+        if CodFilial = '' then
+          CodFilial := Slot.CodFilial;
+        if (NumCxFiscal <> Slot.NumCxFiscal) or not SameText(CodFilial, Slot.CodFilial) then
+          raise EErroApi.Create(403, 'Dados do caixa no QR não conferem com o servidor.');
+        if not AssinaturaQrValida(ConfigApi, Url, NumCx, NumCxFiscal, CodFilial, Chave, Sig) then
+          raise EErroApi.Create(403, 'QR de configuração inválido ou adulterado. Gere de novo em /setup.');
+        Caixa := Slot;
+        Caixa.Serial := Serial;
+        Caixa.NumCx := NumCx;
+        Caixa.NumCxFiscal := NumCxFiscal;
+        Caixa.CodFilial := CodFilial;
+        try
+          ConfigApi.VincularTerminal(Serial, Caixa);
+        except
+          on E: Exception do
+            raise EErroApi.Create(409, E.Message);
+        end;
+      end
+      else if not ConfigApi.CaixaDoTerminal(Serial, Caixa) then
+        raise EErroApi.Create(403,
+          Format('Aparelho %s não cadastrado. Leia o QR em Configurar ou cadastre o serial em [Terminais].',
+            [Serial]));
+
       O := TJSONObject.Create;
       O.AddPair('token', GerarToken(Serial, ConfigApi.Segredo));
-      Cx := TJSONObject.Create;
-      Cx.AddPair('serial', Caixa.Serial);
-      Cx.AddPair('numcx', TJSONNumber.Create(Caixa.NumCx));
-      Cx.AddPair('numcxfiscal', TJSONNumber.Create(Caixa.NumCxFiscal));
-      Cx.AddPair('codfilial', Caixa.CodFilial);
-      O.AddPair('caixa', Cx);
+      CxJson := TJSONObject.Create;
+      CxJson.AddPair('serial', Serial);
+      CxJson.AddPair('numcx', TJSONNumber.Create(Caixa.NumCx));
+      CxJson.AddPair('numcxfiscal', TJSONNumber.Create(Caixa.NumCxFiscal));
+      CxJson.AddPair('codfilial', Caixa.CodFilial);
+      O.AddPair('caixa', CxJson);
       Responder(Res, 200, O);
     except
       on E: EErroApi do
@@ -173,6 +215,30 @@ begin
     end;
   finally
     B.Free;
+  end;
+end;
+
+procedure RotaSetupHtml(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+begin
+  Res.ContentType('text/html; charset=utf-8');
+  Res.Send(HtmlPaginaSetup(ConfigApi)).Status(200);
+end;
+
+procedure RotaSetupCaixaJson(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+var
+  NumCx: Integer;
+  Caixa: TCaixaPOS;
+begin
+  try
+    NumCx := StrToIntDef(Req.Params['numcx'], 0);
+    if not ConfigApi.CaixaPorNum(NumCx, Caixa) then
+      raise EErroApi.Create(404, Format('Caixa %d não encontrado em [Caixas].', [NumCx]));
+    Responder(Res, 200, JsonSetupCaixa(ConfigApi, Caixa));
+  except
+    on E: EErroApi do
+      Responder(Res, E.Status, Erro(E.Message));
+    on E: Exception do
+      Responder(Res, 500, Erro(E.ClassName + ': ' + E.Message));
   end;
 end;
 
@@ -644,6 +710,8 @@ end;
 procedure RegistrarRotas;
 begin
   THorse.Get('/status', RotaStatus);
+  THorse.Get('/setup', RotaSetupHtml);
+  THorse.Get('/setup/caixa/:numcx', RotaSetupCaixaJson);
   THorse.Post('/dispositivo/registro', RotaRegistro);
 
   Rota('GET', '/contexto', AcaoContexto);

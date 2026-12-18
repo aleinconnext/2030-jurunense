@@ -237,15 +237,23 @@ private fun ColumnScope.TelaConfig(vm: PdvViewModel) {
     var chave by remember { mutableStateOf(vm.chaveRegistro) }
     Corpo {
         Text("Configurações", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Juru.Navy)
-        Text("Endereço da API Delphi no servidor da loja. No emulador do Android Studio o computador é 10.0.2.2.",
+        Text("Forma recomendada: no PC da loja abra http://IP:9000/setup, mostre o QR do caixa e leia no POS. O aparelho recebe a URL e o número do caixa do WinThor.",
+            color = Juru.Texto2, fontSize = 13.sp)
+        Spacer(Modifier.height(8.dp))
+        Botao("Ler QR de configuração") { vm.lerQrConfig() }
+        if (vm.posSimulado) {
+            Spacer(Modifier.height(6.dp))
+            Botao("Colar texto do QR", principal = false) { vm.pedirColarQr() }
+        }
+        Spacer(Modifier.height(16.dp))
+        Text("Ajuste manual (se precisar)", fontWeight = FontWeight.SemiBold, color = Juru.Navy)
+        Text("No emulador o PC é 10.0.2.2. Serial fixo só se o aparelho já estiver em [Terminais] sem QR.",
             color = Juru.Texto2, fontSize = 13.sp)
         Campo(url, { url = it }, "Servidor (ex.: http://192.168.0.10:9000)")
         Campo(serial, { serial = it }, "Número de série do terminal")
         Campo(chave, { chave = it }, "Chave de registro (se o servidor pedir)")
-        Text("Salvar registra o aparelho no servidor. Cada POS é um caixa: o número do caixa e a série da NFC-e vêm do [Terminais] do PDV2030Api.ini. As vendas ficam no banco do próprio POS.",
-            color = Juru.Texto2, fontSize = 13.sp)
-        Text(if (vm.posSimulado) "Modo simulado: o cartão é aprovado na tela e o cupom aparece na tela. Deixe o servidor em branco para o app funcionar sozinho, com os dados de demonstração."
-        else "Getnet: o número de série vem do aparelho; cadastre-o em [Terminais] do PDV2030Api.ini.",
+        Text(if (vm.posSimulado) "Modo simulado: deixe o servidor em branco para demonstração sem WinThor."
+        else "Getnet: o serial vem do aparelho; o QR vincula esse serial ao caixa no servidor.",
             color = Juru.Texto2, fontSize = 13.sp)
     }
     Rodape {
@@ -631,6 +639,16 @@ private fun Dialogos(vm: PdvViewModel) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Botao("Negar", principal = false) { vm.cartaoSimulado(false) }
                     Botao("Aprovar") { vm.cartaoSimulado(true) }
+                }
+            }
+        }
+        is Dialogo.ColarQr -> {
+            var texto by remember { mutableStateOf(d.texto) }
+            Folha("QR de configuração", "Cole o texto gerado em /setup (ou o JSON do caixa).") {
+                Campo(texto, { texto = it }, "PDV2030|1|http://…|801|…")
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Botao("Cancelar", principal = false) { vm.dialogo = null }
+                    Botao("Registrar", habilitado = texto.isNotBlank()) { vm.confirmarColarQr(texto) }
                 }
             }
         }
