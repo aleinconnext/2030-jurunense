@@ -6,6 +6,17 @@ Pergunta: dá para criar um serviço Web REST em Delphi com todas as funcionalid
 um app Android rodando num smart POS, e fazer uma venda completa do início ao fim, emitindo e imprimindo
 a NFC-e?
 
+## 0. Decisões do Alessandro (18/12/2026) e o que foi feito
+
+- **POS: Getnet.** Cartão pelo app de pagamento da Getnet (deeplink `getnet://pagamento/v3/payment`),
+  impressão e câmera pela biblioteca PosDigital. Por isso o SiTef não entra no POS.
+- **Projeto à parte**, sem mexer no PDV Windows: nada da seção 3 foi refatorado em `src/`. A API usa as units
+  de `src/` como estão (com `ImprimirDANFE` desligado no servidor).
+- **App em Kotlin nativo** (Jetpack Compose), não FMX nem Expo: a biblioteca da Getnet é Android nativo
+  (AAR + AIDL), e o Kotlin usa direto, sem ponte.
+- **Telas adaptadas ao POS** com a identidade da Jurunense e uma trilha Caixa → Itens → Cliente → Pagar → Nota.
+- Código em `smartpos/` (simulador, API Delphi com Horse, app Android). Como rodar: `smartpos/README.md`.
+
 ## 1. Resposta curta
 
 **Sim, é viável, e boa parte do trabalho já está pronta.** O PDV foi escrito em camadas (domínio,

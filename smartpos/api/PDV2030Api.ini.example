@@ -1,0 +1,20 @@
+; Copie para PDV2030Api.ini (mesma pasta do PDV2030Api.exe) e ajuste. Não versione o .ini real.
+
+[Servidor]
+Porta=9000
+; .ini do PDV com [Oracle], [NFCe], [WinThor] e [PDV] (mesmo formato do config/PDV2030.ini.example).
+; O [Firebird] Banco desse arquivo é trocado pelo banco de cada terminal abaixo.
+ConfigPDV=C:\PDV2030Api\PDV2030.ini
+
+[Cobrancas]
+; CODCOB (tabela COBRANCA do caixa) de cada forma de pagamento do POS
+Dinheiro=D
+Credito=CAR
+Debito=CAR
+Voucher=TK
+Pix=PIX
+
+[Terminais]
+; número de série do smart POS = banco Firebird daquele caixa (um GDB por terminal, PARAMETRO.NUMCX próprio)
+; O app mostra o número de série na tela de login (vem do getinfos da Getnet).
+SIMULADOR-01=C:\PDV2030Api\database\CX803.GDB

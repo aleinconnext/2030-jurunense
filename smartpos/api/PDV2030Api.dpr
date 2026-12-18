@@ -1,0 +1,78 @@
+﻿program PDV2030Api;
+
+{ API REST do PDV 2030 Jurunense para o smart POS Getnet (Delphi 11, Win32, console).
+
+  Projeto à parte: usa as units de ..\..\src (domínio, infra, repositórios e serviços do PDV Windows)
+  só para leitura, pelo caminho abaixo. Nada em src/ é alterado. Veja smartpos/README.md. }
+
+{$APPTYPE CONSOLE}
+
+uses
+  System.SysUtils,
+  System.Classes,
+  Horse,
+  uPDV.Tipos in '..\..\src\dominio\uPDV.Tipos.pas',
+  uPDV.Venda in '..\..\src\dominio\uPDV.Venda.pas',
+  uPDV.Config in '..\..\src\infra\uPDV.Config.pas',
+  uPDV.Conexoes in '..\..\src\infra\uPDV.Conexoes.pas',
+  uPDV.Repo.Parametros in '..\..\src\repositorios\uPDV.Repo.Parametros.pas',
+  uPDV.Repo.Operador in '..\..\src\repositorios\uPDV.Repo.Operador.pas',
+  uPDV.Repo.Cadastros in '..\..\src\repositorios\uPDV.Repo.Cadastros.pas',
+  uPDV.Repo.Caixa in '..\..\src\repositorios\uPDV.Repo.Caixa.pas',
+  uPDV.Repo.Produtos in '..\..\src\repositorios\uPDV.Repo.Produtos.pas',
+  uPDV.Repo.VendaLocal in '..\..\src\repositorios\uPDV.Repo.VendaLocal.pas',
+  uPDV.Repo.VendaWinThor in '..\..\src\repositorios\uPDV.Repo.VendaWinThor.pas',
+  uPDV.Repo.VendaAssistida in '..\..\src\repositorios\uPDV.Repo.VendaAssistida.pas',
+  uPDV.Repo.PedidoVA in '..\..\src\repositorios\uPDV.Repo.PedidoVA.pas',
+  uPDV.Servico.Login in '..\..\src\servicos\uPDV.Servico.Login.pas',
+  uPDV.Servico.VendaBalcao in '..\..\src\servicos\uPDV.Servico.VendaBalcao.pas',
+  uPDV.Servico.VendaAssistida in '..\..\src\servicos\uPDV.Servico.VendaAssistida.pas',
+  uPDV.Servico.NFCe in '..\..\src\servicos\uPDV.Servico.NFCe.pas',
+  uPDV.Servico.PaymentHub in '..\..\src\servicos\uPDV.Servico.PaymentHub.pas',
+  uPDV.UI.Danfe in '..\..\src\ui\uPDV.UI.Danfe.pas',
+  uApi.Config in 'src\uApi.Config.pas',
+  uApi.Sessoes in 'src\uApi.Sessoes.pas',
+  uApi.Danfe in 'src\uApi.Danfe.pas',
+  uApi.Rotas in 'src\uApi.Rotas.pas';
+
+{ uPDV.UI.Danfe entra só porque TServicoVendaBalcao a referencia; com ImprimirDANFE = N (forçado em
+  TSessaoTerminal) ela nunca é chamada no servidor. }
+
+var
+  Limpeza: TThread;
+
+begin
+  ReportMemoryLeaksOnShutdown := DebugHook <> 0;
+  try
+    RegistrarRotas;
+  except
+    on E: Exception do
+    begin
+      Writeln('Erro ao iniciar: ', E.Message);
+      ExitCode := 1;
+      Exit;
+    end;
+  end;
+
+  { Sessões paradas há mais de 12 h são descartadas a cada 10 minutos. }
+  Limpeza := TThread.CreateAnonymousThread(
+    procedure
+    begin
+      while True do
+      begin
+        Sleep(10 * 60 * 1000);
+        try
+          ExpirarSessoes;
+        except
+        end;
+      end;
+    end);
+  Limpeza.FreeOnTerminate := True;
+  Limpeza.Start;
+
+  THorse.Listen(PortaServidor,
+    procedure
+    begin
+      Writeln(Format('PDV2030 API smart POS ouvindo na porta %d. Ctrl+C para sair.', [PortaServidor]));
+    end);
+end.
