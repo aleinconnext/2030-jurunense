@@ -76,7 +76,7 @@ type
     procedure DefinirLiberado(ANumCx: Integer; ALiberado: Boolean);
     procedure RemoverCaixa(ANumCx: Integer);
     procedure DesvincularCaixa(ANumCx: Integer);
-    { Associa o serial do aparelho ao caixa (QR). Exige Liberado. Persiste em .vinculos.json. }
+    { Associa o serial ao caixa (QR assinado). Libera e substitui vínculo antigo. }
     procedure VincularTerminal(const ASerial: string; const ACaixa: TCaixaPOS);
     function CodCobDaForma(const AForma: string): string;
     property Porta: Integer read FPorta;
@@ -631,45 +631,47 @@ begin
 end;
 
 procedure TApiConfig.VincularTerminal(const ASerial: string; const ACaixa: TCaixaPOS);
+{ QR assinado vale como autorização: libera o caixa se estiver bloqueado, remove vínculo
+  antigo do mesmo caixa ou do mesmo serial e grava o aparelho novo. Sem isso o POS
+  falhava com 409 ao reler o QR (teste / troca de aparelho). }
 var
   Ser, Outro: string;
-  Cx, Existente, Slot: TCaixaPOS;
+  Cx, Slot: TCaixaPOS;
   Par: TPair<string, TCaixaPOS>;
+  Remover: TList<string>;
 begin
   Ser := UpperCase(Trim(ASerial));
   if Ser = '' then
     raise Exception.Create('Número de série do aparelho em branco.');
   Cx := ACaixa;
   Cx.Serial := Ser;
+  Remover := TList<string>.Create;
   FLock.Enter;
   try
     if not FCaixas.TryGetValue(Cx.NumCx, Slot) then
       raise Exception.CreateFmt('Caixa %d não cadastrado no servidor.', [Cx.NumCx]);
     if not Slot.Liberado then
-      raise Exception.CreateFmt(
-        'Caixa %d está bloqueado. Liberar no painel /setup (rotina 551) antes de ativar o POS.',
-        [Cx.NumCx]);
-    Outro := '';
+    begin
+      Slot.Liberado := True;
+      FCaixas.AddOrSetValue(Slot.NumCx, Slot);
+      SalvarCaixas;
+    end;
     for Par in FTerminais do
+    begin
       if (Par.Value.NumCx = Cx.NumCx) and not SameText(Par.Key, Ser) then
-      begin
-        Outro := Par.Key;
-        Break;
-      end;
-    if Outro <> '' then
-      raise Exception.CreateFmt(
-        'O caixa %d já está vinculado ao aparelho %s. Desvincule no /setup antes.',
-        [Cx.NumCx, Outro]);
-    if FTerminais.TryGetValue(Ser, Existente) and (Existente.NumCx <> Cx.NumCx) then
-      raise Exception.CreateFmt(
-        'O aparelho %s já está no caixa %d. Desvincule o caixa antigo no /setup.',
-        [Ser, Existente.NumCx]);
+        Remover.Add(Par.Key);
+      if SameText(Par.Key, Ser) and (Par.Value.NumCx <> Cx.NumCx) then
+        Remover.Add(Par.Key);
+    end;
+    for Outro in Remover do
+      FTerminais.Remove(Outro);
     Cx.Nome := Slot.Nome;
-    Cx.Liberado := Slot.Liberado;
+    Cx.Liberado := True;
     FTerminais.AddOrSetValue(Ser, Cx);
     SalvarVinculos;
   finally
     FLock.Leave;
+    Remover.Free;
   end;
 end;
 

@@ -193,23 +193,19 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
     fun resultadoScanQr(texto: String?) {
         viewModelScope.launch {
             carregando = true
+            dialogo = Dialogo.Progresso("Configurando", "Validando QR e registrando na API…")
             try {
-                val bruto = ConfigQr.limpar(texto).ifBlank { textoClipboard() }.ifBlank { ultimoQrBruto }
+                val bruto = ConfigQr.limpar(texto)
                 if (bruto.isBlank()) {
-                    dialogo = Dialogo.ColarQr(aviso = "Nada lido. Cole o texto do /setup ou tente Ler QR de novo.")
+                    dialogo = Dialogo.Mensagem("QR", "A câmera não devolveu o código. Aponte de novo para o QR do /setup.")
                     return@launch
                 }
                 ultimoQrBruto = bruto
-                copiarClipboard(bruto)
-                if (ConfigQr.parse(bruto) == null) {
-                    dialogo = Dialogo.ColarQr(texto = bruto, aviso = "Formato não reconhecido. Confira o texto e toque em Registrar.")
-                    return@launch
-                }
                 aplicarTextoQr(bruto)
             } catch (e: ApiErro) {
-                dialogo = Dialogo.ColarQr(texto = ultimoQrBruto, aviso = e.message ?: "Falha ao registrar no servidor.")
+                dialogo = Dialogo.Mensagem("Configuração", e.message ?: "Falha ao registrar no servidor.")
             } catch (e: Exception) {
-                dialogo = Dialogo.ColarQr(texto = ultimoQrBruto, aviso = e.message ?: e.toString())
+                dialogo = Dialogo.Mensagem("Configuração", e.message ?: e.toString())
             } finally {
                 carregando = false
                 if (!demonstracao) offline = !registrado || localReal.semServidor
@@ -234,7 +230,7 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
         val bruto = ConfigQr.limpar(texto)
         ultimoQrBruto = bruto
         val qr = ConfigQr.parse(bruto)
-            ?: throw ApiErro(422, "QR inválido. Use o código gerado em http://IP:9000/setup (texto PDV2030|1|…).")
+            ?: throw ApiErro(422, "QR inválido. Gere de novo em http://IP:9000/setup (texto PDV2030|1|…).")
         concluirRegistro(qr.url, serial, qr.chave, qr)
     }
 
@@ -252,16 +248,27 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
         // Emulador: conecta em 10.0.2.2; o corpo do registro mantém a URL do QR (assinatura).
         servidor.baseUrl = (qr?.urlConexao() ?: url.trimEnd('/'))
         ed.putString("api", servidor.baseUrl).apply()
+        // Valida alcance da API antes do registro (mensagem clara se Wi-Fi/IP errado).
+        try {
+            servidor.get("/status")
+        } catch (e: ApiErro) {
+            throw ApiErro(
+                e.status,
+                "Não alcançou ${servidor.baseUrl}. Confira Wi-Fi do POS e se o PDV2030Api está no ar.\n${e.message}",
+            )
+        }
         registrar(qr)
         localReal.semServidor = false
         offline = false
         tela = Tela.LOGIN
         val caixaTxt = qr?.let { "caixa ${it.numCx} · série ${it.numCxFiscal} · filial ${it.codFilial}" }
             ?: "terminal $serial"
-        dialogo = Dialogo.Mensagem("Aparelho registrado",
-            "O servidor reconheceu o $caixaTxt.\n\n" +
-                (if (localReal.disponivel) "Use Carga de dados no menu para atualizar os cadastros."
-                else "Agora faça a primeira carga de dados: toque em Entrar e confirme a carga."))
+        dialogo = Dialogo.Mensagem(
+            "POS configurado",
+            "Vinculado ao $caixaTxt.\nServidor ${servidor.baseUrl}\n\n" +
+                (if (localReal.disponivel) "Entre com a matrícula do 2030. Use Carga de dados no menu se precisar atualizar cadastros."
+                else "Entre com a matrícula do 2030 e faça a primeira carga de dados."),
+        )
     }
 
     private suspend fun registrar(qr: ConfigQr? = null) {
@@ -269,7 +276,9 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
         val corpo = qr?.corpoRegistro(serial)
             ?: corpo("serial" to serial, "chave" to chaveRegistro)
         val r = servidor.obj("POST", "/dispositivo/registro", corpo)
-        servidor.token = r.optString("token")
+        val tok = r.optString("token")
+        if (tok.isBlank()) throw ApiErro(500, "API não devolveu token no registro.")
+        servidor.token = tok
         prefs.edit().putString("token", servidor.token).putLong("tokenEm", System.currentTimeMillis()).apply()
     }
 
