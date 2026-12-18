@@ -3,6 +3,9 @@
 Este arquivo é a memória completa do projeto para assistentes de código (Cursor, Claude, etc.).
 Leia inteiro antes de mexer em qualquer coisa. Idioma do projeto, do código, dos commits e das respostas: **português**.
 
+> **Retomando o trabalho?** Leia primeiro `docs/CONTINUIDADE.md`: estado de cada PR, smart POS, como testar
+> e pendências em aberto (atualizado em 18/12/2026). Ele é mais recente que as seções 6 e 7 abaixo.
+
 ---
 
 ## 1. O que é o projeto
@@ -21,8 +24,8 @@ Decisões fixas do usuário (Alessandro):
 - Nome do programa gravado nas notas: `[WinThor] VersaoRotina` do .ini (padrão `PDV2030-JURUNENSE0.3`, máx. 20 chars = `PCNFSAID.VERSAOROTINA`).
 - **Sempre usar `docs/Rotina2030_v36-main` como referência** de telas e métodos (DFM, PAS, SQL, mensagens, teclas).
 
-Repositório: `aleinconnext/2030-jurunense`. PR 1 já mergeado na `main`. PR 2 (F5 + telas da venda assistida)
-na branch `claude/project-thread-nxh57u`: https://github.com/aleinconnext/2030-jurunense/pull/2
+Repositório: `aleinconnext/2030-jurunense`. PRs 1–8, 10 e 11 mergeados na `main` (18/12/2026); o PR 9
+(smart POS) está coberto pelo PR 11 e deve ser fechado sem merge. Situação de cada PR: `docs/CONTINUIDADE.md`.
 
 ---
 
@@ -90,6 +93,7 @@ Observações de engenharia reversa:
   Redução Z, PAF-ECF) **não se aplicam** — ficam de fora.
 
 Documentação do próprio repo (leia antes de codar na área):
+- `docs/CONTINUIDADE.md` — resumo para retomar: PRs, smart POS, teste e pendências.
 - `docs/PLANEJAMENTO.md` — roadmap etapa por etapa (próxima fase, bloqueios, checklist do teste).
 - `docs/ARQUITETURA.md` — camadas, como abrir e compilar.
 - `docs/REGRAS-UI.md` — regra das telas, mapeamento de componentes, lista de telas prontas.
