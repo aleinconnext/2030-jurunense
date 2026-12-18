@@ -67,6 +67,8 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // QR Code da NFC-e em contingência, desenhado no próprio POS (puro Java).
     implementation("com.google.zxing:core:3.5.3")
+    // Leitor de QR na câmera (configuração do caixa via /setup) — celular e emulador.
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

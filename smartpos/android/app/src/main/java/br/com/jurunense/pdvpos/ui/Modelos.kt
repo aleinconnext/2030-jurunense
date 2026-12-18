@@ -134,6 +134,6 @@ sealed class Dialogo {
     data class Pix(val valor: Double, val qr: Bitmap?, val status: String) : Dialogo()
     data class CartaoSimulado(val nome: String, val valor: Double, val parcelas: Int) : Dialogo()
     data class Busca(val termo: String, val resultados: List<ProdutoBusca>) : Dialogo()
-    /** Emulador / aparelho sem câmera: cola o texto do QR gerado em /setup. */
+    /** Cola o texto do QR gerado em /setup (sem câmera ou se o usuário cancelar o scanner). */
     data class ColarQr(val texto: String = "") : Dialogo()
 }

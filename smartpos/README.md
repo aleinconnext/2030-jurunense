@@ -126,10 +126,10 @@ Persistência: `PDV2030Api.caixas.json` e `PDV2030Api.vinculos.json`.
 Abra a pasta `smartpos/android` no Android Studio. Duas variantes:
 
 - **simuladoDebug:** emulador ou qualquer celular. O cartão é aprovado num diálogo e o cupom aparece na
-  tela. No emulador, o servidor do seu PC é `http://10.0.2.2:9000` (use **Colar texto do QR** se não
-  houver câmera).
+  tela. Em **Configurar → Ler QR**, a câmera (ZXing) lê o QR do `/setup`; no emulador a URL da LAN vira
+  `http://10.0.2.2:9000` na conexão. Sem câmera: **Colar texto do QR**.
 - **getnetDebug:** POS da Getnet. Copie a `libposdigital-*.aar` do portal da Getnet para `android/app/libs/`
-  (não vai para o git). Em **Configurar → Ler QR de configuração**, a câmera lê o QR do `/setup`.
+  (não vai para o git). Em **Configurar → Ler QR**, tenta a câmera PosDigital e, se falhar, o ZXing.
 
 ### Modo demonstração
 

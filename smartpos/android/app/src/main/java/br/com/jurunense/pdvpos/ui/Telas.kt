@@ -247,17 +247,19 @@ private fun ColumnScope.TelaConfig(vm: PdvViewModel) {
     var chave by remember { mutableStateOf(vm.chaveRegistro) }
     Corpo {
         Text("Configurações", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Juru.Navy)
-        Text("Forma recomendada: no PC da loja abra http://IP:9000/setup, mostre o QR do caixa e leia no POS. O aparelho recebe a URL e o número do caixa do WinThor.",
+        Text("No PC da loja abra http://IP:9000/setup, libere o caixa e mostre o QR. No aparelho toque em «Ler QR» — a câmera configura URL, caixa e filial sozinha.",
             color = Juru.Texto2, fontSize = 13.sp)
         Spacer(Modifier.height(8.dp))
-        Botao("Ler QR de configuração") { vm.lerQrConfig() }
-        if (vm.posSimulado) {
-            Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Botao("Ler QR") { vm.lerQrConfig() }
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Botao("Colar texto do QR", principal = false) { vm.pedirColarQr() }
         }
         Spacer(Modifier.height(16.dp))
         Text("Ajuste manual (se precisar)", fontWeight = FontWeight.SemiBold, color = Juru.Navy)
-        Text("No emulador o PC é 10.0.2.2. Serial fixo só se o aparelho já estiver em [Terminais] sem QR.",
+        Text("No emulador o QR da LAN vira 10.0.2.2 na conexão. Serial fixo só se o terminal já estiver em [Terminais] sem QR.",
             color = Juru.Texto2, fontSize = 13.sp)
         Campo(url, { url = it }, "Servidor (ex.: http://192.168.0.10:9000)")
         Campo(serial, { serial = it }, "Número de série do terminal")

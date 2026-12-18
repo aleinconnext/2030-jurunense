@@ -78,6 +78,8 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
 
     /** Intent que a Activity deve abrir (app de pagamento da Getnet). */
     var intentPendente by mutableStateOf<Intent?>(null); private set
+    /** A Activity deve abrir o scanner de câmera (ZXing) para o QR do /setup. */
+    var pedindoScanQr by mutableStateOf(false); private set
     private var pedindoSerial = false
     private var cartaoPendente: Triple<FormaCartao, Double, Int>? = null
     private var sincronizando: Job? = null
@@ -149,14 +151,42 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
         concluirRegistro(url.trim(), novoSerial.trim().uppercase(), chave.trim(), qr = null)
     }
 
-    /** Câmera do POS (Getnet) lê o QR impresso/mostrado em http://servidor:9000/setup. */
-    fun lerQrConfig() = executar {
-        val lido = pos.lerCodigo()
-        if (lido == null) {
+    /**
+     * Lê o QR do /setup: no Getnet tenta a câmera PosDigital; senão a Activity abre o ZXing.
+     * Se o usuário cancelar ou negar a câmera, oferece colar o texto.
+     */
+    fun lerQrConfig() {
+        if (pos.simulado) {
+            pedindoScanQr = true
+            return
+        }
+        executar {
+            val lido = pos.lerCodigo()
+            if (lido != null) {
+                aplicarTextoQr(lido)
+                return@executar
+            }
+            pedindoScanQr = true
+        }
+    }
+
+    fun scanQrSolicitado() {
+        pedindoScanQr = false
+    }
+
+    fun resultadoScanQr(texto: String?) = executar {
+        if (texto.isNullOrBlank()) {
             dialogo = Dialogo.ColarQr()
             return@executar
         }
-        aplicarTextoQr(lido)
+        aplicarTextoQr(texto)
+    }
+
+    fun scanQrNegado() {
+        dialogo = Dialogo.Mensagem(
+            "Câmera",
+            "Permissão de câmera necessária para ler o QR. Você pode usar «Colar texto do QR» com o código do /setup.",
+        )
     }
 
     fun pedirColarQr() {
@@ -185,7 +215,8 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
             tela = Tela.LOGIN
             return
         }
-        servidor.baseUrl = url.trimEnd('/')
+        // Emulador: conecta em 10.0.2.2; o corpo do registro mantém a URL do QR (assinatura).
+        servidor.baseUrl = (qr?.urlConexao(pos.simulado) ?: url.trimEnd('/'))
         ed.putString("api", servidor.baseUrl).apply()
         registrar(qr)
         localReal.semServidor = false
