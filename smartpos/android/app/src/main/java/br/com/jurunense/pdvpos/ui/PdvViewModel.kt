@@ -80,6 +80,7 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
     private var pedindoSerial = false
     private var cartaoPendente: Triple<FormaCartao, Double, Int>? = null
     private var sincronizando: Job? = null
+    private var pixJob: Job? = null
 
     init {
         pos.intentInfo()?.let { pedindoSerial = true; intentPendente = it }
