@@ -14,6 +14,7 @@ uses
   uPDV.Tipos in '..\..\src\dominio\uPDV.Tipos.pas',
   uPDV.Venda in '..\..\src\dominio\uPDV.Venda.pas',
   uPDV.Config in '..\..\src\infra\uPDV.Config.pas',
+  uPDV.Infra.VendorLib in '..\..\src\infra\uPDV.Infra.VendorLib.pas',
   uPDV.Conexoes in '..\..\src\infra\uPDV.Conexoes.pas',
   uPDV.Repo.Parametros in '..\..\src\repositorios\uPDV.Repo.Parametros.pas',
   uPDV.Repo.Operador in '..\..\src\repositorios\uPDV.Repo.Operador.pas',
@@ -43,6 +44,9 @@ var
 
 begin
   ReportMemoryLeaksOnShutdown := DebugHook <> 0;
+  { Como no PDV (fix/oracle-vendorlib-deploy): oci.dll, Instant Client e fbclient.dll 32-bit ficam na
+    pasta do PDV2030Api.exe. O compilar-api.bat copia do bin\ do PDV. }
+  PrepararPastaDllsDoExe;
   try
     RegistrarRotas;
   except

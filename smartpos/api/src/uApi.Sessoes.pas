@@ -76,15 +76,36 @@ const
 
 implementation
 
+uses
+  Winapi.Windows;
+
 { TSessaoTerminal }
 
+var
+  GLockConfig: TCriticalSection;
+
 constructor TSessaoTerminal.Create(const ASerial, AArquivoConfigPDV, ABancoTerminal: string);
+var
+  PathAntes: string;
 begin
   inherited Create;
   FLock := TCriticalSection.Create;
   Serial := ASerial;
   Config := TPDVConfig.Create(AArquivoConfigPDV);
-  Config.Carregar;
+  { Carregar resolve o oci.dll/fbclient.dll (uPDV.Infra.VendorLib): pode regravar o .ini da loja e
+    põe a pasta no PATH do processo. Com vários POS entrando juntos, um de cada vez; e o PATH volta
+    ao que era, para não crescer a cada login (a pasta já entrou na carga feita ao iniciar). }
+  GLockConfig.Enter;
+  try
+    PathAntes := GetEnvironmentVariable('PATH');
+    try
+      Config.Carregar;
+    finally
+      SetEnvironmentVariable('PATH', PChar(PathAntes));
+    end;
+  finally
+    GLockConfig.Leave;
+  end;
   { O banco do terminal substitui o [Firebird] Banco do .ini; o resto (Oracle, NFC-e) é comum à loja. }
   Config.FbBanco := ABancoTerminal;
   { No servidor não há impressora: o DANFE vai em JSON para o POS imprimir. }
@@ -290,5 +311,11 @@ begin
     end;
   end;
 end;
+
+initialization
+  GLockConfig := TCriticalSection.Create;
+
+finalization
+  GLockConfig.Free;
 
 end.

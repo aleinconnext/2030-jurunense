@@ -77,6 +77,29 @@ Abra a pasta `smartpos/android` no Android Studio. Ele tem duas variantes (Build
 
 O endereço da API e o número de série ficam na tela **Configurar** do login.
 
+## Arquitetura com vários POS na loja
+
+A ideia é repetir o que já funciona hoje com vários caixas Windows. Cada POS é um caixa do 2030, e o servidor da loja faz o papel do PC de cada caixa.
+
+```
+POS 1 ─┐                          ┌─ CX801.GDB (PARAMETRO NUMCX 801) ─┐
+POS 2 ─┼─ Wi-Fi da loja ─ PDV2030Api ─┼─ CX802.GDB (PARAMETRO NUMCX 802) ─┼─ Oracle WinThor
+POS 3 ─┘   (HTTP, LAN)    (servidor)  └─ CX803.GDB (PARAMETRO NUMCX 803) ─┘   (quando online)
+```
+
+- **Um caixa por terminal.** O `[Terminais]` do `PDV2030Api.ini` liga o número de série do POS (o que o `getinfos` da Getnet devolve) a um GDB próprio. Cada GDB tem seu PARAMETRO (NUMCX, NUMCXFISCAL, PROXNUMAUX) e seu PCCAIXA no WinThor, igual a um caixa Windows. Os GDBs saem da mesma carga F5 de hoje.
+- **Sem colisão de numeração.** A API recusa iniciar se dois terminais apontarem para o mesmo GDB. Também recusa o login (409) se o mesmo NUMCX já estiver aberto em outro POS. A série da NFC-e é o NUMCXFISCAL de cada GDB: a `Serie` do `[NFCe]` do .ini é ignorada no servidor, porque é comum a todos os POS.
+- **Cadastro do terminal.** Um POS novo só entra depois que o suporte põe o número de série dele no `[Terminais]`. O número de série vem do aparelho, então não precisa de código de pareamento. Se depois quiser trocar o POS de caixa sem editar o .ini, dá para pôr uma tela de pareamento na API.
+- **Sessão por terminal.** Cada POS tem sua sessão, com conexões próprias ao GDB e ao Oracle. As requisições do mesmo POS rodam uma de cada vez, e os POS diferentes rodam em paralelo. Um login novo no mesmo POS derruba a sessão anterior.
+- **Envio ao WinThor.**
+  - Cada venda é gravada primeiro no GDB do caixa e enviada ao Oracle logo em seguida, com o mesmo código do PDV (`TServicoVendaBalcao`).
+  - Os números do Oracle (PROXNUMTRANS, PROXNUMCAR) são reservados com `SELECT ... FOR UPDATE` dentro da transação. Assim, dois POS enviando juntos esperam um pelo outro e não pegam o mesmo número, como já acontece com vários caixas Windows.
+  - O reenvio automático (o "W") roda no servidor a cada 5 minutos, um terminal de cada vez.
+- **Queda de rede.**
+  - *Internet ou WinThor fora:* o POS continua vendendo. A venda fica no GDB e a NFC-e sai pelo servidor (em contingência, se a SEFAZ estiver fora, como no PDV). O reenvio automático manda tudo quando o Oracle voltar.
+  - *Wi-Fi da loja ou o servidor fora:* o POS não vende, mas o caixa Windows segue funcionando. Por isso o servidor deve ficar num PC com nobreak e IP fixo, e o Wi-Fi precisa cobrir a área dos POS.
+- **DLLs.** A API usa o mesmo esquema do PDV (`fix/oracle-vendorlib-deploy`): Instant Client e fbclient.dll 32-bit na pasta do exe. O `compilar-api.bat` copia as DLLs do `bin\` do PDV.
+
 ## O que ainda falta
 
 - **Compilação:** nada foi compilado ainda. Este ambiente não tem Delphi nem o Android SDK. A primeira
