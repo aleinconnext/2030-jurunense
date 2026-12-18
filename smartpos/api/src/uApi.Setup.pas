@@ -225,7 +225,8 @@ begin
 end;
 
 function HtmlPaginaSetup(AConfig: TApiConfig): string;
-{ Painel SPA: login WinThor (rotina 551) + CRUD de caixas e QR. }
+{ Painel SPA: login WinThor (rotina 551) + CRUD de caixas e QR.
+  JS so com ASCII (sem template literal / acentos) para o dcc32 nao corromper o script. }
 var
   UrlJs: string;
   JsUrl: TJSONString;
@@ -239,113 +240,120 @@ begin
   Result :=
     '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"/>' +
     '<meta name="viewport" content="width=device-width,initial-scale=1"/>' +
-    '<title>PDV 2030 · Gestão de caixas POS</title><style>' +
+    '<title>PDV 2030 - Gestao de caixas POS</title><style>' +
     ':root{--azul:#0E32C8;--navy:#131D52;--verm:#FE3B1F;--fundo:#F4F6FB}' +
     '*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:var(--fundo);color:var(--navy)}' +
     'header{background:var(--azul);color:#fff;padding:16px 24px;display:flex;justify-content:space-between;align-items:center}' +
     'header h1{margin:0;font-size:1.25rem}header .sub{opacity:.85;font-size:13px}' +
     'main{max-width:1100px;margin:0 auto;padding:24px}' +
     '.card{background:#fff;border-radius:12px;padding:20px;box-shadow:0 4px 16px rgba(19,29,82,.08);margin-bottom:16px}' +
-    'label{display:block;font-size:13px;margin:10px 0 4px}input,select{width:100%;padding:10px;border:1px solid #c5cae0;border-radius:8px;font-size:15px}' +
+    'label{display:block;font-size:13px;margin:10px 0 4px}input{width:100%;padding:10px;border:1px solid #c5cae0;border-radius:8px;font-size:15px}' +
     'button{background:var(--azul);color:#fff;border:0;border-radius:8px;padding:10px 16px;font-weight:700;cursor:pointer;margin:4px 4px 4px 0}' +
     'button.sec{background:#e8ebf7;color:var(--navy)}button.danger{background:var(--verm)}button:disabled{opacity:.5}' +
-    'table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:10px 8px;border-bottom:1px solid #e8ebf7;text-align:left}' +
+    'table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:10px 8px;border-bottom:1px solid #e8ebf7;text-align:left;vertical-align:middle}' +
     '.badge{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700}' +
     '.b-ok{background:#dcfce7;color:#166534}.b-lib{background:#dbeafe;color:#1e40af}.b-blk{background:#fee2e2;color:#991b1b}' +
-    '.err{color:var(--verm);margin-top:8px}.row{display:flex;gap:12px;flex-wrap:wrap}.row>div{flex:1;min-width:140px}' +
+    '.err{color:var(--verm);margin-top:8px;min-height:1.2em}.row{display:flex;gap:12px;flex-wrap:wrap}.row>div{flex:1;min-width:140px}' +
     '#modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);align-items:center;justify-content:center;z-index:9}' +
-    '#modal .box{background:#fff;border-radius:12px;padding:20px;max-width:420px;width:92%;text-align:center}' +
+    '#modal.open{display:flex}#modal .box{background:#fff;border-radius:12px;padding:20px;max-width:420px;width:92%;text-align:center}' +
     '#modal svg{width:260px;height:260px;margin:12px auto;display:block}' +
     '.hide{display:none!important}#loginBox{max-width:380px;margin:48px auto}' +
     '</style></head><body>' +
-    '<header><div><h1>Gestão de caixas · smart POS</h1>' +
-    '<div class="sub">Servidor ' + EscHtml(AConfig.UrlPublica) + ' · requer permissão WinThor rotina 551</div></div>' +
+    '<header><div><h1>Gestao de caixas - smart POS</h1>' +
+    '<div class="sub">Servidor ' + EscHtml(AConfig.UrlPublica) + ' - rotina WinThor 551</div></div>' +
     '<div id="who" class="sub"></div></header><main>' +
     '<div id="loginBox" class="card"><h2>Entrar com WinThor</h2>' +
     '<p style="color:#5A5F7A;font-size:14px">Usuario e senha do WinThor (USUARIOBD). Precisa de acesso a rotina 551 na 530.</p>' +
-    '<form id="frmLogin">' +
-    '<label>Usuario</label><input id="usuario" name="usuario" autocomplete="username" required/>' +
-    '<label>Senha</label><input id="senha" name="senha" type="password" autocomplete="current-password" required/>' +
+    '<form id="frmLogin" action="#" method="post">' +
+    '<label for="usuario">Usuario</label><input id="usuario" name="usuario" autocomplete="username" required/>' +
+    '<label for="senha">Senha</label><input id="senha" name="senha" type="password" autocomplete="current-password" required/>' +
     '<div style="margin-top:14px"><button type="submit" id="btnLogin">Entrar</button></div>' +
     '<div class="err" id="loginErr"></div></form></div>' +
     '<div id="painel" class="hide">' +
     '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">' +
-    '<h2 style="margin:0">Caixas POS</h2><div><button id="btnNovo">Novo caixa</button><button class="sec" id="btnSair">Sair</button></div></div>' +
+    '<h2 style="margin:0">Caixas POS</h2><div><button type="button" id="btnNovo">Novo caixa</button>' +
+    '<button type="button" class="sec" id="btnSair">Sair</button></div></div>' +
     '<div id="formNovo" class="hide" style="margin-top:14px;border-top:1px solid #e8ebf7;padding-top:12px">' +
     '<div class="row"><div><label>NUMCAIXA</label><input id="nNum" type="number"/></div>' +
-    '<div><label>Série NFC-e</label><input id="nSerie" type="number"/></div>' +
+    '<div><label>Serie NFC-e</label><input id="nSerie" type="number"/></div>' +
     '<div><label>Filial</label><input id="nFilial" value="8"/></div>' +
-    '<div><label>Nome</label><input id="nNome" placeholder="Ex.: POS balcão 1"/></div></div>' +
+    '<div><label>Nome</label><input id="nNome" placeholder="Ex.: POS balcao 1"/></div></div>' +
     '<label><input id="nLib" type="checkbox" checked/> Liberado para ativar no POS</label>' +
-    '<div style="margin-top:8px"><button id="btnSalvarNovo">Cadastrar</button><button class="sec" id="btnCancelNovo">Cancelar</button></div>' +
+    '<div style="margin-top:8px"><button type="button" id="btnSalvarNovo">Cadastrar</button>' +
+    '<button type="button" class="sec" id="btnCancelNovo">Cancelar</button></div>' +
     '<div class="err" id="novoErr"></div></div>' +
     '<div style="overflow:auto;margin-top:12px"><table><thead><tr>' +
-    '<th>Caixa</th><th>Série</th><th>Filial</th><th>Nome</th><th>Status</th><th>Aparelho</th><th></th>' +
+    '<th>Caixa</th><th>Serie</th><th>Filial</th><th>Nome</th><th>Status</th><th>Aparelho</th><th></th>' +
     '</tr></thead><tbody id="tb"></tbody></table></div><div class="err" id="listaErr"></div></div></div>' +
     '</main><div id="modal"><div class="box"><h3 id="mTit"></h3><div id="mSvg"></div>' +
     '<p id="mTxt" style="font-size:11px;word-break:break-all;color:#5A5F7A"></p>' +
-    '<p style="font-size:13px">No POS: Configurar → Ler QR de configuração</p>' +
-    '<button class="sec" onclick="fecharModal()">Fechar</button> <button onclick="window.print()">Imprimir</button></div></div>' +
+    '<p style="font-size:13px">No POS: Configurar - Ler QR de configuracao</p>' +
+    '<button type="button" class="sec" id="btnFechaModal">Fechar</button> ' +
+    '<button type="button" id="btnPrint">Imprimir</button></div></div>' +
     '<script>' +
-    'const U=' + UrlJs + ';' +
-    'let tok=sessionStorage.getItem("setupTok")||"";' +
-    'async function api(m,p,b){const o={method:m,headers:{Accept:"application/json"}};' +
+    '(function(){' +
+    'var U=' + UrlJs + ';' +
+    'var tok=sessionStorage.getItem("setupTok")||"";' +
+    'function $(id){return document.getElementById(id);}' +
+    'function api(m,p,b){var o={method:m,headers:{Accept:"application/json"}};' +
     'if(tok)o.headers.Authorization="Bearer "+tok;' +
-    'if(b){o.headers["Content-Type"]="application/json";o.body=JSON.stringify(b)}' +
-    'const r=await fetch(p,o);const j=await r.json().catch(()=>({}));' +
-    'if(!r.ok)throw new Error(j.erro||("HTTP "+r.status));return j}' +
+    'if(b!==undefined){o.headers["Content-Type"]="application/json; charset=utf-8";o.body=JSON.stringify(b);}' +
+    'return fetch(p,o).then(function(r){return r.json().catch(function(){return {};}).then(function(j){' +
+    'if(!r.ok)throw new Error(j.erro||("HTTP "+r.status));return j;});});}' +
     'function badge(c){if(c.ativo)return ''<span class="badge b-ok">Ativo</span>'';' +
     'if(c.liberado)return ''<span class="badge b-lib">Liberado</span>'';' +
-    'return ''<span class="badge b-blk">Bloqueado</span>''}' +
-    'function fecharModal(){document.getElementById("modal").style.display="none"}' +
-    'async function mostrarQr(n){const c=await api("GET","/setup/caixa/"+n);' +
-    'document.getElementById("mTit").textContent=c.nome+" · caixa "+c.numcx;' +
-    'document.getElementById("mSvg").innerHTML=c.svg;document.getElementById("mTxt").textContent=c.texto;' +
-    'document.getElementById("modal").style.display="flex"}' +
-    'async function carregar(){const a=await api("GET","/setup/caixas");const tb=document.getElementById("tb");tb.innerHTML="";' +
-    '(a.caixas||[]).forEach(c=>{const tr=document.createElement("tr");' +
-    'tr.innerHTML=`<td><b>${c.numcx}</b></td><td>${c.numcxfiscal}</td><td>${c.codfilial}</td><td>${c.nome||""}</td>`+' +
-    '`<td>${badge(c)}</td><td>${c.serialVinculado||"—"}</td><td></td>`;' +
-    'const td=tr.lastChild;' +
-    'const bq=document.createElement("button");bq.textContent="QR";bq.onclick=()=>mostrarQr(c.numcx);' +
-    'const bl=document.createElement("button");bl.className="sec";bl.textContent=c.liberado?"Bloquear":"Liberar";' +
-    'bl.onclick=async()=>{await api("POST","/setup/caixas/"+c.numcx+(c.liberado?"/bloquear":"/liberar"));carregar()};' +
-    'const bd=document.createElement("button");bd.className="sec";bd.textContent="Desvincular";bd.disabled=!c.ativo;' +
-    'bd.onclick=async()=>{if(confirm("Desvincular aparelho?")){await api("POST","/setup/caixas/"+c.numcx+"/desvincular");carregar()}};' +
-    'const be=document.createElement("button");be.className="sec";be.textContent="Editar";' +
-    'be.onclick=async()=>{const nome=prompt("Nome",c.nome||"");if(nome===null)return;' +
-    'const serie=prompt("Série NFC-e",c.numcxfiscal);if(serie===null)return;' +
-    'const fil=prompt("Filial",c.codfilial);if(fil===null)return;' +
-    'await api("PUT","/setup/caixas/"+c.numcx,{nome,numcxfiscal:+serie,codfilial:fil});carregar()};' +
-    'const bx=document.createElement("button");bx.className="danger";bx.textContent="Excluir";bx.disabled=c.ativo;' +
-    'bx.onclick=async()=>{if(confirm("Excluir caixa "+c.numcx+"?")){await api("DELETE","/setup/caixas/"+c.numcx);carregar()}};' +
-    'td.append(bq,bl,bd,be,bx);tb.appendChild(tr)})}' +
-    'function painel(on,nome){document.getElementById("loginBox").classList.toggle("hide",on);' +
-    'document.getElementById("painel").classList.toggle("hide",!on);' +
-    'document.getElementById("who").textContent=on?(nome||""):""}' +
-    'async function doLogin(ev){if(ev)ev.preventDefault();' +
-    'const u=(document.getElementById("usuario").value||"").trim();' +
-    'const s=(document.getElementById("senha").value||"");' +
-    'const err=document.getElementById("loginErr");err.textContent="";' +
-    'const btn=document.getElementById("btnLogin");btn.disabled=true;' +
-    'try{const j=await api("POST","/setup/login",{usuario:u,senha:s});' +
+    'return ''<span class="badge b-blk">Bloqueado</span>'';}' +
+    'function fecharModal(){$("modal").className="";}' +
+    'function mostrarQr(n){api("GET","/setup/caixa/"+n).then(function(c){' +
+    '$("mTit").textContent=(c.nome||"")+" - caixa "+c.numcx;' +
+    '$("mSvg").innerHTML=c.svg||"";$("mTxt").textContent=c.texto||"";' +
+    '$("modal").className="open";}).catch(function(e){alert(e.message);});}' +
+    'function cel(tr,html){var td=document.createElement("td");td.innerHTML=html;tr.appendChild(td);return td;}' +
+    'function btn(txt,cls,fn,dis){var b=document.createElement("button");b.type="button";b.textContent=txt;' +
+    'if(cls)b.className=cls;b.disabled=!!dis;b.onclick=fn;return b;}' +
+    'function carregar(){return api("GET","/setup/caixas").then(function(a){' +
+    'var tb=$("tb");tb.innerHTML="";$("listaErr").textContent="";' +
+    '(a.caixas||[]).forEach(function(c){var tr=document.createElement("tr");' +
+    'cel(tr,"<b>"+c.numcx+"</b>");cel(tr,String(c.numcxfiscal));cel(tr,c.codfilial||"");' +
+    'cel(tr,c.nome||"");cel(tr,badge(c));cel(tr,c.serialVinculado||"-");' +
+    'var td=cel(tr,"");' +
+    'td.appendChild(btn("QR","",function(){mostrarQr(c.numcx);}));' +
+    'td.appendChild(btn(c.liberado?"Bloquear":"Liberar","sec",function(){' +
+    'api("POST","/setup/caixas/"+c.numcx+(c.liberado?"/bloquear":"/liberar")).then(carregar).catch(function(e){alert(e.message);});}));' +
+    'td.appendChild(btn("Desvincular","sec",function(){' +
+    'if(!confirm("Desvincular aparelho?"))return;' +
+    'api("POST","/setup/caixas/"+c.numcx+"/desvincular").then(carregar).catch(function(e){alert(e.message);});},!c.ativo));' +
+    'td.appendChild(btn("Editar","sec",function(){' +
+    'var nome=prompt("Nome",c.nome||"");if(nome===null)return;' +
+    'var serie=prompt("Serie NFC-e",String(c.numcxfiscal));if(serie===null)return;' +
+    'var fil=prompt("Filial",c.codfilial||"");if(fil===null)return;' +
+    'api("PUT","/setup/caixas/"+c.numcx,{nome:nome,numcxfiscal:+serie,codfilial:fil}).then(carregar).catch(function(e){alert(e.message);});}));' +
+    'td.appendChild(btn("Excluir","danger",function(){' +
+    'if(!confirm("Excluir caixa "+c.numcx+"?"))return;' +
+    'api("DELETE","/setup/caixas/"+c.numcx).then(carregar).catch(function(e){alert(e.message);});},c.ativo));' +
+    'tb.appendChild(tr);});});}' +
+    'function painel(on,nome){$("loginBox").classList.toggle("hide",on);$("painel").classList.toggle("hide",!on);' +
+    '$("who").textContent=on?(nome||""):"";}' +
+    'function doLogin(ev){if(ev&&ev.preventDefault)ev.preventDefault();' +
+    'var u=($("usuario").value||"").trim();var s=$("senha").value||"";' +
+    'var err=$("loginErr");err.textContent="";var b=$("btnLogin");b.disabled=true;' +
+    'api("POST","/setup/login",{usuario:u,senha:s}).then(function(j){' +
     'tok=j.token;sessionStorage.setItem("setupTok",tok);' +
-    'painel(true,(j.nome||u)+" · mat. "+j.matricula);await carregar()}' +
-    'catch(e){err.textContent=e.message||String(e)}finally{btn.disabled=false}}' +
-    'document.getElementById("frmLogin").addEventListener("submit",doLogin);' +
-    'document.getElementById("btnSair").onclick=()=>{tok="";sessionStorage.removeItem("setupTok");painel(false)}' +
-    'document.getElementById("btnNovo").onclick=()=>document.getElementById("formNovo").classList.remove("hide");' +
-    'document.getElementById("btnCancelNovo").onclick=()=>document.getElementById("formNovo").classList.add("hide");' +
-    'document.getElementById("btnSalvarNovo").onclick=async()=>{' +
-    'const ne=document.getElementById("novoErr");ne.textContent="";' +
-    'try{await api("POST","/setup/caixas",{numcx:+document.getElementById("nNum").value,' +
-    'numcxfiscal:+document.getElementById("nSerie").value,' +
-    'codfilial:document.getElementById("nFilial").value,' +
-    'nome:document.getElementById("nNome").value,' +
-    'liberado:document.getElementById("nLib").checked});' +
-    'document.getElementById("formNovo").classList.add("hide");carregar()}' +
-    'catch(e){ne.textContent=e.message}}' +
-    'if(tok){painel(true,"Sessao");carregar().catch(()=>{tok="";sessionStorage.removeItem("setupTok");painel(false)})}' +
+    'painel(true,(j.nome||u)+" - mat. "+j.matricula);return carregar();' +
+    '}).catch(function(e){err.textContent=e.message||String(e);}).then(function(){b.disabled=false;});' +
+    'return false;}' +
+    '$("frmLogin").onsubmit=doLogin;' +
+    '$("btnFechaModal").onclick=fecharModal;$("btnPrint").onclick=function(){window.print();};' +
+    '$("btnSair").onclick=function(){tok="";sessionStorage.removeItem("setupTok");painel(false);};' +
+    '$("btnNovo").onclick=function(){$("formNovo").classList.remove("hide");};' +
+    '$("btnCancelNovo").onclick=function(){$("formNovo").classList.add("hide");};' +
+    '$("btnSalvarNovo").onclick=function(){$("novoErr").textContent="";' +
+    'api("POST","/setup/caixas",{numcx:+$("nNum").value,numcxfiscal:+$("nSerie").value,' +
+    'codfilial:$("nFilial").value,nome:$("nNome").value,liberado:$("nLib").checked})' +
+    '.then(function(){$("formNovo").classList.add("hide");return carregar();})' +
+    '.catch(function(e){$("novoErr").textContent=e.message;});};' +
+    'if(tok){painel(true,"Sessao");carregar().catch(function(){tok="";sessionStorage.removeItem("setupTok");painel(false);});}' +
+    '})();' +
     '</script></body></html>';
 end;
 
