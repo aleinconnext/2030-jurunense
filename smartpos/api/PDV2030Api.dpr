@@ -20,38 +20,43 @@ uses
   uPDV.Repo.Operador in '..\..\src\repositorios\uPDV.Repo.Operador.pas',
   uPDV.Repo.Cadastros in '..\..\src\repositorios\uPDV.Repo.Cadastros.pas',
   uPDV.Repo.Caixa in '..\..\src\repositorios\uPDV.Repo.Caixa.pas',
-  uPDV.Repo.Produtos in '..\..\src\repositorios\uPDV.Repo.Produtos.pas',
   uPDV.Repo.VendaLocal in '..\..\src\repositorios\uPDV.Repo.VendaLocal.pas',
   uPDV.Repo.VendaWinThor in '..\..\src\repositorios\uPDV.Repo.VendaWinThor.pas',
   uPDV.Repo.VendaAssistida in '..\..\src\repositorios\uPDV.Repo.VendaAssistida.pas',
   uPDV.Repo.PedidoVA in '..\..\src\repositorios\uPDV.Repo.PedidoVA.pas',
   uPDV.Repo.Importacao in '..\..\src\repositorios\uPDV.Repo.Importacao.pas',
   uPDV.Repo.Exportacao in '..\..\src\repositorios\uPDV.Repo.Exportacao.pas',
-  uPDV.Servico.Login in '..\..\src\servicos\uPDV.Servico.Login.pas',
-  uPDV.Servico.VendaBalcao in '..\..\src\servicos\uPDV.Servico.VendaBalcao.pas',
   uPDV.Servico.VendaAssistida in '..\..\src\servicos\uPDV.Servico.VendaAssistida.pas',
-  uPDV.Servico.NFCe in '..\..\src\servicos\uPDV.Servico.NFCe.pas',
   uPDV.Servico.PaymentHub in '..\..\src\servicos\uPDV.Servico.PaymentHub.pas',
-  uPDV.UI.Danfe in '..\..\src\ui\uPDV.UI.Danfe.pas',
   uApi.Config in 'src\uApi.Config.pas',
-  uApi.Sessoes in 'src\uApi.Sessoes.pas',
+  uApi.Json in 'src\uApi.Json.pas',
+  uApi.Seguranca in 'src\uApi.Seguranca.pas',
+  uApi.Passagem in 'src\uApi.Passagem.pas',
+  uApi.Carga in 'src\uApi.Carga.pas',
   uApi.Danfe in 'src\uApi.Danfe.pas',
-  uApi.Espelho in 'src\uApi.Espelho.pas',
   uApi.Contingencia in 'src\uApi.Contingencia.pas',
+  uApi.Eventos in 'src\uApi.Eventos.pas',
   uApi.Rotas in 'src\uApi.Rotas.pas';
 
-{ uPDV.UI.Danfe entra só porque TServicoVendaBalcao a referencia; com ImprimirDANFE = N (forçado em
-  TSessaoTerminal) ela nunca é chamada no servidor. }
+{ O servidor não tem banco nem sessão: cada smart POS é um caixa com o próprio SQLite. Aqui ficam só o
+  pool de conexões Oracle e os bancos de passagem em memória (uApi.Passagem), um por requisição. }
 
 var
-  Limpeza: TThread;
+  CfgPDV: TPDVConfig;
+  CfgApi: TApiConfig;
 
 begin
   ReportMemoryLeaksOnShutdown := DebugHook <> 0;
-  { Como no PDV (fix/oracle-vendorlib-deploy): oci.dll, Instant Client e fbclient.dll 32-bit ficam na
-    pasta do PDV2030Api.exe. O compilar-api.bat copia do bin\ do PDV. }
+  { Como no PDV (fix/oracle-vendorlib-deploy): oci.dll e o Instant Client ficam na pasta do
+    PDV2030Api.exe. O compilar-api.bat copia do bin\ do PDV. }
   PrepararPastaDllsDoExe;
   try
+    CfgApi := TApiConfig.CarregarPadrao;
+    CfgPDV := TPDVConfig.Create(CfgApi.ConfigPDV);
+    CfgPDV.Carregar;
+    { A API nunca imprime: o DANFE sai na impressora do POS. }
+    CfgPDV.NFCe.ImprimirDANFE := False;
+    IniciarPassagem(CfgPDV, CfgApi);
     RegistrarRotas;
   except
     on E: Exception do
@@ -62,31 +67,9 @@ begin
     end;
   end;
 
-  { A cada 5 minutos: reenvia ao WinThor o que ficou off-line (um terminal por vez) e descarta
-    sessões paradas há mais de 12 h. Os dois na mesma thread, nessa ordem, para uma sessão não ser
-    liberada no meio do reenvio. }
-  Limpeza := TThread.CreateAnonymousThread(
-    procedure
-    begin
-      while True do
-      begin
-        Sleep(5 * 60 * 1000);
-        try
-          ReenviarNotasPendentes;
-        except
-        end;
-        try
-          ExpirarSessoes;
-        except
-        end;
-      end;
-    end);
-  Limpeza.FreeOnTerminate := True;
-  Limpeza.Start;
-
   THorse.Listen(PortaServidor,
     procedure
     begin
-      Writeln(Format('PDV2030 API smart POS ouvindo na porta %d. Ctrl+C para sair.', [PortaServidor]));
+      Writeln(Format('PDV2030 API smart POS (ponte, sem banco) na porta %d. Ctrl+C para sair.', [PortaServidor]));
     end);
 end.

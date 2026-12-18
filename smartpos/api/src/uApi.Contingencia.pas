@@ -1,6 +1,11 @@
 ﻿unit uApi.Contingencia;
 
-(* NFC-e em contingência off-line (tpEmis 9) emitida no smart POS.
+(* NFC-e emitida e assinada no smart POS: o servidor só fala com a SEFAZ.
+
+   On-line o POS assina a nota normal (tpEmis 1) e o servidor transmite (/nfce/autorizar). Se a SEFAZ
+   não responder, o POS emite a mesma venda em contingência off-line (tpEmis 9), imprime e manda depois.
+   Antes de transmitir uma contingência, o servidor consulta a chave normal que não teve resposta e, se
+   ela foi autorizada mesmo assim, cancela essa chave (não pode haver duas notas da mesma venda).
 
    O POS monta, assina (certificado A1 da rotina 535, guardado no Android Keystore) e imprime a NFC-e
    sozinho quando não alcança o servidor. Quando a rede volta, ele manda o XML assinado e o servidor
@@ -19,7 +24,7 @@ uses
   System.SysUtils, System.Classes, System.IOUtils, System.JSON, System.NetEncoding, System.DateUtils,
   uPDV.Config, uPDV.Tipos, uPDV.Venda,
   ACBrBase, ACBrDFe, ACBrNFe, ACBrDFeSSL, ACBrDFeUtil, ACBrDFe.Conversao,
-  ACBrUtil.Strings, ACBrUtil.Base, ACBrNFeNotasFiscais, pcnConversaoNFe;
+  ACBrUtil.Strings, ACBrUtil.Base, ACBrNFeNotasFiscais, ACBrNFe.Classes, pcnConversaoNFe;
 
 { Dados fiscais que o POS precisa para emitir em contingência: emitente, ambiente, série, CSC,
   certificado (PFX em base64 + senha), URLs da SEFAZ e um caso de teste do QR Code calculado pelo ACBr
@@ -30,6 +35,31 @@ function ContextoFiscalJson(AConfig: TPDVConfig; const AContexto: TContextoPDV):
 function TransmitirContingencia(AConfig: TPDVConfig; const AContexto: TContextoPDV;
   const AXml: string): TResultadoNFCe;
 function AmbienteNFCe(AConfig: TPDVConfig; const AContexto: TContextoPDV): TACBrTipoAmbiente;
+
+type
+  { Resposta da SEFAZ. Comunicou = a SEFAZ respondeu (autorizou ou rejeitou); False = sem resposta
+    (rede, timeout, SEFAZ fora): só nesse caso o POS pode ir para a contingência. }
+  TRetornoSefaz = record
+    Comunicou: Boolean;
+    Autorizada: Boolean;
+    Cancelada: Boolean;
+    CStat: Integer;
+    XMotivo: string;
+    Chave: string;
+    Protocolo: string;
+    TpEmis: string;
+    QRCode: string;
+    function ToJSON: TJSONObject;
+    function ComoResultado: TResultadoNFCe;
+  end;
+
+{ Transmite o XML assinado pelo POS como está (tpEmis 1 ou 9). }
+function TransmitirXml(AConfig: TPDVConfig; const AContexto: TContextoPDV; const AXml: string): TRetornoSefaz;
+{ NFeConsultaProtocolo da chave. 100/150 autorizada; 101/151/155 cancelada; 217 não consta. }
+function ConsultarChave(AConfig: TPDVConfig; const AContexto: TContextoPDV; const AChave: string): TRetornoSefaz;
+{ Evento de cancelamento (110111). 135/155 = registrado. }
+function CancelarChave(AConfig: TPDVConfig; const AContexto: TContextoPDV;
+  const AChave, AProtocolo, AJustificativa: string): TRetornoSefaz;
 
 implementation
 
@@ -305,6 +335,180 @@ begin
         Result.Mensagem := 'Falha na transmissão da NFC-e em contingência: ' + E.Message;
       end;
     end;
+  finally
+    NFe.Free;
+  end;
+end;
+
+{ TRetornoSefaz }
+
+function TRetornoSefaz.ToJSON: TJSONObject;
+begin
+  Result := TJSONObject.Create;
+  Result.AddPair('comunicou', TJSONBool.Create(Comunicou));
+  Result.AddPair('autorizada', TJSONBool.Create(Autorizada));
+  Result.AddPair('cancelada', TJSONBool.Create(Cancelada));
+  Result.AddPair('cStat', TJSONNumber.Create(CStat));
+  Result.AddPair('xMotivo', XMotivo);
+  Result.AddPair('chave', Chave);
+  Result.AddPair('protocolo', Protocolo);
+  Result.AddPair('tpEmis', TpEmis);
+end;
+
+function TRetornoSefaz.ComoResultado: TResultadoNFCe;
+begin
+  Result := Default(TResultadoNFCe);
+  Result.TentouEmitir := True;
+  Result.Autorizada := Autorizada;
+  Result.Contingencia := TpEmis = '9';
+  Result.Chave := Chave;
+  Result.Protocolo := Protocolo;
+  Result.QRCode := QRCode;
+  Result.TipoEmissao := TpEmis;
+  if Autorizada then
+    Result.Situacao := '100'
+  else if Result.Contingencia then
+    Result.Situacao := 'CONT'
+  else
+    Result.Situacao := IntToStr(CStat);
+  Result.Mensagem := Format('cStat=%d %s', [CStat, XMotivo]);
+end;
+
+function TransmitirXml(AConfig: TPDVConfig; const AContexto: TContextoPDV; const AXml: string): TRetornoSefaz;
+var
+  NFe: TACBrNFe;
+  Nota: NotaFiscal;
+begin
+  Result := Default(TRetornoSefaz);
+  NFe := TACBrNFe.Create(nil);
+  try
+    ConfigurarNFe(NFe, AConfig, AContexto, True);
+    NFe.NotasFiscais.Clear;
+    NFe.NotasFiscais.LoadFromString(AXml);
+    if NFe.NotasFiscais.Count = 0 then
+      raise EArgumentException.Create('XML da NFC-e inválido.');
+    Nota := NFe.NotasFiscais.Items[0];
+    Result.Chave := OnlyNumber(Nota.NFe.infNFe.ID);
+    Result.QRCode := Nota.NFe.infNFeSupl.qrCode;
+    Result.TpEmis := TpEmisToStr(Nota.NFe.Ide.tpEmis);
+    if Result.TpEmis = '1' then
+      NFe.Configuracoes.Geral.FormaEmissao := teNormal;
+    try
+      { O XML carregado já está assinado pelo POS; Envia manda ele como está. }
+      NFe.WebServices.Envia(1, True);
+    except
+      on E: Exception do
+        Result.XMotivo := E.Message;
+    end;
+    Result.CStat := Nota.NFe.procNFe.cStat;
+    if Result.CStat = 0 then
+      Result.CStat := NFe.WebServices.Retorno.cStat;
+    if (Result.CStat = 0) or (Result.CStat = 103) or (Result.CStat = 104) then
+      if NFe.WebServices.Enviar.cStat > 0 then
+        Result.CStat := NFe.WebServices.Enviar.cStat;
+    Result.Comunicou := Result.CStat > 0;
+    Result.Protocolo := Nota.NFe.procNFe.nProt;
+    if Result.Protocolo = '' then
+      Result.Protocolo := NFe.WebServices.Enviar.Protocolo;
+    { 204 = duplicidade: a SEFAZ já tem esta chave (um envio anterior caiu antes da resposta). }
+    Result.Autorizada := Nota.Confirmada or (Result.CStat in [100, 150, 204]);
+    if Result.Autorizada and (Result.CStat = 204) then
+    begin
+      Result.CStat := 100;
+      if Result.Protocolo = '' then
+        Result.Protocolo := ConsultarChave(AConfig, AContexto, Result.Chave).Protocolo;
+    end;
+    if Result.XMotivo = '' then
+      Result.XMotivo := Nota.NFe.procNFe.xMotivo;
+    if Result.XMotivo = '' then
+      Result.XMotivo := NFe.WebServices.Enviar.xMotivo;
+    if Result.Autorizada then
+      Nota.GravarXML;
+  finally
+    NFe.Free;
+  end;
+end;
+
+function ConsultarChave(AConfig: TPDVConfig; const AContexto: TContextoPDV; const AChave: string): TRetornoSefaz;
+var
+  NFe: TACBrNFe;
+begin
+  Result := Default(TRetornoSefaz);
+  Result.Chave := OnlyNumber(AChave);
+  NFe := TACBrNFe.Create(nil);
+  try
+    ConfigurarNFe(NFe, AConfig, AContexto, True);
+    NFe.Configuracoes.Geral.FormaEmissao := teNormal;
+    try
+      NFe.WebServices.Consulta.NFeChave := Result.Chave;
+      NFe.WebServices.Consulta.Executar;
+      Result.CStat := NFe.WebServices.Consulta.cStat;
+      Result.XMotivo := NFe.WebServices.Consulta.XMotivo;
+      Result.Protocolo := NFe.WebServices.Consulta.Protocolo;
+    except
+      on E: Exception do
+      begin
+        Result.CStat := NFe.WebServices.Consulta.cStat;
+        Result.XMotivo := E.Message;
+      end;
+    end;
+    Result.Comunicou := Result.CStat > 0;
+    Result.Autorizada := Result.CStat in [100, 150];
+    Result.Cancelada := Result.CStat in [101, 151, 155];
+  finally
+    NFe.Free;
+  end;
+end;
+
+function CancelarChave(AConfig: TPDVConfig; const AContexto: TContextoPDV;
+  const AChave, AProtocolo, AJustificativa: string): TRetornoSefaz;
+var
+  NFe: TACBrNFe;
+  Just: string;
+begin
+  Result := Default(TRetornoSefaz);
+  Result.Chave := OnlyNumber(AChave);
+  Just := Trim(AJustificativa);
+  if Length(Just) < 15 then
+    Just := 'Cancelamento solicitado pelo PDV ' + Just;
+  NFe := TACBrNFe.Create(nil);
+  try
+    ConfigurarNFe(NFe, AConfig, AContexto, True);
+    NFe.Configuracoes.Geral.FormaEmissao := teNormal;
+    try
+      NFe.EventoNFe.Evento.Clear;
+      with NFe.EventoNFe.Evento.New do
+      begin
+        InfEvento.chNFe := Result.Chave;
+        InfEvento.CNPJ := SoNumeros(AContexto.Parametros.CpfCnpj);
+        InfEvento.dhEvento := Now;
+        InfEvento.tpEvento := teCancelamento;
+        InfEvento.detEvento.xJust := Copy(Just, 1, 255);
+        InfEvento.detEvento.nProt := Trim(AProtocolo);
+      end;
+      NFe.EnviarEvento(1);
+      if NFe.WebServices.EnvEvento.EventoRetorno.retEvento.Count > 0 then
+      begin
+        Result.CStat := NFe.WebServices.EnvEvento.EventoRetorno.retEvento.Items[0].RetInfEvento.cStat;
+        Result.XMotivo := NFe.WebServices.EnvEvento.EventoRetorno.retEvento.Items[0].RetInfEvento.xMotivo;
+        Result.Protocolo := NFe.WebServices.EnvEvento.EventoRetorno.retEvento.Items[0].RetInfEvento.nProt;
+      end
+      else
+      begin
+        Result.CStat := NFe.WebServices.EnvEvento.cStat;
+        Result.XMotivo := NFe.WebServices.EnvEvento.xMotivo;
+      end;
+    except
+      on E: Exception do
+      begin
+        if Result.CStat = 0 then
+          Result.CStat := NFe.WebServices.EnvEvento.cStat;
+        Result.XMotivo := E.Message;
+      end;
+    end;
+    Result.Comunicou := Result.CStat > 0;
+    { 135 registrado; 155 fora do prazo, mas registrado; 573 duplicidade de evento = já cancelada. }
+    Result.Cancelada := Result.CStat in [135, 155, 573];
   finally
     NFe.Free;
   end;

@@ -1,20 +1,40 @@
 ; Copie para PDV2030Api.ini (mesma pasta do PDV2030Api.exe) e ajuste. Não versione o .ini real.
+;
+; O servidor não tem banco: é só a ponte entre os smart POS e o WinThor (Oracle), a SEFAZ e o Payment Hub.
+; Cada POS é um caixa completo, com o próprio SQLite (vendas, numeração da NFC-e, login do operador).
 
 [Servidor]
 Porta=9000
 ; .ini do PDV com [Oracle], [NFCe], [WinThor] e [PDV] (mesmo formato do config/PDV2030.ini.example).
-; O [Firebird] Banco desse arquivo é trocado pelo banco de cada terminal abaixo.
+; O [Firebird] desse arquivo é ignorado.
 ConfigPDV=C:\PDV2030Api\PDV2030.ini
+; Texto longo e aleatório (16 caracteres ou mais) para assinar o token dos aparelhos.
+; Trocar este texto obriga todos os POS a se registrarem de novo.
+Segredo=troque-por-um-texto-longo-e-aleatorio
+; Chave que o técnico digita no POS ao registrar o aparelho (vazio = não pede).
+ChaveRegistro=
+; Conexões Oracle no pool. Cada requisição usa uma e devolve; com todas ocupadas, espera até 60 s.
+ConexoesOracle=10
 
 [Cobrancas]
-; CODCOB (tabela COBRANCA do caixa) de cada forma de pagamento do POS
+; CODCOB (COBRANCA / PCCOB) de cada forma de pagamento do POS
 Dinheiro=D
 Credito=CAR
 Debito=CAR
 Voucher=TK
 Pix=PIX
 
+[ParametroCaixa]
+; Colunas do PARAMETRO que no caixa Windows vêm do GDB instalado, e não do WinThor. Valem para todos os POS.
+; O resto do PARAMETRO sai do PCFILIAL/PARAMFILIAL e da rotina 535, como no F5.
+TIPOIMP=E
+CODBANCO=
+SENHASANGSUPR=S
+VALORMAIORSANGRIA=0
+
 [Terminais]
-; número de série do smart POS = banco Firebird daquele caixa (um GDB por terminal, PARAMETRO.NUMCX próprio)
-; O app mostra o número de série na tela de login (vem do getinfos da Getnet).
-SIMULADOR-01=C:\PDV2030Api\database\CX803.GDB
+; número de série do POS = NUMCAIXA;NUMCXFISCAL;CODFILIAL
+; NUMCAIXA: a linha do PCCAIXA deste POS no WinThor (um caixa por POS, flags de carga próprios).
+; NUMCXFISCAL: a série da NFC-e deste POS. Não repita caixa nem série: o servidor não inicia.
+; O app mostra o número de série na tela de configuração (getinfos da Getnet).
+SIMULADOR-01=801;801;1
