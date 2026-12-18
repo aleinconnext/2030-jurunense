@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A API do PDV roda no servidor da loja, na rede interna, em http. Para produção, prefira https com
+     certificado da loja e tire o cleartextTrafficPermitted. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
