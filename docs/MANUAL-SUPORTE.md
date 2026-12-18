@@ -75,7 +75,7 @@ Abra o `.ini` e preencha as seções abaixo. Modelo completo: `config/PDV2030.in
 | `Porta` | `3050` |
 | `Banco` | Caminho absoluto do `.GDB` |
 | `Usuario` / `Senha` | Em geral `SYSDBA` + senha do Firebird |
-| `VendorLib` | `...\Firebird_2_5\bin\fbclient.dll` (**32-bit**) |
+| `VendorLib` | Sempre `fbclient.dll` na **mesma pasta do `.exe`** (32-bit) |
 
 #### `[Oracle]` — WinThor
 
@@ -83,7 +83,7 @@ Abra o `.ini` e preencha as seções abaixo. Modelo completo: `config/PDV2030.in
 |-------|-----------------|
 | `Banco` | EZConnect: `host:porta/serviço` (ex. `10.1.1.241:1521/BDTESTE`) |
 | `Usuario` / `Senha` | Usuário do WinThor (homolog: owner **TESTE**) |
-| `VendorLib` | Caminho do `oci.dll` **32-bit** |
+| `VendorLib` | Sempre `oci.dll` na **mesma pasta do `.exe`** (Instant Client **32-bit** + dependências, ex. `oraociei19.dll`). Client **64-bit** não serve. |
 
 #### `[PDV]`
 
@@ -227,6 +227,8 @@ Extensão Jurunense: no mesmo dia, sem flag pendente, o F5 pergunta se força ca
 - Vendas gravam só no Firebird (`JAVALIDOU` não marcado).  
 - Com rede de volta: **W** (Valida notas) → depois **F5** se precisar exportar sangria/meios.  
 - Não apague o GDB sem backup: é a fonte das vendas pendentes.
+
+**OFF-LINE ao copiar só o `.exe` ou só o `oci.dll`:** precisa do Instant Client **completo** (`oci.dll` **e** `oraociei19.dll` ~190 MB + `orannzsbb19.dll` + VC++ x86). Use `tools\preparar-bin-deploy.ps1` e copie a pasta `bin` inteira (ou `bin\instantclient`). Client Oracle 64-bit **não** substitui. Clique no OFF-LINE para o diagnóstico.
 
 ### 5.3 Venda não sobe ao WinThor
 

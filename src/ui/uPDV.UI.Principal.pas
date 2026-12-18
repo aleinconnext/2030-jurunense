@@ -269,6 +269,7 @@ type
     FConexoes: TConexoes;
     FContexto: TContextoPDV;
     FAbrindoVA: Boolean;
+    FAvisouOracleOffline: Boolean;
     FCadastros: TRepoCadastros;
     FProdutos: TRepoProdutos;
     FPlanos: TPlanosPagto;
@@ -313,6 +314,7 @@ type
     procedure ProdutosConfirmados1Click(Sender: TObject);
     procedure Preparar(AConfig: TPDVConfig; AConexoes: TConexoes; const AContexto: TContextoPDV);
     procedure AtualizarStatus;
+    procedure AvisarOracleOfflineSePreciso;
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure FormKeyPress(Sender: TObject; var Key: Char);
     procedure AvisarIndisponivel(const ATecla, AFuncao: string);
@@ -416,6 +418,7 @@ begin
   CarregarDados;
   NovaVenda;
   AtualizarStatus;
+  AvisarOracleOfflineSePreciso;
 end;
 
 destructor TFrmPrincipal.Destroy;
@@ -1044,6 +1047,22 @@ begin
     Panel3.Color := JURU_VERMELHO;
 end;
 
+procedure TFrmPrincipal.AvisarOracleOfflineSePreciso;
+begin
+  if FAvisouOracleOffline then
+    Exit;
+  if FConexoes.WinThorDisponivel then
+    Exit;
+  FAvisouOracleOffline := True;
+  MessageDlg(
+    'O caixa está OFF-LINE (sem conexão com o WinThor/Oracle).'#13#13 +
+    FConexoes.DiagnosticoOracle + #13#13 +
+    'O PDV é Win32 e usa só as DLLs na pasta do executável (oci.dll + dependências).'#13 +
+    'Copie o Instant Client Oracle 32-bit para a mesma pasta do PDV2030.exe.'#13#13 +
+    'Clique no indicador OFF-LINE ou use "Reconectar no Oracle" para tentar de novo.',
+    mtWarning, [mbOK], 0);
+end;
+
 procedure TFrmPrincipal.AvisarIndisponivel(const ATecla, AFuncao: string);
 begin
   MessageDlg(Format('%s - %s'#13#10'Função do 2030 ainda não disponível nesta versão do PDV.',
@@ -1491,11 +1510,14 @@ begin
   try
     try
       FConexoes.ConectarWinThor;
+      MessageDlg('Conexão com o Oracle restabelecida (ON-LINE).', mtInformation, [mbOK], 0);
     except
       on E: Exception do
       begin
         Screen.Cursor := crDefault;
-        MessageDlg('Não foi possível conectar no banco de dados principal:'#13#10 + E.Message,
+        MessageDlg(
+          'Não foi possível conectar no banco de dados principal:'#13#13 +
+          E.Message + #13#13 + FConexoes.DiagnosticoOracle,
           mtWarning, [mbOK], 0);
       end;
     end;
