@@ -30,7 +30,7 @@ jobs:
         run: |
           chmod +x gradlew
           set -o pipefail
-          ./gradlew --no-daemon --stacktrace assembleSimuladoDebug 2>&1 | tee build.log
+          ./gradlew --no-daemon --stacktrace --continue testSimuladoDebugUnitTest assembleSimuladoDebug 2>&1 | tee build.log
       - name: Publicar na release smartpos-apk
         if: always()
         env:

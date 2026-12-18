@@ -65,6 +65,11 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // QR Code da NFC-e em contingência, desenhado no próprio POS (puro Java).
+    implementation("com.google.zxing:core:3.5.3")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 
     // Biblioteca PosDigital da Getnet (impressora e câmera). Baixe no portal de desenvolvedores da Getnet
     // e copie para app/libs (ex.: libposdigital-1.8.1-13-release.aar). Não versionar.
