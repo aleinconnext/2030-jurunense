@@ -37,6 +37,7 @@ uses
   uApi.Contingencia in 'src\uApi.Contingencia.pas',
   uApi.Eventos in 'src\uApi.Eventos.pas',
   uApi.Setup in 'src\uApi.Setup.pas',
+  uApi.SetupAuth in 'src\uApi.SetupAuth.pas',
   uApi.Rotas in 'src\uApi.Rotas.pas';
 
 { O servidor não tem banco nem sessão: cada smart POS é um caixa com o próprio SQLite. Aqui ficam só o

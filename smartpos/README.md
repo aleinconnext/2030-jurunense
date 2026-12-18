@@ -116,8 +116,10 @@ No `PDV2030Api.ini`: `[Servidor] ConfigPDV` e `UrlPublica` (IP da loja no QR), `
 os caixas do WinThor (NUMCAIXA;NUMCXFISCAL;CODFILIAL), `[Cobrancas]` e `[ParametroCaixa]`. `[Terminais]`
 fica opcional (vínculo fixo); com QR o vínculo vai para `PDV2030Api.vinculos.json`.
 
-Rode `bin\PDV2030Api.exe` e teste `GET http://localhost:9000/status`. Abra **`http://IP:9000/setup`**
-para ver/imprimir o QR de cada caixa.
+Rode `bin\PDV2030Api.exe` e teste `GET http://localhost:9000/status`. Abra **`http://IP:9000/setup`**:
+login com usuário/senha do WinThor (permissão na **rotina 551** via rotina 530 / `PCCONTRO`), cadastre
+caixas, liberar/bloquear, desvincular aparelho e mostre o QR para o POS ativar só lendo o código.
+Persistência: `PDV2030Api.caixas.json` e `PDV2030Api.vinculos.json`.
 
 ### App Android (`smartpos/android`)
 

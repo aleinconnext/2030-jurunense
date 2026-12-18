@@ -3,8 +3,10 @@
 ; O servidor não tem banco: é só a ponte entre os smart POS e o WinThor (Oracle), a SEFAZ e o Payment Hub.
 ; Cada POS é um caixa completo, com o próprio SQLite (vendas, numeração da NFC-e, login do operador).
 ;
-; Provisionamento: abra http://IP:9000/setup, mostre o QR do caixa no POS (Configurar → Ler QR).
-; O vínculo serial→caixa fica em PDV2030Api.vinculos.json (gerado automaticamente).
+; Painel http://IP:9000/setup — login WinThor com permissão na rotina 551 (PCCONTRO / rotina 530).
+; Cadastro, liberar/bloquear, QR e desvínculo do POS. Arquivos gerados:
+;   PDV2030Api.caixas.json    cadastro dos caixas (liberado/bloqueado)
+;   PDV2030Api.vinculos.json  serial do aparelho → caixa
 
 [Servidor]
 Porta=9000

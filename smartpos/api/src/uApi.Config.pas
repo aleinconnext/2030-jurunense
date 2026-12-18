@@ -14,7 +14,7 @@
   ConexoesOracle=10
 
   [Caixas]
-  ; Caixas que podem ser provisionados pelo QR em /setup (NUMCAIXA;NUMCXFISCAL;CODFILIAL)
+  ; Semente inicial (NUMCAIXA;NUMCXFISCAL;CODFILIAL). Depois o painel /setup grava em .caixas.json.
   801=801;801;8
 
   [Terminais]
@@ -33,12 +33,15 @@ type
     NumCx: Integer;
     NumCxFiscal: Integer;
     CodFilial: string;
+    Nome: string;
+    Liberado: Boolean; { True = QR pode ativar o POS neste caixa. }
   end;
 
   TApiConfig = class
   private
     FArquivo: string;
     FArquivoVinculos: string;
+    FArquivoCaixas: string;
     FPorta: Integer;
     FUrlPublica: string;
     FConfigPDV: string;
@@ -50,12 +53,15 @@ type
     FCobrancas: TDictionary<string, string>;
     FParametroCaixa: TStringList;
     FLock: TCriticalSection;
-    procedure CarregarCaixas(Ini: TMemIniFile);
+    procedure CarregarCaixasIni(Ini: TMemIniFile);
+    procedure CarregarCaixasJson;
     procedure CarregarTerminaisIni(Ini: TMemIniFile);
     procedure CarregarVinculos;
     procedure SalvarVinculos;
+    procedure SalvarCaixas;
     procedure ValidarUnicidade;
     function ParseCaixa(const AChave, AValor: string; out ACx: TCaixaPOS): Boolean;
+    procedure GarantirSerieLivre(ANumCx, ANumCxFiscal: Integer; const ACodFilial: string);
   public
     constructor Create(const AArquivo: string);
     destructor Destroy; override;
@@ -65,7 +71,12 @@ type
     function CaixaPorNum(ANumCx: Integer; out ACaixa: TCaixaPOS): Boolean;
     function SerialDoCaixa(ANumCx: Integer): string;
     function ListarCaixas: TArray<TCaixaPOS>;
-    { Associa o serial do aparelho ao caixa (QR). Persiste em .vinculos.json. }
+    procedure IncluirCaixa(const ACaixa: TCaixaPOS);
+    procedure AlterarCaixa(ANumCx: Integer; const ANome, ACodFilial: string; ANumCxFiscal: Integer);
+    procedure DefinirLiberado(ANumCx: Integer; ALiberado: Boolean);
+    procedure RemoverCaixa(ANumCx: Integer);
+    procedure DesvincularCaixa(ANumCx: Integer);
+    { Associa o serial do aparelho ao caixa (QR). Exige Liberado. Persiste em .vinculos.json. }
     procedure VincularTerminal(const ASerial: string; const ACaixa: TCaixaPOS);
     function CodCobDaForma(const AForma: string): string;
     property Porta: Integer read FPorta;
@@ -85,6 +96,7 @@ begin
   inherited Create;
   FArquivo := AArquivo;
   FArquivoVinculos := ChangeFileExt(AArquivo, '.vinculos.json');
+  FArquivoCaixas := ChangeFileExt(AArquivo, '.caixas.json');
   FTerminais := TDictionary<string, TCaixaPOS>.Create;
   FCaixas := TDictionary<Integer, TCaixaPOS>.Create;
   FCobrancas := TDictionary<string, string>.Create;
@@ -126,16 +138,17 @@ begin
   ACx.NumCx := StrToIntDef(Trim(Partes[0]), 0);
   ACx.NumCxFiscal := StrToIntDef(Trim(Partes[1]), 0);
   ACx.CodFilial := Trim(Partes[2]);
+  ACx.Nome := '';
+  ACx.Liberado := True;
   Result := (ACx.NumCx > 0) and (ACx.NumCxFiscal > 0) and (ACx.CodFilial <> '');
 end;
 
-procedure TApiConfig.CarregarCaixas(Ini: TMemIniFile);
+procedure TApiConfig.CarregarCaixasIni(Ini: TMemIniFile);
 var
   Chaves: TStringList;
   Chave, Valor: string;
   Cx: TCaixaPOS;
 begin
-  FCaixas.Clear;
   Chaves := TStringList.Create;
   try
     Ini.ReadSection('Caixas', Chaves);
@@ -145,12 +158,96 @@ begin
       if not ParseCaixa(Chave, Valor, Cx) then
         raise Exception.CreateFmt('[Caixas] %s=%s: use NUMCAIXA;NUMCXFISCAL;CODFILIAL.', [Chave, Valor]);
       Cx.Serial := '';
+      Cx.Nome := Format('Caixa %d', [Cx.NumCx]);
+      Cx.Liberado := True;
       if FCaixas.ContainsKey(Cx.NumCx) then
         raise Exception.CreateFmt('[Caixas] caixa %d repetido.', [Cx.NumCx]);
       FCaixas.Add(Cx.NumCx, Cx);
     end;
   finally
     Chaves.Free;
+  end;
+end;
+
+procedure TApiConfig.CarregarCaixasJson;
+var
+  SL: TStringList;
+  Arr: TJSONArray;
+  O: TJSONObject;
+  I: Integer;
+  Cx: TCaixaPOS;
+  V: TJSONValue;
+begin
+  if not FileExists(FArquivoCaixas) then
+    Exit;
+  SL := TStringList.Create;
+  try
+    SL.LoadFromFile(FArquivoCaixas, TEncoding.UTF8);
+    if Trim(SL.Text) = '' then
+      Exit;
+    Arr := TJSONObject.ParseJSONValue(Trim(SL.Text)) as TJSONArray;
+  finally
+    SL.Free;
+  end;
+  if Arr = nil then
+    Exit;
+  try
+    FCaixas.Clear;
+    for I := 0 to Arr.Count - 1 do
+    begin
+      if not (Arr.Items[I] is TJSONObject) then
+        Continue;
+      O := TJSONObject(Arr.Items[I]);
+      Cx := Default(TCaixaPOS);
+      Cx.NumCx := StrToIntDef(O.GetValue('numcx').Value, 0);
+      if O.GetValue('numcxfiscal') <> nil then
+        Cx.NumCxFiscal := StrToIntDef(O.GetValue('numcxfiscal').Value, 0);
+      if O.GetValue('codfilial') <> nil then
+        Cx.CodFilial := Trim(O.GetValue('codfilial').Value);
+      V := O.GetValue('nome');
+      if V <> nil then
+        Cx.Nome := Trim(V.Value);
+      if Cx.Nome = '' then
+        Cx.Nome := Format('Caixa %d', [Cx.NumCx]);
+      V := O.GetValue('liberado');
+      Cx.Liberado := (V = nil) or (V is TJSONTrue) or SameText(V.Value, 'true') or (V.Value = '1');
+      if (Cx.NumCx <= 0) or (Cx.NumCxFiscal <= 0) or (Cx.CodFilial = '') then
+        Continue;
+      FCaixas.AddOrSetValue(Cx.NumCx, Cx);
+    end;
+  finally
+    Arr.Free;
+  end;
+end;
+
+procedure TApiConfig.SalvarCaixas;
+var
+  Arr: TJSONArray;
+  O: TJSONObject;
+  Par: TPair<Integer, TCaixaPOS>;
+  SL: TStringList;
+begin
+  Arr := TJSONArray.Create;
+  try
+    for Par in FCaixas do
+    begin
+      O := TJSONObject.Create;
+      O.AddPair('numcx', TJSONNumber.Create(Par.Value.NumCx));
+      O.AddPair('numcxfiscal', TJSONNumber.Create(Par.Value.NumCxFiscal));
+      O.AddPair('codfilial', Par.Value.CodFilial);
+      O.AddPair('nome', Par.Value.Nome);
+      O.AddPair('liberado', TJSONBool.Create(Par.Value.Liberado));
+      Arr.AddElement(O);
+    end;
+    SL := TStringList.Create;
+    try
+      SL.Text := Arr.ToJSON;
+      SL.SaveToFile(FArquivoCaixas, TEncoding.UTF8);
+    finally
+      SL.Free;
+    end;
+  finally
+    Arr.Free;
   end;
 end;
 
@@ -315,7 +412,15 @@ begin
       FUrlPublica := Copy(FUrlPublica, 1, Length(FUrlPublica) - 1);
 
     FTerminais.Clear;
-    CarregarCaixas(Ini);
+    FCaixas.Clear;
+    if FileExists(FArquivoCaixas) then
+      CarregarCaixasJson
+    else
+    begin
+      CarregarCaixasIni(Ini);
+      if FCaixas.Count > 0 then
+        SalvarCaixas;
+    end;
     CarregarTerminaisIni(Ini);
     CarregarVinculos;
     ValidarUnicidade;
@@ -400,10 +505,135 @@ begin
   end;
 end;
 
+procedure TApiConfig.GarantirSerieLivre(ANumCx, ANumCxFiscal: Integer; const ACodFilial: string);
+var
+  Par: TPair<Integer, TCaixaPOS>;
+  ChaveSerie: string;
+begin
+  ChaveSerie := ACodFilial + '/' + IntToStr(ANumCxFiscal);
+  for Par in FCaixas do
+  begin
+    if (Par.Key <> ANumCx) and (Par.Value.CodFilial + '/' + IntToStr(Par.Value.NumCxFiscal) = ChaveSerie) then
+      raise Exception.CreateFmt('A série %d da filial %s já está no caixa %d.',
+        [ANumCxFiscal, ACodFilial, Par.Key]);
+  end;
+end;
+
+procedure TApiConfig.IncluirCaixa(const ACaixa: TCaixaPOS);
+var
+  Cx: TCaixaPOS;
+begin
+  Cx := ACaixa;
+  Cx.Serial := '';
+  if Cx.Nome = '' then
+    Cx.Nome := Format('Caixa %d', [Cx.NumCx]);
+  if (Cx.NumCx <= 0) or (Cx.NumCxFiscal <= 0) or (Cx.CodFilial = '') then
+    raise Exception.Create('Informe NUMCAIXA, série NFC-e e filial.');
+  FLock.Enter;
+  try
+    if FCaixas.ContainsKey(Cx.NumCx) then
+      raise Exception.CreateFmt('Caixa %d já cadastrado.', [Cx.NumCx]);
+    GarantirSerieLivre(Cx.NumCx, Cx.NumCxFiscal, Cx.CodFilial);
+    FCaixas.Add(Cx.NumCx, Cx);
+    SalvarCaixas;
+  finally
+    FLock.Leave;
+  end;
+end;
+
+procedure TApiConfig.AlterarCaixa(ANumCx: Integer; const ANome, ACodFilial: string; ANumCxFiscal: Integer);
+var
+  Cx: TCaixaPOS;
+begin
+  FLock.Enter;
+  try
+    if not FCaixas.TryGetValue(ANumCx, Cx) then
+      raise Exception.CreateFmt('Caixa %d não cadastrado.', [ANumCx]);
+    if ANumCxFiscal <= 0 then
+      raise Exception.Create('Série NFC-e inválida.');
+    if Trim(ACodFilial) = '' then
+      raise Exception.Create('Filial em branco.');
+    GarantirSerieLivre(ANumCx, ANumCxFiscal, Trim(ACodFilial));
+    Cx.NumCxFiscal := ANumCxFiscal;
+    Cx.CodFilial := Trim(ACodFilial);
+    if Trim(ANome) <> '' then
+      Cx.Nome := Trim(ANome);
+    FCaixas.AddOrSetValue(ANumCx, Cx);
+    SalvarCaixas;
+  finally
+    FLock.Leave;
+  end;
+end;
+
+procedure TApiConfig.DefinirLiberado(ANumCx: Integer; ALiberado: Boolean);
+var
+  Cx: TCaixaPOS;
+begin
+  FLock.Enter;
+  try
+    if not FCaixas.TryGetValue(ANumCx, Cx) then
+      raise Exception.CreateFmt('Caixa %d não cadastrado.', [ANumCx]);
+    Cx.Liberado := ALiberado;
+    FCaixas.AddOrSetValue(ANumCx, Cx);
+    SalvarCaixas;
+  finally
+    FLock.Leave;
+  end;
+end;
+
+procedure TApiConfig.RemoverCaixa(ANumCx: Integer);
+var
+  Ser: string;
+begin
+  FLock.Enter;
+  try
+    if not FCaixas.ContainsKey(ANumCx) then
+      raise Exception.CreateFmt('Caixa %d não cadastrado.', [ANumCx]);
+    Ser := '';
+    { SerialDoCaixa sem lock aninhado: busca direta. }
+    for var Par in FTerminais do
+      if Par.Value.NumCx = ANumCx then
+      begin
+        Ser := Par.Key;
+        Break;
+      end;
+    if Ser <> '' then
+      raise Exception.CreateFmt(
+        'Caixa %d está ativo no aparelho %s. Desvincule antes de excluir.', [ANumCx, Ser]);
+    FCaixas.Remove(ANumCx);
+    SalvarCaixas;
+  finally
+    FLock.Leave;
+  end;
+end;
+
+procedure TApiConfig.DesvincularCaixa(ANumCx: Integer);
+var
+  Remover: TList<string>;
+  Par: TPair<string, TCaixaPOS>;
+  S: string;
+begin
+  Remover := TList<string>.Create;
+  FLock.Enter;
+  try
+    for Par in FTerminais do
+      if Par.Value.NumCx = ANumCx then
+        Remover.Add(Par.Key);
+    if Remover.Count = 0 then
+      raise Exception.CreateFmt('Caixa %d não tem aparelho vinculado.', [ANumCx]);
+    for S in Remover do
+      FTerminais.Remove(S);
+    SalvarVinculos;
+  finally
+    FLock.Leave;
+    Remover.Free;
+  end;
+end;
+
 procedure TApiConfig.VincularTerminal(const ASerial: string; const ACaixa: TCaixaPOS);
 var
   Ser, Outro: string;
-  Cx, Existente: TCaixaPOS;
+  Cx, Existente, Slot: TCaixaPOS;
   Par: TPair<string, TCaixaPOS>;
 begin
   Ser := UpperCase(Trim(ASerial));
@@ -413,6 +643,12 @@ begin
   Cx.Serial := Ser;
   FLock.Enter;
   try
+    if not FCaixas.TryGetValue(Cx.NumCx, Slot) then
+      raise Exception.CreateFmt('Caixa %d não cadastrado no servidor.', [Cx.NumCx]);
+    if not Slot.Liberado then
+      raise Exception.CreateFmt(
+        'Caixa %d está bloqueado. Liberar no painel /setup (rotina 551) antes de ativar o POS.',
+        [Cx.NumCx]);
     Outro := '';
     for Par in FTerminais do
       if (Par.Value.NumCx = Cx.NumCx) and not SameText(Par.Key, Ser) then
@@ -422,18 +658,15 @@ begin
       end;
     if Outro <> '' then
       raise Exception.CreateFmt(
-        'O caixa %d já está vinculado ao aparelho %s. Remova o vínculo em %s ou use outro caixa.',
-        [Cx.NumCx, Outro, ExtractFileName(FArquivoVinculos)]);
+        'O caixa %d já está vinculado ao aparelho %s. Desvincule no /setup antes.',
+        [Cx.NumCx, Outro]);
     if FTerminais.TryGetValue(Ser, Existente) and (Existente.NumCx <> Cx.NumCx) then
       raise Exception.CreateFmt(
-        'O aparelho %s já está no caixa %d. Apague o vínculo antigo antes de mudar de caixa.',
+        'O aparelho %s já está no caixa %d. Desvincule o caixa antigo no /setup.',
         [Ser, Existente.NumCx]);
+    Cx.Nome := Slot.Nome;
+    Cx.Liberado := Slot.Liberado;
     FTerminais.AddOrSetValue(Ser, Cx);
-    if not FCaixas.ContainsKey(Cx.NumCx) then
-    begin
-      Cx.Serial := '';
-      FCaixas.Add(Cx.NumCx, Cx);
-    end;
     SalvarVinculos;
   finally
     FLock.Leave;
