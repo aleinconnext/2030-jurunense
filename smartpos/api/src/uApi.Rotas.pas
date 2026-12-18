@@ -1,0 +1,674 @@
+﻿unit uApi.Rotas;
+
+(* Rotas REST do servidor da loja para os smart POS (Horse).
+
+   O servidor não tem banco nem sessão. Cada POS é um caixa completo com o próprio SQLite (venda,
+   numeração da NFC-e, login do operador, sangria e suprimento) e usa o servidor só como ponte:
+     - WinThor (Oracle): carga, envio das vendas e dos movimentos, venda assistida;
+     - SEFAZ (ACBr, certificado A1 da rotina 535): autorizar, consultar e cancelar a NFC-e que o POS
+       montou e assinou;
+     - Payment Hub: PIX.
+   Cada requisição pega uma vaga do pool (uma conexão Oracle e um banco de passagem em memória) e devolve
+   no fim, então vários POS são atendidos ao mesmo tempo sem disputar estado no servidor.
+
+   Autenticação: POST /dispositivo/registro devolve um token assinado (HMAC) para o número de série
+   cadastrado no [Terminais]; as demais rotas, menos /status, exigem  Authorization: Bearer <token>.
+
+   Erros: 401 token inválido, 403 aparelho não cadastrado, 409 estado, 422 regra de negócio (mensagem do
+   PDV), 503 WinThor/servidor ocupado, 500 inesperado. Corpo de erro: {"erro": "mensagem"} *)
+
+interface
+
+procedure RegistrarRotas;
+function PortaServidor: Integer;
+
+implementation
+
+uses
+  Winapi.ActiveX, System.SysUtils, System.Classes, System.JSON, System.DateUtils, System.StrUtils,
+  Horse,
+  FireDAC.Comp.Client, FireDAC.Stan.Param,
+  uPDV.Tipos, uPDV.Venda, uPDV.Config,
+  uPDV.Repo.PedidoVA, uPDV.Repo.Operador,
+  uPDV.Servico.VendaAssistida, uPDV.Servico.PaymentHub,
+  uApi.Config, uApi.Json, uApi.Seguranca, uApi.Passagem, uApi.Carga, uApi.Eventos, uApi.Contingencia,
+  uApi.Danfe;
+
+type
+  TAcaoCaixa = reference to function(P: TPassagem; B: TJSONObject; R: THorseRequest): TJSONValue;
+
+{ ---------- HTTP ---------- }
+
+function Corpo(Req: THorseRequest): TJSONObject;
+var
+  V: TJSONValue;
+begin
+  Result := nil;
+  if Trim(Req.Body) <> '' then
+  begin
+    V := TJSONObject.ParseJSONValue(Req.Body);
+    if V is TJSONObject then
+      Result := TJSONObject(V)
+    else
+      V.Free;
+  end;
+  if Result = nil then
+    Result := TJSONObject.Create;
+end;
+
+procedure Responder(Res: THorseResponse; AStatus: Integer; AConteudo: TJSONValue);
+begin
+  Res.ContentType('application/json; charset=utf-8');
+  Res.Send(AConteudo.ToJSON).Status(AStatus);
+  AConteudo.Free;
+end;
+
+function TokenDaRequisicao(Req: THorseRequest): string;
+begin
+  Result := Trim(Req.Headers['Authorization']);
+  if SameText(Copy(Result, 1, 7), 'Bearer ') then
+    Result := Trim(Copy(Result, 8, MaxInt));
+end;
+
+function CaixaDaRequisicao(Req: THorseRequest): TCaixaPOS;
+var
+  Serial: string;
+begin
+  Serial := ValidarToken(TokenDaRequisicao(Req), ConfigApi.Segredo);
+  if Serial = '' then
+    raise EErroApi.Create(401, 'Aparelho sem registro válido. Registre o POS de novo na tela de configuração.');
+  if not ConfigApi.CaixaDoTerminal(Serial, Result) then
+    raise EErroApi.Create(403, Format('O aparelho %s saiu do [Terminais] do PDV2030Api.ini.', [Serial]));
+end;
+
+{ Roda AAcao numa vaga do pool, para o caixa do token. }
+procedure Executar(Req: THorseRequest; Res: THorseResponse; AAcao: TAcaoCaixa);
+var
+  B: TJSONObject;
+  R: TJSONValue;
+  Caixa: TCaixaPOS;
+begin
+  B := nil;
+  R := nil;
+  { ACBr (SEFAZ) usa COM; cada requisição do Horse roda numa thread própria. }
+  CoInitialize(nil);
+  try
+    try
+      Caixa := CaixaDaRequisicao(Req);
+      B := Corpo(Req);
+      UsarPassagem(Caixa,
+        procedure(P: TPassagem)
+        begin
+          R := AAcao(P, B, Req);
+        end);
+      if R = nil then
+        R := TJSONObject.Create;
+      Responder(Res, 200, R);
+    except
+      on E: EErroApi do
+        Responder(Res, E.Status, Erro(E.Message));
+      on E: EPDVErro do
+        Responder(Res, 422, Erro(E.Message));
+      on E: Exception do
+        Responder(Res, 500, Erro(E.ClassName + ': ' + E.Message));
+    end;
+  finally
+    B.Free;
+    CoUninitialize;
+  end;
+end;
+
+function Contexto(P: TPassagem; ACodFunc: Integer): TContextoPDV;
+var
+  Op: TOperador;
+begin
+  Op := Default(TOperador);
+  Op.CodFunc := ACodFunc;
+  Result := P.Contexto(Op);
+end;
+
+{ ---------- sem token ---------- }
+
+procedure RotaStatus(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+var
+  O: TJSONObject;
+begin
+  O := TJSONObject.Create;
+  O.AddPair('servico', 'PDV2030 API smart POS');
+  O.AddPair('arquitetura', 'ponte (sem banco no servidor)');
+  O.AddPair('horario', DataTexto(Now));
+  O.AddPair('versaoRotina', ConfigPDV.VersaoRotina);
+  Responder(Res, 200, O);
+end;
+
+{ O técnico registra o POS uma vez: número de série (getinfos da Getnet) e, se o .ini pedir, a chave. }
+procedure RotaRegistro(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+var
+  B, O, Cx: TJSONObject;
+  Caixa: TCaixaPOS;
+  Serial: string;
+begin
+  B := Corpo(Req);
+  try
+    try
+      Serial := UpperCase(Trim(LerStr(B, 'serial')));
+      if not ConfigApi.CaixaDoTerminal(Serial, Caixa) then
+        raise EErroApi.Create(403, Format('Aparelho %s não cadastrado no [Terminais] do PDV2030Api.ini.', [Serial]));
+      if (ConfigApi.ChaveRegistro <> '') and (LerStr(B, 'chave') <> ConfigApi.ChaveRegistro) then
+        raise EErroApi.Create(403, 'Chave de registro inválida.');
+      O := TJSONObject.Create;
+      O.AddPair('token', GerarToken(Serial, ConfigApi.Segredo));
+      Cx := TJSONObject.Create;
+      Cx.AddPair('serial', Caixa.Serial);
+      Cx.AddPair('numcx', TJSONNumber.Create(Caixa.NumCx));
+      Cx.AddPair('numcxfiscal', TJSONNumber.Create(Caixa.NumCxFiscal));
+      Cx.AddPair('codfilial', Caixa.CodFilial);
+      O.AddPair('caixa', Cx);
+      Responder(Res, 200, O);
+    except
+      on E: EErroApi do
+        Responder(Res, E.Status, Erro(E.Message));
+      on E: Exception do
+        Responder(Res, 500, Erro(E.ClassName + ': ' + E.Message));
+    end;
+  finally
+    B.Free;
+  end;
+end;
+
+{ ---------- contexto do caixa ---------- }
+
+function ProximaNotaWinThor(P: TPassagem): Integer;
+var
+  Q: TFDQuery;
+begin
+  { Só uma sugestão para o POS novo (ou reinstalado): o maior número desta série no WinThor + 1. }
+  Q := P.Conexoes.NovaQueryWinThor;
+  try
+    Q.SQL.Text := 'SELECT NVL(MAX(NUMNOTA), 0) + 1 FROM PCNFSAID WHERE CODFILIAL = :F AND SERIE = :S';
+    Q.ParamByName('F').AsString := P.Caixa.CodFilial;
+    Q.ParamByName('S').AsString := IntToStr(P.Caixa.NumCxFiscal);
+    Q.Open;
+    Result := Q.Fields[0].AsInteger;
+  finally
+    Q.Free;
+  end;
+end;
+
+function RegiaoDoCaixa(P: TPassagem; const AParametros: TParametrosPDV): Integer;
+var
+  Q: TFDQuery;
+begin
+  Q := P.Conexoes.NovaQueryLocal;
+  try
+    Q.SQL.Text := 'SELECT NUMREGIAOTRIBUTACAO FROM PARAMETRO';
+    Q.Open;
+    Result := Q.Fields[0].AsInteger;
+  finally
+    Q.Free;
+  end;
+  if Result > 0 then
+    Exit;
+  Q := P.Conexoes.NovaQueryWinThor;
+  try
+    Q.SQL.Text := 'SELECT NUMREGIAO FROM PCFILIAL WHERE CODIGO = :C';
+    Q.ParamByName('C').AsString := P.Caixa.CodFilial;
+    Q.Open;
+    Result := Q.Fields[0].AsInteger;
+  finally
+    Q.Free;
+  end;
+end;
+
+{ Tudo que o POS precisa para ser o caixa: o PARAMETRO dele (sem o certificado e sem as colunas que
+  são do POS), os dados fiscais e o certificado A1 da 535, as formas de pagamento, a estrutura das
+  tabelas de movimento e a sugestão do próximo número de nota. }
+function AcaoContexto(P: TPassagem; B: TJSONObject; R: THorseRequest): TJSONValue;
+var
+  Ctx: TContextoPDV;
+  O, Cx, Cob, Par: TJSONObject;
+  Forma: string;
+  Tira: TArray<string>;
+begin
+  P.GarantirOracle;
+  P.PrepararParametro(nil);
+  Ctx := Contexto(P, 0);
+  O := ContextoFiscalJson(ConfigPDV, Ctx);
+  try
+    Par := P.LinhaParametro;
+    Tira := TArray<string>.Create('CERTIFICADOA1', 'SENHACERTIFICADO', 'PROXNUMAUX', 'PROXNUMCOO',
+      'ULTIMAATUCLI', 'ULTIMAATUPROD', 'ULTIMAATUPRECO', 'DATAHORAULTIMACARGA', 'CODFUNC', 'DTINICIO', 'DTFIM');
+    for Forma in Tira do
+      Par.RemovePair(Forma).Free;
+    O.AddPair('parametro', Par);
+
+    Cx := TJSONObject.Create;
+    Cx.AddPair('serial', P.Caixa.Serial);
+    Cx.AddPair('codfilial', P.Caixa.CodFilial);
+    Cx.AddPair('numcx', TJSONNumber.Create(P.Caixa.NumCx));
+    Cx.AddPair('numcxfiscal', TJSONNumber.Create(P.Caixa.NumCxFiscal));
+    Cx.AddPair('numregiao', TJSONNumber.Create(RegiaoDoCaixa(P, Ctx.Parametros)));
+    Cx.AddPair('consumidorFinal', TJSONNumber.Create(Ctx.Parametros.ConsumidorFinal));
+    Cx.AddPair('codVendedor', TJSONNumber.Create(Ctx.Parametros.CodVendedor));
+    Cx.AddPair('codContCli', TJSONNumber.Create(Ctx.Parametros.CodContCli));
+    Cx.AddPair('cancelarItem', Ctx.Parametros.CancelarItem);
+    Cx.AddPair('cancelarVenda', Ctx.Parametros.CancelarVenda);
+    Cx.AddPair('senhaSemValidacao', TJSONBool.Create(ConfigPDV.ModoSenha = msSemValidacao));
+    Cx.AddPair('pixHabilitado', TJSONBool.Create(TServicoPaymentHub.HubPronto(Ctx.Parametros)));
+    Cx.AddPair('proxNumNotaSugerido', TJSONNumber.Create(ProximaNotaWinThor(P)));
+    Cx.AddPair('versaoRotina', ConfigPDV.VersaoRotina);
+    O.AddPair('caixa', Cx);
+
+    Cob := TJSONObject.Create;
+    for Forma in TArray<string>.Create('dinheiro', 'credito', 'debito', 'voucher', 'pix') do
+      Cob.AddPair(Forma, ConfigApi.CodCobDaForma(Forma));
+    O.AddPair('cobrancas', Cob);
+    O.AddPair('estrutura', EstruturaPassagem);
+    O.AddPair('horaServidor', FormatDateTime('yyyy-mm-dd"T"hh:nn:ss', Now));
+  except
+    O.Free;
+    raise;
+  end;
+  Result := O;
+end;
+
+{ ---------- carga ---------- }
+
+function AcaoCargaPlano(P: TPassagem; B: TJSONObject; R: THorseRequest): TJSONValue;
+begin
+  Result := PlanoCarga(P, B);
+end;
+
+function AcaoCargaPagina(P: TPassagem; B: TJSONObject; R: THorseRequest): TJSONValue;
+begin
+  Result := PaginaCarga(P, B);
+end;
+
+function AcaoCargaConfirmar(P: TPassagem; B: TJSONObject; R: THorseRequest): TJSONValue;
+begin
+  Result := ConfirmarCarga(P, B);
+end;
+
+{ ---------- NFC-e (o POS monta e assina; o servidor só fala com a SEFAZ) ---------- }
+
+function ContextoFiscal(P: TPassagem; B: TJSONObject): TContextoPDV;
+begin
+  P.PrepararParametro(LerObj(B, 'parametro'));
+  Result := Contexto(P, LerInt(B, 'codFunc'));
+end;
+
+function AcaoAutorizar(P: TPassagem; B: TJSONObject; R: THorseRequest): TJSONValue;
+var
+  Ret: TRetornoSefaz;
+begin
+  if LerStr(B, 'xml') = '' then
+    raise EErroApi.Create(422, 'Mande o XML assinado da NFC-e.');
+  Ret := TransmitirXml(ConfigPDV, ContextoFiscal(P, B), LerStr(B, 'xml'));
+  Result := Ret.ToJSON;
+end;
+
+function AcaoConsultar(P: TPassagem; B: TJSONObject; R: THorseRequest): TJSONValue;
+begin
+  Result := ConsultarChave(ConfigPDV, ContextoFiscal(P, B), LerStr(B, 'chave')).ToJSON;
+end;
+
+function AcaoCancelar(P: TPassagem; B: TJSONObject; R: THorseRequest): TJSONValue;
+begin
+  Result := CancelarChave(ConfigPDV, ContextoFiscal(P, B), LerStr(B, 'chave'), LerStr(B, 'protocolo'),
+    LerStr(B, 'justificativa')).ToJSON;
+end;
+
+{ ---------- eventos do POS → WinThor ---------- }
+
+{ A fila vem em ordem; cada evento usa uma vaga nova (banco de passagem limpo). Para no primeiro que
+  falhar, para o POS não pular a ordem (numeração de notas, sangria antes do fechamento...). }
+procedure RotaEventos(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+var
+  B, Ev, Ret: TJSONObject;
+  Lista: TJSONArray;
+  Resultados: TJSONArray;
+  V: TJSONValue;
+  Caixa: TCaixaPOS;
+  O: TJSONObject;
+begin
+  B := nil;
+  CoInitialize(nil);
+  try
+    try
+      Caixa := CaixaDaRequisicao(Req);
+      B := Corpo(Req);
+      Lista := LerArr(B, 'eventos');
+      Resultados := TJSONArray.Create;
+      O := TJSONObject.Create;
+      O.AddPair('resultados', Resultados);
+      try
+        if Lista <> nil then
+          for V in Lista do
+          begin
+            if not (V is TJSONObject) then
+              Continue;
+            Ev := TJSONObject(V);
+            Ret := nil;
+            UsarPassagem(Caixa,
+              procedure(P: TPassagem)
+              begin
+                Ret := ProcessarEvento(P, Ev);
+              end);
+            Resultados.AddElement(Ret);
+            if not LerBool(Ret, 'ok') then
+              Break;
+          end;
+      except
+        O.Free;
+        raise;
+      end;
+      Responder(Res, 200, O);
+    except
+      on E: EErroApi do
+        Responder(Res, E.Status, Erro(E.Message));
+      on E: Exception do
+        Responder(Res, 500, Erro(E.ClassName + ': ' + E.Message));
+    end;
+  finally
+    B.Free;
+    CoUninitialize;
+  end;
+end;
+
+{ ---------- PIX (Payment Hub) ---------- }
+
+function AcaoCriarPix(P: TPassagem; B: TJSONObject; R: THorseRequest): TJSONValue;
+var
+  Ctx: TContextoPDV;
+  Hub: TServicoPaymentHub;
+  Ret: TResultadoPagHub;
+  Valor: Currency;
+  O: TJSONObject;
+  Carteira: string;
+  Q: TFDQuery;
+begin
+  P.GarantirOracle;
+  P.PrepararParametro(nil);
+  Ctx := Contexto(P, LerInt(B, 'codFunc'));
+  if not TServicoPaymentHub.HubPronto(Ctx.Parametros) then
+    raise EErroApi.Create(422, TServicoPaymentHub.MensagemHubDesligado);
+  Valor := ArredondaValor(LerNum(B, 'valor'));
+  if Valor <= 0 then
+    raise EErroApi.Create(422, 'Informe o valor do PIX.');
+  Carteira := LerStr(B, 'nomeCarteira');
+  if Carteira = '' then
+  begin
+    Q := P.Conexoes.NovaQueryWinThor;
+    try
+      Q.SQL.Text := 'SELECT NOMECARTEIRADIGITAL FROM PCCOB WHERE CODCOB = :C';
+      Q.ParamByName('C').AsString := ConfigApi.CodCobDaForma('pix');
+      Q.Open;
+      Carteira := Trim(Q.Fields[0].AsString);
+    finally
+      Q.Free;
+    end;
+  end;
+  Hub := TServicoPaymentHub.Create;
+  try
+    Ret := Hub.CriarPagamento(Ctx.Parametros, Valor, Carteira, P.Caixa.CodFilial, P.Caixa.NumCx);
+  finally
+    Hub.Free;
+  end;
+  if not Ret.Sucesso then
+    raise EErroApi.Create(422, 'erro ao gerar qrcode: ' + Ret.Mensagem);
+  O := TJSONObject.Create;
+  O.AddPair('valor', Num(Valor));
+  O.AddPair('transacao', Ret.ProcessorTransactionId);
+  O.AddPair('transactionId', Ret.TransactionId);
+  O.AddPair('qrcodePngBase64', Ret.QrCodePngBase64);
+  O.AddPair('nomeCarteira', Carteira);
+  Result := O;
+end;
+
+function AcaoStatusPix(P: TPassagem; B: TJSONObject; R: THorseRequest): TJSONValue;
+var
+  Ctx: TContextoPDV;
+  Hub: TServicoPaymentHub;
+  St: TResultadoPagHub;
+  O: TJSONObject;
+  Txt: string;
+begin
+  P.GarantirOracle;
+  P.PrepararParametro(nil);
+  Ctx := Contexto(P, 0);
+  Hub := TServicoPaymentHub.Create;
+  try
+    St := Hub.ConsultarStatus(Ctx.Parametros, P.Caixa.CodFilial, P.Caixa.NumCx, R.Params['id']);
+  finally
+    Hub.Free;
+  end;
+  case St.Status of
+    sphAprovado: Txt := 'aprovado';
+    sphPendente: Txt := 'aguardando';
+    sphCancelado: Txt := 'cancelado';
+    sphErro: Txt := 'erro';
+  else
+    Txt := 'desconhecido';
+  end;
+  O := TJSONObject.Create;
+  O.AddPair('status', Txt);
+  O.AddPair('mensagem', St.Mensagem);
+  O.AddPair('nsu', St.Nsu);
+  O.AddPair('processador', St.Processador);
+  O.AddPair('transacao', R.Params['id']);
+  Result := O;
+end;
+
+{ ---------- venda assistida (só WinThor) ---------- }
+
+function ContextoVA(P: TPassagem; ACodFunc: Integer): TContextoPDV;
+begin
+  P.GarantirOracle;
+  P.PrepararParametro(nil);
+  Result := Contexto(P, ACodFunc);
+end;
+
+function AcaoPedidosVA(P: TPassagem; B: TJSONObject; R: THorseRequest): TJSONValue;
+var
+  Serv: TServicoVendaAssistida;
+  F: TFiltroPedidosVA;
+  Lista: TPedidosVAResumo;
+  Ped: TPedidoVAResumo;
+  A: TJSONArray;
+  O: TJSONObject;
+  Ctx: TContextoPDV;
+begin
+  Ctx := ContextoVA(P, StrToIntDef(R.Query['codfunc'], 0));
+  F := Default(TFiltroPedidosVA);
+  F.NumPed := StrToInt64Def(R.Query['numped'], 0);
+  F.CodCli := StrToInt64Def(R.Query['codcli'], 0);
+  F.DataIni := Date - ConfigPDV.DiasPedidosVA;
+  F.DataFim := Date;
+  Serv := TServicoVendaAssistida.Create(P.Conexoes);
+  try
+    Lista := Serv.ListarPendentes(Ctx, F);
+  finally
+    Serv.Free;
+  end;
+  A := TJSONArray.Create;
+  for Ped in Lista do
+  begin
+    O := TJSONObject.Create;
+    O.AddPair('numped', Num(Ped.NumPed));
+    O.AddPair('data', DateToISO8601(Ped.Data, False));
+    O.AddPair('codcli', Num(Ped.CodCli));
+    O.AddPair('cliente', Ped.Cliente);
+    O.AddPair('vendedor', Ped.Vendedor);
+    O.AddPair('valor', Num(Ped.VlAtend));
+    O.AddPair('codcob', Ped.CodCob);
+    O.AddPair('cobranca', Ped.Cobranca);
+    O.AddPair('plano', Ped.PlPag);
+    A.AddElement(O);
+  end;
+  Result := A;
+end;
+
+function AcaoItensVA(P: TPassagem; B: TJSONObject; R: THorseRequest): TJSONValue;
+var
+  Repo: TRepoPedidoVA;
+  NumPed: Int64;
+  It: TItemPedidoVA;
+  Pr: TPrestPedidoVA;
+  O, X: TJSONObject;
+  A: TJSONArray;
+begin
+  ContextoVA(P, 0);
+  NumPed := StrToInt64Def(R.Params['numped'], 0);
+  O := TJSONObject.Create;
+  Repo := TRepoPedidoVA.Create(P.Conexoes);
+  try
+    A := TJSONArray.Create;
+    O.AddPair('numped', Num(NumPed));
+    O.AddPair('itens', A);
+    for It in Repo.ItensPedido(NumPed) do
+    begin
+      X := TJSONObject.Create;
+      X.AddPair('codprod', Num(It.CodProd));
+      X.AddPair('descricao', It.Descricao);
+      X.AddPair('qtde', Num(It.Qt));
+      X.AddPair('preco', Num(It.PVenda));
+      X.AddPair('tipoEntrega', It.TipoEntrega);
+      A.AddElement(X);
+    end;
+    A := TJSONArray.Create;
+    O.AddPair('formaPagamento', A);
+    for Pr in Repo.FormaPagtoPedido(NumPed) do
+    begin
+      X := TJSONObject.Create;
+      X.AddPair('cobranca', Pr.Cobranca);
+      X.AddPair('parcelas', Num(Pr.QtParcelas));
+      X.AddPair('valor', Num(Pr.Valor));
+      A.AddElement(X);
+    end;
+    O.AddPair('temRetiradaImediata', TJSONBool.Create(Repo.TemItemRI(NumPed)));
+    O.AddPair('temLote', TJSONBool.Create(Repo.TemProdutoComLote(NumPed)));
+  except
+    O.Free;
+    Repo.Free;
+    raise;
+  end;
+  Repo.Free;
+  Result := O;
+end;
+
+{ F - Finalizar a venda assistida (P_FATURA_AUTOSERVICO_VA), como TFrmVendaAssistida.Finalizar. }
+function AcaoFaturarVA(P: TPassagem; B: TJSONObject; R: THorseRequest): TJSONValue;
+var
+  Ctx: TContextoPDV;
+  Serv: TServicoVendaAssistida;
+  RepoPed: TRepoPedidoVA;
+  RepoOp: TRepoOperador;
+  F: TFiltroPedidosVA;
+  Lista: TPedidosVAResumo;
+  Dados: TDadosFaturamentoVA;
+  Fat: TResultadoFaturamentoVA;
+  NumPed: Int64;
+  O: TJSONObject;
+begin
+  Ctx := ContextoVA(P, LerInt(B, 'codFunc'));
+  if Ctx.Operador.CodFunc <= 0 then
+    raise EErroApi.Create(422, 'Informe o operador (codFunc) que está faturando.');
+  NumPed := StrToInt64Def(R.Params['numped'], 0);
+  { Requisitos do "iniciar a venda" do 2030. A conferência de RI (V) e a escolha de lote (T) ainda não
+    têm tela no POS: esses pedidos continuam no caixa Windows. }
+  RepoPed := TRepoPedidoVA.Create(P.Conexoes);
+  try
+    if RepoPed.TemItemRI(NumPed) and Ctx.Parametros.ValidarRI then
+      raise EErroApi.Create(409, 'Pedido com retirada imediata a conferir. Finalize no caixa Windows por enquanto.');
+    if RepoPed.TemProdutoComLote(NumPed) and (Length(RepoPed.ProdutosSemLote(NumPed)) > 0) then
+      raise EErroApi.Create(409, 'Pedido com produto sem lote informado. Finalize no caixa Windows por enquanto.');
+  finally
+    RepoPed.Free;
+  end;
+  Serv := TServicoVendaAssistida.Create(P.Conexoes);
+  try
+    F := Default(TFiltroPedidosVA);
+    F.NumPed := NumPed;
+    Lista := Serv.ListarPendentes(Ctx, F);
+    if Length(Lista) = 0 then
+      raise EErroApi.Create(404, Format('Pedido %d não está pendente para o caixa.', [NumPed]));
+    if Trim(Lista[0].CodCob) = '' then
+      raise EErroApi.Create(422, 'O pedido não tem cobrança informada.');
+    Dados := Default(TDadosFaturamentoVA);
+    Dados.NumPed := NumPed;
+    Dados.CodFuncOperador := Ctx.Operador.CodFunc;
+    Dados.NumCheckout := P.Caixa.NumCx;
+    Dados.NumCaixaFiscal := P.Caixa.NumCxFiscal;
+    Dados.CodCob := Trim(Lista[0].CodCob);
+    Dados.NumCupom := 0;
+    RepoOp := TRepoOperador.Create(P.Conexoes);
+    try
+      Dados.NomeGuerraOperador := RepoOp.NomeGuerraWinThor(Ctx.Operador.CodFunc);
+    finally
+      RepoOp.Free;
+    end;
+    Fat := Serv.Faturar(Ctx, Dados);
+  finally
+    Serv.Free;
+  end;
+  O := TJSONObject.Create;
+  O.AddPair('numPedTV8', Num(Fat.NumPedTV8));
+  O.AddPair('numTransVenda', Num(Fat.NumTransVendaTV8));
+  O.AddPair('numCar', Num(Fat.NumCar));
+  O.AddPair('mensagem', Fat.Mensagem);
+  O.AddPair('impressao', TDanfeBuilder.Comprovante(Ctx, 'VENDA ASSISTIDA',
+    [Format('Pedido %d', [NumPed]), Lista[0].Cliente,
+     Format('TV8 %d', [Fat.NumPedTV8]), Format('Transação %d', [Fat.NumTransVendaTV8]),
+     Format('Valor R$ %s', [FormatFloat('#,##0.00', Lista[0].VlAtend)]), Lista[0].Cobranca,
+     'A NF-e é emitida pela rotina 1452 do WinThor.']));
+  Result := O;
+end;
+
+{ ---------- registro das rotas ---------- }
+
+procedure Rota(const AMetodo, ACaminho: string; AAcao: TAcaoCaixa);
+var
+  Cb: THorseCallback;
+begin
+  Cb :=
+    procedure(Req: THorseRequest; Res: THorseResponse; Next: TProc)
+    begin
+      Executar(Req, Res, AAcao);
+    end;
+  if AMetodo = 'GET' then
+    THorse.Get(ACaminho, Cb)
+  else
+    THorse.Post(ACaminho, Cb);
+end;
+
+procedure RegistrarRotas;
+begin
+  THorse.Get('/status', RotaStatus);
+  THorse.Post('/dispositivo/registro', RotaRegistro);
+
+  Rota('GET', '/contexto', AcaoContexto);
+
+  Rota('POST', '/carga/plano', AcaoCargaPlano);
+  Rota('POST', '/carga/pagina', AcaoCargaPagina);
+  Rota('POST', '/carga/confirmar', AcaoCargaConfirmar);
+
+  Rota('POST', '/nfce/autorizar', AcaoAutorizar);
+  Rota('POST', '/nfce/consultar', AcaoConsultar);
+  Rota('POST', '/nfce/cancelar', AcaoCancelar);
+
+  THorse.Post('/sync/eventos', RotaEventos);
+
+  Rota('POST', '/pix/cobrancas', AcaoCriarPix);
+  Rota('GET', '/pix/cobrancas/:id', AcaoStatusPix);
+
+  Rota('GET', '/va/pedidos', AcaoPedidosVA);
+  Rota('GET', '/va/pedidos/:numped', AcaoItensVA);
+  Rota('POST', '/va/pedidos/:numped/faturar', AcaoFaturarVA);
+end;
+
+function PortaServidor: Integer;
+begin
+  Result := ConfigApi.Porta;
+end;
+
+end.

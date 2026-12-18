@@ -1,0 +1,52 @@
+# Gera o APK de teste do app smart POS (flavor "simulado") e publica na release "smartpos-apk".
+# O ambiente do Claude não tem o Android SDK; o runner do GitHub tem.
+name: smartpos-apk
+
+on:
+  push:
+    branches: [claude/project-thread-kdbhbb]
+    paths:
+      - 'smartpos/android/**'
+      - '.github/workflows/smartpos-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: smartpos/android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Compilar APK (simulado)
+        run: |
+          chmod +x gradlew
+          set -o pipefail
+          ./gradlew --no-daemon --stacktrace --continue testSimuladoDebugUnitTest assembleSimuladoDebug 2>&1 | tee build.log
+      - name: Publicar na release smartpos-apk
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=smartpos-apk
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --prerelease --target "${{ github.sha }}" \
+              --title "Smart POS Jurunense - APK de teste" \
+              --notes "APK de teste (flavor simulado, sem o SDK da Getnet). Atualizado a cada push na branch claude/project-thread-kdbhbb."
+          fi
+          echo "commit ${{ github.sha }} run ${{ github.run_id }}" >> build.log
+          FILES="build.log"
+          APK=$(ls app/build/outputs/apk/simulado/debug/*.apk 2>/dev/null | head -1 || true)
+          if [ -n "$APK" ]; then
+            cp "$APK" pdv-smartpos-simulado.apk
+            FILES="$FILES pdv-smartpos-simulado.apk"
+          fi
+          gh release upload "$TAG" $FILES --clobber
