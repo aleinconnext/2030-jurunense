@@ -97,8 +97,27 @@ POS 3 ─┘   (HTTP, LAN)    (servidor)  └─ CX803.GDB (PARAMETRO NUMCX 803)
   - O reenvio automático (o "W") roda no servidor a cada 5 minutos, um terminal de cada vez.
 - **Queda de rede.**
   - *Internet ou WinThor fora:* o POS continua vendendo. A venda fica no GDB e a NFC-e sai pelo servidor (em contingência, se a SEFAZ estiver fora, como no PDV). O reenvio automático manda tudo quando o Oracle voltar.
-  - *Wi-Fi da loja ou o servidor fora:* o POS não vende, mas o caixa Windows segue funcionando. Por isso o servidor deve ficar num PC com nobreak e IP fixo, e o Wi-Fi precisa cobrir a área dos POS.
+  - *Wi-Fi da loja ou o servidor fora:* o POS vende sozinho, pelo SQLite (veja abaixo), com NFC-e em contingência emitida no próprio POS. Mesmo assim, o servidor deve ficar num PC com nobreak e IP fixo, e o Wi-Fi precisa cobrir a área dos POS.
 - **DLLs.** A API usa o mesmo esquema do PDV (`fix/oracle-vendorlib-deploy`): Instant Client e fbclient.dll 32-bit na pasta do exe. O `compilar-api.bat` copia as DLLs do `bin\` do PDV.
+
+## SQLite no POS e venda off-line
+
+O POS guarda um espelho do GDB do seu caixa num SQLite (`pdv2030.db`), com os mesmos nomes de tabela e de coluna do Firebird. Assim a venda off-line vira NFSAID, SAIDAI e CRECEBER iguais às do PDV.
+
+- **Carga de dados (o F5 do POS).** No menu, *Carga de dados* chama `POST /sync/carga`: o servidor roda a mesma importação do F5 (`TRepoImportacao`, depois do `ExportarCaixa`) no GDB do caixa. Depois o app baixa só as tabelas que o POS usa (`GET /sync/schema` e `GET /sync/tabelas/{tabela}`, em páginas de 3.000): PARAMETRO (sem o certificado), PRODUTO, EMBALAGEM, ESTOQUE da filial, TABPR da região, TRIBUTACAO, CLIENTE, COBRANCA, PLANOPAGTO e EMPREGADO. NFSAID, SAIDAI e CRECEBER vêm só com a estrutura. Cada tabela entra numa cópia e só troca no fim, então uma carga interrompida não estraga a anterior.
+- **Senhas.** A senha do operador não sai do servidor. O EMPREGADO do POS recebe um hash SHA-256 de `serial|codfunc|SENHA`, que só serve naquele aparelho.
+- **Contexto fiscal.** `GET /sync/contexto` manda o emitente, o CSC, as URLs da SEFAZ-PA e o certificado A1 da 535. O app importa o certificado no Android Keystore e apaga o .pfx e a senha logo depois. A resposta traz um QR Code de teste calculado pelo ACBr, que o app confere com o seu.
+- **Venda sem servidor.** Quando o servidor não responde, o app pergunta se quer seguir off-line. A venda usa as mesmas regras de preço e tributação do PDV, e a NFC-e 4.00 sai em contingência off-line (tpEmis 9), assinada no POS. O XML foi validado contra o XSD oficial (nfe_v4.00) e a assinatura conferida nos testes. O cupom sai com "EMITIDA EM CONTINGÊNCIA".
+- **Fila de envio.** Cada venda off-line fica na tabela `_FILA`. Quando a rede volta (ao abrir uma venda nova ou pelo bloco *Vendas off-line*), o app manda as vendas em ordem para `POST /sync/vendas`. O servidor grava no GDB com o mesmo número de nota, transmite o XML do POS sem mexer (o ACBr não reassina), e envia ao WinThor. A rota é idempotente: reenviar a mesma nota não duplica.
+- **Numeração.** O POS usa o PROXNUMAUX do seu caixa. Enquanto há fila, ele fica com o maior entre o local e o do servidor. A venda nova no servidor só abre com a fila vazia.
+
+### Modo demonstração
+
+Na tela de login, *Testar em modo demonstração (sem servidor)* cria um banco à parte (`pdv2030-demo.db`) com 10 produtos de exemplo (código de barras 7896005800012, por exemplo). Operador **1**, senha **1**; supervisor **2**, senha **2**. A NFC-e é de homologação, assinada com uma chave de teste, e o cupom sai com "DEMONSTRAÇÃO - SEM VALOR FISCAL". Nada vai para o servidor.
+
+### APK de teste
+
+O GitHub Actions (`.github/workflows/smartpos-apk.yml`) compila a variante simulado a cada push nesta branch e publica o APK em [smartpos-apk](https://github.com/aleinconnext/2030-jurunense/releases/download/smartpos-apk/pdv-smartpos-simulado.apk).
 
 ## O que ainda falta
 
@@ -110,3 +129,5 @@ POS 3 ─┘   (HTTP, LAN)    (servidor)  └─ CX803.GDB (PARAMETRO NUMCX 803)
   A conferência (V) e a escolha de lote (T) ainda não têm tela no POS.
 - **2ª via:** só a última nota da sessão. A reimpressão de qualquer nota (pelo XML) é o próximo passo.
 - **Rede:** a API está em http na rede da loja. Para produção, use https.
+- **Vendas off-line no WinThor:** o envio ao Oracle reaproveita o código do PDV. Ele grava TIPOEMISSAO '1', e PCMEIOSPAGTO e PCDETALHECUPOM ficam com a data do envio, não a da venda. O reenvio automático (W) só olha as notas do dia.
+- **Off-line no POS:** sangria, suprimento, PIX e venda assistida precisam do servidor.
