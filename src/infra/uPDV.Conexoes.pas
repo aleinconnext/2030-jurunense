@@ -26,6 +26,7 @@ type
     FWait: TFDGUIxWaitCursor;
     FLocal: TFDConnection;
     FWinThor: TFDConnection;
+    FUltimoErroWinThor: string;
     procedure ConfigurarLocal(AConn: TFDConnection);
     procedure ConfigurarWinThor(AConn: TFDConnection);
   public
@@ -35,6 +36,9 @@ type
     procedure ConectarLocal;
     procedure ConectarWinThor;
     function WinThorDisponivel: Boolean;
+    { Mensagem da última falha de WinThorDisponivel (diagnóstico OFF-LINE). }
+    function UltimoErroWinThor: string;
+    function DiagnosticoOracle: string;
 
     { Conexão Oracle separada, para operações que precisam de transação própria
       (ex.: reservar número em PCCONSUM sem prender o lock na transação da venda). }
@@ -126,10 +130,42 @@ begin
   try
     ConectarWinThor;
     FWinThor.Ping;
+    FUltimoErroWinThor := '';
     Result := True;
   except
-    Result := False;
+    on E: Exception do
+    begin
+      FUltimoErroWinThor := E.Message;
+      Result := False;
+    end;
   end;
+end;
+
+function TConexoes.UltimoErroWinThor: string;
+begin
+  Result := FUltimoErroWinThor;
+end;
+
+function TConexoes.DiagnosticoOracle: string;
+  procedure Acrescentar(const ALinha: string);
+  begin
+    if Trim(ALinha) = '' then
+      Exit;
+    if Result <> '' then
+      Result := Result + #13#10;
+    Result := Result + ALinha;
+  end;
+begin
+  Result := '';
+  Acrescentar(FConfig.OraVendorLibAviso);
+  if Trim(FConfig.OraVendorLib) <> '' then
+    Acrescentar('VendorLib em uso: ' + FConfig.OraVendorLib)
+  else
+    Acrescentar('VendorLib Oracle não configurada.');
+  if Trim(FConfig.OraBanco) <> '' then
+    Acrescentar('Banco: ' + FConfig.OraBanco);
+  if Trim(FUltimoErroWinThor) <> '' then
+    Acrescentar('Erro FireDAC: ' + FUltimoErroWinThor);
 end;
 
 function TConexoes.NovaConexaoWinThor: TFDConnection;

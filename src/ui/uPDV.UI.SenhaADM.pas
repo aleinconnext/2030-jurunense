@@ -1,4 +1,4 @@
-unit uPDV.UI.SenhaADM;
+﻿unit uPDV.UI.SenhaADM;
 
 { F2 Conf.Senha do login (frm00002 → TfrmsenhaADM do 2030).
   No original: valida a senha ADM digitada no login (padrão PCINF1979 / BuscaSenhaADM)
@@ -12,7 +12,7 @@ uses
   Winapi.Windows, System.SysUtils, System.Classes, System.UITypes,
   Vcl.Graphics, Vcl.Controls, Vcl.Forms, Vcl.Dialogs, Vcl.StdCtrls, Vcl.Buttons,
   FireDAC.Stan.Def, FireDAC.Phys, FireDAC.Phys.Oracle, FireDAC.Comp.Client,
-  uPDV.Config, uPDV.UI.Tema;
+  uPDV.Config, uPDV.Infra.VendorLib, uPDV.UI.Tema;
 
 type
   TFrmSenhaADM = class(TForm)
@@ -137,7 +137,7 @@ procedure TFrmSenhaADM.TestarConexao;
 var
   Conn: TFDConnection;
   Link: TFDPhysOracleDriverLink;
-  Banco, Usuario, Senha: string;
+  Banco, Usuario, Senha, VendorLib, Aviso: string;
 begin
   Banco := Trim(edtStringBD.Text);
   Usuario := Trim(edtUsuario.Text);
@@ -148,12 +148,21 @@ begin
     edtStringBD.SetFocus;
     Exit;
   end;
+  VendorLib := ResolverOracleVendorLib(FConfig.OraVendorLib, Aviso);
+  if (Trim(VendorLib) = '') or (not FileExists(VendorLib)) or (not EhDllWin32(VendorLib)) then
+  begin
+    MessageDlg(
+      'Não há oci.dll 32-bit na pasta do executável.'#13#13 + Aviso + #13#13 +
+      'Copie o Instant Client Oracle 32-bit para a mesma pasta do PDV2030.exe.',
+      mtError, [mbOK], 0);
+    Exit;
+  end;
   Link := TFDPhysOracleDriverLink.Create(nil);
   Conn := TFDConnection.Create(nil);
   try
     try
-      if FConfig.OraVendorLib <> '' then
-        Link.VendorLib := FConfig.OraVendorLib;
+      Link.VendorLib := VendorLib;
+      GarantirPastaNoPath(ExtractFilePath(VendorLib));
       Conn.LoginPrompt := False;
       Conn.Params.Clear;
       Conn.Params.DriverID := 'Ora';
@@ -162,10 +171,14 @@ begin
       Conn.Params.Password := Senha;
       Conn.Params.Add('CharacterSet=UTF8');
       Conn.Connected := True;
-      MessageDlg('Conexão realizada com sucesso!', mtInformation, [mbOK], 0);
+      FConfig.OraVendorLib := VendorLib;
+      MessageDlg('Conexão realizada com sucesso!'#13#13 + 'VendorLib: ' + VendorLib,
+        mtInformation, [mbOK], 0);
     except
       on E: Exception do
-        MessageDlg('Falha ao realizar conexão!'#13#13'Erro original:'#13 + E.Message,
+        MessageDlg(
+          'Falha ao realizar conexão!'#13#13'Erro original:'#13 + E.Message + #13#13 +
+          'VendorLib: ' + VendorLib + #13 + Aviso,
           mtError, [mbOK], 0);
     end;
   finally
