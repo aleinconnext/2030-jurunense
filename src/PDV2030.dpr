@@ -9,6 +9,7 @@ uses
   uPDV.Tipos in 'dominio\uPDV.Tipos.pas',
   uPDV.Venda in 'dominio\uPDV.Venda.pas',
   uPDV.Config in 'infra\uPDV.Config.pas',
+  uPDV.Infra.VendorLib in 'infra\uPDV.Infra.VendorLib.pas',
   uPDV.Conexoes in 'infra\uPDV.Conexoes.pas',
   uPDV.Repo.Parametros in 'repositorios\uPDV.Repo.Parametros.pas',
   uPDV.Repo.Operador in 'repositorios\uPDV.Repo.Operador.pas',

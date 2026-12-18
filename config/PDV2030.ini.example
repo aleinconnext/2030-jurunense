@@ -8,16 +8,17 @@ Porta=3050
 Banco=C:\Users\SEU_USUARIO\Downloads\2030-eng-reversa\database\TSD_DADOS.GDB
 Usuario=SYSDBA
 Senha=
-; fbclient.dll 32-bit do Firebird 2.5 (o PDV é Win32)
-VendorLib=C:\Program Files (x86)\Firebird\Firebird_2_5\bin\fbclient.dll
+; Sempre a DLL na mesma pasta do PDV2030.exe (copie fbclient.dll 32-bit do Firebird 2.5).
+VendorLib=fbclient.dll
 
 [Oracle]
 ; WinThor de HOMOLOGAÇÃO. EZConnect: host:porta/servico
 Banco=10.1.1.241:1521/BDTESTE
 Usuario=
 Senha=
-; oci.dll 32-bit (Instant Client 19 32-bit), pois o PDV é Win32
-VendorLib=C:\instantclient_19_28\oci.dll
+; Sempre oci.dll na mesma pasta do PDV2030.exe (Instant Client Oracle 32-bit + dependências).
+; Client 64-bit (Oracle Client for Microsoft Tools) NÃO funciona — o PDV é Win32.
+VendorLib=oci.dll
 
 [PDV]
 ; Validação da senha do operador (EMPREGADO.SENHA, gravada em MAIÚSCULAS).
