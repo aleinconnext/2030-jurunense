@@ -3,7 +3,7 @@ description: Regras obrigatórias do PDV 2030 Jurunense (Delphi 11)
 alwaysApply: true
 ---
 
-Antes de qualquer tarefa, leia `AGENTS.md` na raiz (memória completa do projeto) e o doc da área em `docs/`.
+Antes de qualquer tarefa, leia `AGENTS.md` na raiz (memória completa do projeto), `docs/CONTINUIDADE.md` (estado atual e pendências) e o doc da área em `docs/`.
 
 Resumo das regras que nunca podem ser quebradas:
 - Responder e escrever código, comentários e commits em **português**.
