@@ -45,7 +45,7 @@ data class Sessao(
 
 data class ItemVenda(
     val seq: Int, val codprod: Long, val descricao: String, val unidade: String,
-    val qtde: Double, val preco: Double, val total: Double, val emOferta: Boolean,
+    val qtde: Double, val preco: Double, val total: Double, val emOferta: Boolean, val codbarra: String = "",
 )
 
 data class PagamentoVenda(val descricao: String, val valor: Double, val troco: Double)
@@ -75,6 +75,7 @@ data class Venda(
                     ItemVenda(
                         x.optInt("seq"), x.optLong("codprod"), x.optString("descricao"), x.optString("unidade"),
                         x.optDouble("qtde"), x.optDouble("preco"), x.optDouble("total"), x.optBoolean("emOferta"),
+                        x.optString("codbarra"),
                     )
                 },
                 pagamentos = (0 until pags.length()).map { i ->
@@ -124,6 +125,8 @@ data class PedidoSupervisor(val motivo: String, val continuar: (JSONObject) -> U
 /** Diálogos que a tela pode estar mostrando. */
 sealed class Dialogo {
     data class Mensagem(val titulo: String, val texto: String) : Dialogo()
+    data class Confirmar(val titulo: String, val texto: String, val botao: String, val acao: () -> Unit) : Dialogo()
+    data class Progresso(val titulo: String, val texto: String) : Dialogo()
     data class Supervisor(val pedido: PedidoSupervisor) : Dialogo()
     data class Dinheiro(val falta: Double) : Dialogo()
     data class Parcelas(val falta: Double) : Dialogo()

@@ -92,6 +92,11 @@ private fun BarraTopo(vm: PdvViewModel) {
     Column(Modifier.fillMaxWidth().background(Juru.Azul).padding(horizontal = 14.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Image(painterResource(R.drawable.logo_jurunense), "Jurunense", Modifier.height(24.dp))
+            if (vm.offline) {
+                Spacer(Modifier.width(8.dp))
+                Text(if (vm.demonstracao) "DEMONSTRAÇÃO" else "OFF-LINE", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.background(Juru.Vermelho, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
+            }
             Spacer(Modifier.weight(1f))
             val s = vm.sessao
             Text(
@@ -189,6 +194,13 @@ private fun ColumnScope.TelaLogin(vm: PdvViewModel) {
         Spacer(Modifier.height(12.dp))
         Text("Terminal ${vm.serial} · servidor ${vm.urlApi}", color = Juru.Texto2, fontSize = 12.sp,
             modifier = Modifier.fillMaxWidth().clickable { vm.irPara(Tela.CONFIG) }.padding(8.dp), textAlign = TextAlign.Center)
+        if (vm.ultimaCarga.isNotBlank() || vm.pendentes > 0) {
+            Text("Última carga ${vm.ultimaCarga.ifBlank { "—" }} · ${vm.pendentes} venda(s) off-line na fila", color = Juru.Texto2,
+                fontSize = 12.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("Testar em modo demonstração (sem servidor)", color = Juru.Azul, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
+            modifier = Modifier.fillMaxWidth().clickable { vm.entrarDemonstracao() }.padding(10.dp), textAlign = TextAlign.Center)
     }
     Rodape {
         Botao("Configurar", principal = false, peso = 0.6f) { vm.irPara(Tela.CONFIG) }
@@ -219,7 +231,14 @@ private fun ColumnScope.TelaConfig(vm: PdvViewModel) {
 @Composable
 private fun ColumnScope.TelaMenu(vm: PdvViewModel) {
     Corpo {
-        if (!vm.sessao.winthorOnline) {
+        if (vm.offline) {
+            Cartao {
+                Text(if (vm.demonstracao) "Modo demonstração" else "POS off-line", fontWeight = FontWeight.Bold)
+                Text(if (vm.demonstracao) "Produtos de exemplo. A NFC-e sai em contingência, sem valor fiscal."
+                    else "Vendendo sem o servidor: NFC-e em contingência. ${vm.pendentes} venda(s) esperando o servidor.",
+                    color = Juru.Texto2, fontSize = 13.sp)
+            }
+        } else if (!vm.sessao.winthorOnline) {
             Cartao { Text("WinThor fora do ar", fontWeight = FontWeight.Bold); Text("O caixa vende normalmente. As notas vão depois pelo Enviar notas.", color = Juru.Texto2, fontSize = 13.sp) }
         }
         Bloco("Nova venda", "Balcão e autosserviço · NFC-e", destaque = true) { vm.novaVenda() }
@@ -234,6 +253,10 @@ private fun ColumnScope.TelaMenu(vm: PdvViewModel) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Bloco("Enviar notas", "Ao WinThor", Modifier.weight(1f)) { vm.enviarNotas() }
             Bloco("Fim do dia", "${vm.vendasDia} venda(s) · ${brl(vm.totalDia)}", Modifier.weight(1f)) { vm.abrirFimDia() }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Bloco("Carga de dados", "F5 · ${vm.ultimaCarga.ifBlank { "nunca feita" }}", Modifier.weight(1f)) { vm.carga() }
+            Bloco("Vendas off-line", "${vm.pendentes} na fila", Modifier.weight(1f)) { vm.enviarPendentes() }
         }
     }
     Rodape { Botao("Sair", principal = false) { vm.sair() } }
@@ -498,8 +521,27 @@ private fun Dialogos(vm: PdvViewModel) {
         null -> {}
         is Dialogo.Mensagem -> AlertDialog(
             onDismissRequest = { vm.dialogo = null },
-            title = { Text(d.titulo) }, text = { Text(d.texto) },
+            title = { Text(d.titulo) },
+            text = { Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) { Text(d.texto) } },
             confirmButton = { TextButton(onClick = { vm.dialogo = null }) { Text("Entendi") } },
+        )
+        is Dialogo.Confirmar -> AlertDialog(
+            onDismissRequest = { vm.dialogo = null },
+            title = { Text(d.titulo) }, text = { Text(d.texto) },
+            confirmButton = { TextButton(onClick = { vm.dialogo = null; d.acao() }) { Text(d.botao) } },
+            dismissButton = { TextButton(onClick = { vm.dialogo = null }) { Text("Agora não") } },
+        )
+        is Dialogo.Progresso -> AlertDialog(
+            onDismissRequest = {},
+            title = { Text(d.titulo) },
+            text = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(22.dp), color = Juru.Azul, strokeWidth = 3.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Text(d.texto)
+                }
+            },
+            confirmButton = {},
         )
         is Dialogo.Supervisor -> {
             var mat by remember { mutableStateOf("") }

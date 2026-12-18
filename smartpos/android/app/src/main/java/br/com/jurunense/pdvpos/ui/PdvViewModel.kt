@@ -1,5 +1,6 @@
 package br.com.jurunense.pdvpos.ui
 
+import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Bitmap
@@ -13,6 +14,12 @@ import androidx.lifecycle.viewModelScope
 import br.com.jurunense.pdvpos.BuildConfig
 import br.com.jurunense.pdvpos.api.ApiErro
 import br.com.jurunense.pdvpos.api.ApiPdv
+import br.com.jurunense.pdvpos.api.RoteadorPdv
+import br.com.jurunense.pdvpos.local.BancoLocal
+import br.com.jurunense.pdvpos.local.Carga
+import br.com.jurunense.pdvpos.offline.ApiLocal
+import br.com.jurunense.pdvpos.offline.Demonstracao
+import br.com.jurunense.pdvpos.offline.EnvioVendas
 import br.com.jurunense.pdvpos.pos.Cupom
 import br.com.jurunense.pdvpos.pos.FormaCartao
 import br.com.jurunense.pdvpos.pos.GetnetDeeplink
@@ -24,12 +31,23 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /**
- * Estado e regras de navegação do app. Toda regra de negócio fica na API Delphi (que usa os mesmos
- * repositórios e serviços do PDV Windows); aqui só a sequência das telas, como no simulador.
+ * Estado e regras de navegação do app. On-line, a regra de negócio fica na API Delphi (que usa os mesmos
+ * repositórios e serviços do PDV Windows). Off-line, o caixa do próprio POS ([ApiLocal], sobre o SQLite
+ * carregado do Firebird) responde as mesmas rotas, com as mesmas regras, e emite a NFC-e em contingência.
  */
-class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences) : ViewModel() {
+class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, private val app: Context) : ViewModel() {
 
-    val api = ApiPdv(prefs.getString("api", BuildConfig.API_PADRAO) ?: BuildConfig.API_PADRAO)
+    private val bancoReal = BancoLocal(app)
+    private val localReal = ApiLocal(app, bancoReal)
+    private val localDemo by lazy { ApiLocal(app, BancoLocal(app, "pdv2030-demo.db")).also { it.demonstracao = true } }
+    val api = RoteadorPdv(ApiPdv(prefs.getString("api", BuildConfig.API_PADRAO) ?: BuildConfig.API_PADRAO), localReal)
+
+    /** POS vendendo sem o servidor (NFC-e em contingência). */
+    var offline by mutableStateOf(false); private set
+    var demonstracao by mutableStateOf(false); private set
+    /** Vendas off-line esperando o servidor. */
+    var pendentes by mutableStateOf(bancoReal.qtdePendentes()); private set
+    var ultimaCarga by mutableStateOf(bancoReal.config("ultimaCarga") ?: ""); private set
 
     var tela by mutableStateOf(Tela.LOGIN); private set
     var carregando by mutableStateOf(false); private set
@@ -70,7 +88,11 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences) :
                 if (e.status == 401) {
                     tela = Tela.LOGIN
                 }
-                dialogo = Dialogo.Mensagem("Atenção", e.message ?: "Erro")
+                dialogo = if (e.status == 0 && !offline && localReal.disponivel && sessao.matricula > 0)
+                    Dialogo.Confirmar("Sem conexão com o servidor",
+                        "${e.message}\n\nO POS pode continuar vendendo sozinho, com NFC-e em contingência. As vendas vão ao servidor quando a rede voltar.",
+                        "Vender off-line") { continuarOffline() }
+                else Dialogo.Mensagem("Atenção", e.message ?: "Erro")
             } catch (e: Exception) {
                 dialogo = Dialogo.Mensagem("Erro", e.message ?: e.toString())
             } finally {
@@ -135,20 +157,128 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences) :
     // ---------- caixa ----------
 
     fun entrar(matricula: String, senha: String) = executar {
-        val r = api.obj("POST", "/sessao/login", corpo("serial" to serial, "matricula" to matricula.toIntOrNull(), "senha" to senha))
-        api.token = r.optString("token")
+        if (demonstracao) { sairDemonstracao() }
+        try {
+            api.offline = false
+            val r = api.obj("POST", "/sessao/login", corpo("serial" to serial, "matricula" to matricula.toIntOrNull(), "senha" to senha))
+            api.token = r.optString("token")
+            offline = false
+        } catch (e: ApiErro) {
+            if (e.status != 0) throw e
+            if (!localReal.disponivel) throw ApiErro(0, "${e.message}\n\nEste POS ainda não tem carga de dados para vender off-line. Faça a primeira carga com o servidor no ar.")
+            // Servidor fora: entra no caixa do próprio POS (senha conferida pelo hash do EMPREGADO da carga).
+            api.offline = true
+            api.obj("POST", "/sessao/login", corpo("serial" to serial, "matricula" to matricula.toIntOrNull(), "senha" to senha))
+            offline = true
+            dialogo = Dialogo.Mensagem("POS off-line", "Sem conexão com o servidor da loja. O caixa vende sozinho, com NFC-e em contingência, e manda as vendas quando a rede voltar.")
+        }
         sessao = Sessao.de(api.obj("GET", "/sessao"))
         diaIniciado = false
         tela = Tela.MENU
+        if (!offline) enviarPendentesEmSilencio()
+    }
+
+    /** Modo demonstração: SQLite de exemplo, sem servidor. Operador 1 / senha 1, supervisor 2 / senha 2. */
+    fun entrarDemonstracao() = executar {
+        Demonstracao.preparar(localDemo.banco)
+        api.local = localDemo
+        api.offline = true
+        offline = true
+        demonstracao = true
+        api.obj("POST", "/sessao/login", corpo("matricula" to 1, "senha" to "1"))
+        sessao = Sessao.de(api.obj("GET", "/sessao"))
+        tela = Tela.MENU
+        dialogo = Dialogo.Mensagem("Modo demonstração",
+            "Produtos de exemplo, sem servidor. A nota sai em contingência, SEM VALOR FISCAL.\n\n" +
+                "Códigos para bipar: 7896005800012 (cimento), 7898921370013 (argamassa), 7896545510106 (lâmpada) ou toque em Buscar.\n\n" +
+                "Senha do supervisor (desconto e cancelamento): matrícula 2, senha 2.")
+    }
+
+    private fun sairDemonstracao() {
+        localDemo.encerrar()
+        api.local = localReal
+        api.offline = false
+        offline = false
+        demonstracao = false
+    }
+
+    /** A rede caiu no meio do trabalho: o operador já entrou on-line, então segue no caixa do POS. */
+    private fun continuarOffline() = executar {
+        val itens = venda.itens
+        val emVenda = tela in listOf(Tela.ITENS, Tela.CLIENTE, Tela.PAGAR) && venda.aberta
+        if (emVenda && venda.pagamentos.isNotEmpty())
+            throw ApiErro(409, "A venda já tem pagamento registrado no servidor. Espere a rede voltar para terminar esta venda.")
+        localReal.entrarComo(sessao.matricula)
+        api.offline = true
+        offline = true
+        sessao = Sessao.de(api.obj("GET", "/sessao"))
+        if (emVenda) {
+            venda = Venda.de(api.obj("POST", "/vendas"))
+            for (it in itens) {
+                venda = Venda.de(api.obj("POST", "/vendas/atual/itens", corpo("codigo" to (it.codbarra.ifBlank { it.codprod.toString() }), "qtde" to it.qtde)))
+            }
+            tela = Tela.ITENS
+        } else tela = Tela.MENU
+    }
+
+    /** Carga de dados (F5 do POS): WinThor → GDB do caixa no servidor → SQLite do POS. */
+    fun carga() {
+        if (offline) { dialogo = Dialogo.Mensagem("Carga de dados", "A carga precisa do servidor da loja. Saia e entre de novo com a rede no ar."); return }
+        viewModelScope.launch {
+            carregando = true
+            try {
+                val r = Carga(app, api.online, bancoReal).executar(forcar = true) { txt -> dialogo = Dialogo.Progresso("Carga de dados", txt) }
+                ultimaCarga = bancoReal.config("ultimaCarga") ?: ""
+                dialogo = Dialogo.Mensagem("Carga de dados concluída",
+                    r.linhas.entries.joinToString("\n") { "${it.key}: ${it.value}" } +
+                        (if (r.avisos.isEmpty()) "" else "\n\n" + r.avisos.joinToString("\n")))
+            } catch (e: Exception) {
+                dialogo = Dialogo.Mensagem("Carga de dados", e.message ?: e.toString())
+            } finally {
+                carregando = false
+            }
+        }
+    }
+
+    /** Manda ao servidor as vendas feitas off-line. */
+    fun enviarPendentes() = executar {
+        if (offline) throw ApiErro(0, "O POS está off-line. Saia e entre de novo com o servidor no ar para enviar as vendas.")
+        val r = EnvioVendas(api.online, bancoReal).enviar()
+        pendentes = r.pendentes
+        dialogo = Dialogo.Mensagem("Vendas off-line",
+            "Enviadas: ${r.enviadas}\nAutorizadas na SEFAZ: ${r.autorizadas}\nAinda na fila: ${r.pendentes}" +
+                (if (r.mensagens.isEmpty()) "" else "\n\n" + r.mensagens.joinToString("\n")))
+    }
+
+    private suspend fun enviarPendentesEmSilencio() {
+        if (bancoReal.qtdePendentes() == 0) return
+        try {
+            val r = EnvioVendas(api.online, bancoReal).enviar()
+            pendentes = r.pendentes
+            if (r.mensagens.isNotEmpty()) dialogo = Dialogo.Mensagem("Vendas off-line", r.mensagens.joinToString("\n"))
+        } catch (_: Exception) {
+            pendentes = bancoReal.qtdePendentes()
+        }
     }
 
     fun sair() = executar {
         api.post("/sessao/logout")
         api.token = ""
+        if (demonstracao) sairDemonstracao()
+        api.offline = false
+        offline = false
         tela = Tela.LOGIN
     }
 
     fun novaVenda() = executar {
+        if (!offline && bancoReal.qtdePendentes() > 0) {
+            // As vendas off-line usam números do caixa: o servidor precisa recebê-las antes de numerar outra.
+            val r = EnvioVendas(api.online, bancoReal).enviar()
+            pendentes = r.pendentes
+            if (bancoReal.pendentes().any { it.optString("_estado") == "PENDENTE" || it.optString("_estado") == "ERRO" })
+                throw ApiErro(409, "Há vendas off-line que o servidor ainda não recebeu. Use \"Enviar vendas off-line\" antes de vender on-line.\n" +
+                    r.mensagens.joinToString("\n"))
+        }
         if (!diaIniciado) {
             // F10 do 2030: registra o primeiro documento do dia (não faz nada se já estiver feito).
             api.post("/caixa/inicio-dia")
@@ -344,8 +474,8 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences) :
     fun finalizar() {
         nota = Nota(passos = listOf(
             Passo("Gravando a venda no caixa", EstadoPasso.RODANDO),
-            Passo("Emitindo a NFC-e na SEFAZ-PA", EstadoPasso.RODANDO),
-            Passo("Enviando ao WinThor", EstadoPasso.RODANDO),
+            Passo(if (offline) "Emitindo a NFC-e em contingência no POS" else "Emitindo a NFC-e na SEFAZ-PA", EstadoPasso.RODANDO),
+            Passo(if (offline) "Guardando para o servidor" else "Enviando ao WinThor", EstadoPasso.RODANDO),
             Passo("Imprimindo a nota"),
         ))
         tela = Tela.NOTA
@@ -380,6 +510,9 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences) :
                 passos[3] = p3
                 vendasDia += 1
                 totalDia += venda.total
+                if (offline) pendentes = bancoReal.qtdePendentes()
+                else if (bancoReal.qtdePendentes() == 0 && r.optInt("numNota") > 0)
+                    bancoReal.salvarConfig("proxNumNota", (r.optInt("numNota") + 1).toString())
                 nota = nota.copy(passos = passos, concluida = true)
             } catch (e: Exception) {
                 // A venda não foi finalizada: volta para o pagamento com a mensagem da API.

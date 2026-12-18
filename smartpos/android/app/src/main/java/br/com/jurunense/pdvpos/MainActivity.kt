@@ -30,7 +30,7 @@ class MainActivity : ComponentActivity() {
         val fabrica = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                PdvViewModel(criarPos(applicationContext), getSharedPreferences("pdv", Context.MODE_PRIVATE)) as T
+                PdvViewModel(criarPos(applicationContext), getSharedPreferences("pdv", Context.MODE_PRIVATE), applicationContext) as T
         }
         setContent {
             val vm: PdvViewModel = viewModel(factory = fabrica)

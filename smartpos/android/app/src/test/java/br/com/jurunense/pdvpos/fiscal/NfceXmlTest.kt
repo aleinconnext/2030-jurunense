@@ -8,12 +8,12 @@ import java.io.ByteArrayInputStream
 import java.security.KeyPairGenerator
 import java.security.Signature
 import java.util.Date
-import javax.xml.crypto.dsig.XMLSignatureFactory
-import javax.xml.crypto.dsig.dom.DOMValidateContext
+import org.apache.xml.security.signature.XMLSignature
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
- * Confere a NFC-e do POS com a implementação de XML-DSig da JVM (javax.xml.crypto, C14N de verdade):
+ * Confere a NFC-e do POS com o Apache Santuario (XML-DSig com C14N de verdade, o mesmo motor de muitos
+ * validadores de NF-e):
  * se o nosso XML "já canônico" tiver qualquer diferença, o DigestValue ou a assinatura não batem.
  */
 class NfceXmlTest {
@@ -50,7 +50,7 @@ class NfceXmlTest {
     ).rateada()
 
     @Test
-    fun assinaturaValidaPelaJvm() {
+    fun assinaturaValidaPeloSantuario() {
         val nf = NfceXml.emitir(emit, cfg, venda(), 1234, Date(1797600000000L), assinador, cnf = 87654321)
         assertEquals(44, nf.chave.length)
         assertEquals('9', nf.chave[34])
@@ -59,13 +59,11 @@ class NfceXmlTest {
         val doc = f.newDocumentBuilder().parse(ByteArrayInputStream(nf.xml.toByteArray(Charsets.UTF_8)))
         val inf = doc.getElementsByTagNameNS(NfceXml.NS_NFE, "infNFe").item(0) as Element
         inf.setIdAttribute("Id", true)
-        val sig = doc.getElementsByTagNameNS(NfceXml.NS_DSIG, "Signature").item(0)
-        val ctx = DOMValidateContext(chaves.public, sig)
-        val assinatura = XMLSignatureFactory.getInstance("DOM").unmarshalXMLSignature(ctx)
-        val ref = assinatura.signedInfo.references[0] as javax.xml.crypto.dsig.Reference
-        assertTrue("DigestValue do infNFe não bate com o C14N da JVM", ref.validate(ctx))
-        assertTrue("SignatureValue inválida", assinatura.signatureValue.validate(ctx))
-        assertTrue(assinatura.validate(ctx))
+        org.apache.xml.security.Init.init()
+        val sigEl = doc.getElementsByTagNameNS(NfceXml.NS_DSIG, "Signature").item(0) as Element
+        val assinatura = XMLSignature(sigEl, "")
+        assertTrue("DigestValue do infNFe não bate com o C14N", assinatura.signedInfo.verify())
+        assertTrue("SignatureValue inválida", assinatura.checkSignatureValue(chaves.public))
     }
 
     @Test

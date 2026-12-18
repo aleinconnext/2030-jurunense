@@ -19,7 +19,7 @@ class ApiErro(val status: Int, mensagem: String) : Exception(mensagem) {
 }
 
 /** Cliente da API REST do PDV (smartpos/api). Guarda o token da sessão do caixa. */
-class ApiPdv(var baseUrl: String) {
+open class ApiPdv(var baseUrl: String) {
 
     var token: String = ""
 
@@ -28,6 +28,9 @@ class ApiPdv(var baseUrl: String) {
         // Finalizar a venda espera SEFAZ + WinThor.
         .readTimeout(90, TimeUnit.SECONDS)
         .build()
+
+    /** A carga (F5) roda a importação do WinThor no servidor: pode levar minutos. */
+    private val httpLento = http.newBuilder().readTimeout(30, TimeUnit.MINUTES).build()
 
     private val json = "application/json; charset=utf-8".toMediaType()
 
@@ -50,7 +53,7 @@ class ApiPdv(var baseUrl: String) {
                 .method(metodo, corpo?.toString()?.toRequestBody(json))
                 .build()
             try {
-                http.newCall(req).execute().use { resp ->
+                (if (caminho.startsWith("/sync/carga")) httpLento else http).newCall(req).execute().use { resp ->
                     val texto = resp.body?.string().orEmpty()
                     val valor: Any = if (texto.isBlank()) JSONObject() else JSONTokener(texto).nextValue()
                     if (!resp.isSuccessful) {

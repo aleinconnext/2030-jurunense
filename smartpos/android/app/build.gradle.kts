@@ -70,6 +70,7 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+    testImplementation("org.apache.santuario:xmlsec:4.0.3")
 
     // Biblioteca PosDigital da Getnet (impressora e câmera). Baixe no portal de desenvolvedores da Getnet
     // e copie para app/libs (ex.: libposdigital-1.8.1-13-release.aar). Não versionar.
