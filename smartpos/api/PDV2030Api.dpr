@@ -25,6 +25,8 @@ uses
   uPDV.Repo.VendaWinThor in '..\..\src\repositorios\uPDV.Repo.VendaWinThor.pas',
   uPDV.Repo.VendaAssistida in '..\..\src\repositorios\uPDV.Repo.VendaAssistida.pas',
   uPDV.Repo.PedidoVA in '..\..\src\repositorios\uPDV.Repo.PedidoVA.pas',
+  uPDV.Repo.Importacao in '..\..\src\repositorios\uPDV.Repo.Importacao.pas',
+  uPDV.Repo.Exportacao in '..\..\src\repositorios\uPDV.Repo.Exportacao.pas',
   uPDV.Servico.Login in '..\..\src\servicos\uPDV.Servico.Login.pas',
   uPDV.Servico.VendaBalcao in '..\..\src\servicos\uPDV.Servico.VendaBalcao.pas',
   uPDV.Servico.VendaAssistida in '..\..\src\servicos\uPDV.Servico.VendaAssistida.pas',
@@ -34,6 +36,8 @@ uses
   uApi.Config in 'src\uApi.Config.pas',
   uApi.Sessoes in 'src\uApi.Sessoes.pas',
   uApi.Danfe in 'src\uApi.Danfe.pas',
+  uApi.Espelho in 'src\uApi.Espelho.pas',
+  uApi.Contingencia in 'src\uApi.Contingencia.pas',
   uApi.Rotas in 'src\uApi.Rotas.pas';
 
 { uPDV.UI.Danfe entra só porque TServicoVendaBalcao a referencia; com ImprimirDANFE = N (forçado em

@@ -28,7 +28,8 @@ uses
   uPDV.Tipos, uPDV.Venda, uPDV.Conexoes,
   uPDV.Repo.Cadastros, uPDV.Repo.Produtos, uPDV.Repo.Caixa, uPDV.Repo.Operador, uPDV.Repo.PedidoVA,
   uPDV.Servico.Login, uPDV.Servico.VendaBalcao, uPDV.Servico.VendaAssistida, uPDV.Servico.PaymentHub,
-  uApi.Config, uApi.Sessoes, uApi.Danfe;
+  uPDV.Repo.Importacao, uPDV.Repo.Exportacao, uPDV.Repo.VendaLocal, FireDAC.Comp.Client, FireDAC.Stan.Param,
+  uApi.Config, uApi.Sessoes, uApi.Danfe, uApi.Espelho, uApi.Contingencia;
 
 var
   Config: TApiConfig;
@@ -1188,6 +1189,412 @@ end;
 
 { ---------- registro ---------- }
 
+
+{ ---------- carga e espelho do SQLite do POS (venda off-line) ---------- }
+
+function RegiaoDoCaixa(S: TSessaoTerminal): Integer;
+var
+  Cad: TRepoCadastros;
+begin
+  Cad := TRepoCadastros.Create(S.Conexoes);
+  try
+    Result := Cad.RegiaoPadrao;
+  finally
+    Cad.Free;
+  end;
+end;
+
+{ F5 do POS: mesmo caminho do AtualizarDados1Click do PDV Windows (exporta o caixa, ExisteCargaPendente,
+  TRepoImportacao.Importar) no GDB deste terminal. Depois o POS baixa as tabelas pelo /sync/tabelas.
+  Corpo: {"forcar": true} força a carga de todos os grupos mesmo sem flag no PCCAIXA;
+  {"completa": true} ativa a carga completa (como "Ativar carga completa"). }
+procedure RotaCarga(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+begin
+  Executar(Req, Res,
+    function(S: TSessaoTerminal; R: THorseRequest): TJSONValue
+    var
+      B, O: TJSONObject;
+      Imp: TRepoImportacao;
+      Exp: TRepoExportacao;
+      Pendente: Boolean;
+      Erros, ErrosExp: string;
+      Log: TStringList;
+    begin
+      if S.VendaAberta and (Length(S.Venda.Itens) > 0) then
+        raise EErroApi.Create(409, 'Existe uma venda iniciada. Finalize ou cancele a venda antes da carga.');
+      if not S.Conexoes.WinThorDisponivel then
+        raise EErroApi.Create(422, 'O sistema está trabalhando off-line. A carga precisa do WinThor.');
+      B := Corpo(R);
+      Log := TStringList.Create;
+      try
+        Exp := TRepoExportacao.Create(S.Conexoes, S.Contexto.Parametros);
+        try
+          ErrosExp := Exp.ExportarCaixa;
+        finally
+          Exp.Free;
+        end;
+        Imp := TRepoImportacao.Create(S.Conexoes, S.Contexto.Parametros);
+        try
+          if B.GetValue<Boolean>('completa', False) then
+            Imp.AtivarCargaCompleta;
+          Pendente := Imp.ExisteCargaPendente;
+          if (not Pendente) and B.GetValue<Boolean>('forcar', False) then
+          begin
+            Imp.AtivarCargaCompleta;
+            Pendente := True;
+          end;
+          Erros := '';
+          if Pendente then
+            Erros := Imp.Importar(
+              procedure(const ATexto: string)
+              begin
+                Log.Add(ATexto);
+                Writeln(Format('[carga %s] %s', [S.Serial, ATexto]));
+              end);
+        finally
+          Imp.Free;
+        end;
+        O := TJSONObject.Create;
+        O.AddPair('executou', TJSONBool.Create(Pendente));
+        O.AddPair('erros', Trim(ErrosExp + sLineBreak + Erros));
+        O.AddPair('log', Log.Text);
+        Result := O;
+      finally
+        Log.Free;
+        B.Free;
+      end;
+    end);
+end;
+
+procedure RotaSchemaEspelho(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+begin
+  Executar(Req, Res,
+    function(S: TSessaoTerminal; R: THorseRequest): TJSONValue
+    begin
+      Result := SchemaEspelho(S.Conexoes, S.Contexto, RegiaoDoCaixa(S));
+    end);
+end;
+
+procedure RotaTabelaEspelho(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+begin
+  Executar(Req, Res,
+    function(S: TSessaoTerminal; R: THorseRequest): TJSONValue
+    begin
+      try
+        Result := PaginaEspelho(S.Conexoes, S.Contexto, RegiaoDoCaixa(S), S.Serial, R.Params['tabela'],
+          StrToIntDef(R.Query['pagina'], 0), StrToIntDef(R.Query['tamanho'], TAMANHO_PAGINA_PADRAO));
+      except
+        on E: EArgumentException do
+          raise EErroApi.Create(404, E.Message);
+      end;
+    end);
+end;
+
+function ProximaNotaLocal(S: TSessaoTerminal): Integer;
+var
+  Q: TFDQuery;
+begin
+  Q := S.Conexoes.NovaQueryLocal;
+  try
+    Q.SQL.Text := 'SELECT COALESCE(PROXNUMAUX, 1) FROM PARAMETRO';
+    Q.Open;
+    Result := Q.Fields[0].AsInteger;
+  finally
+    Q.Free;
+  end;
+end;
+
+{ Tudo o que o POS precisa para vender sem o servidor, menos as tabelas: caixa, operador, formas de
+  pagamento, próximo número de nota e os dados fiscais (inclusive o certificado da 535). }
+procedure RotaContextoOffline(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+begin
+  Executar(Req, Res,
+    function(S: TSessaoTerminal; R: THorseRequest): TJSONValue
+    var
+      O, Cx, Cob: TJSONObject;
+      P: TParametrosPDV;
+      Forma: string;
+    begin
+      P := S.Contexto.Parametros;
+      O := ContextoFiscalJson(S.Config, S.Contexto);
+      Cx := TJSONObject.Create;
+      Cx.AddPair('serial', S.Serial);
+      Cx.AddPair('codfilial', P.CodFilial);
+      Cx.AddPair('numcx', Num(P.NumCx));
+      Cx.AddPair('numcxfiscal', Num(P.NumCxFiscal));
+      Cx.AddPair('numregiao', Num(RegiaoDoCaixa(S)));
+      Cx.AddPair('consumidorFinal', Num(P.ConsumidorFinal));
+      Cx.AddPair('codVendedor', Num(P.CodVendedor));
+      Cx.AddPair('codContCli', Num(P.CodContCli));
+      Cx.AddPair('cancelarItem', P.CancelarItem);
+      Cx.AddPair('cancelarVenda', P.CancelarVenda);
+      Cx.AddPair('senhaSemValidacao', TJSONBool.Create(S.Config.ModoSenha = msSemValidacao));
+      Cx.AddPair('proxNumNota', Num(ProximaNotaLocal(S)));
+      Cx.AddPair('versaoRotina', S.Config.VersaoRotina);
+      O.AddPair('caixa', Cx);
+      Cob := TJSONObject.Create;
+      for Forma in TArray<string>.Create('dinheiro', 'credito', 'debito', 'voucher', 'pix') do
+        Cob.AddPair(Forma, Config.CodCobDaForma(Forma));
+      O.AddPair('cobrancas', Cob);
+      O.AddPair('horaServidor', FormatDateTime('yyyy-mm-dd"T"hh:nn:ss', Now));
+      Result := O;
+    end);
+end;
+
+function LerData(const ATexto: string; APadrao: TDateTime): TDateTime;
+begin
+  Result := ISO8601ToDate(ATexto, False);
+  if Result <= 0 then
+    Result := APadrao;
+end;
+
+procedure AjustarDataNota(S: TSessaoTerminal; ANumNota: Integer; AData: TDateTime);
+var
+  Q: TFDQuery;
+begin
+  { O TRepoVendaLocal.Gravar usa Now; a venda off-line guarda a data e a hora em que aconteceu. }
+  Q := S.Conexoes.NovaQueryLocal;
+  try
+    S.Conexoes.Local.StartTransaction;
+    try
+      Q.SQL.Text := 'UPDATE NFSAID SET DTSAIDA = :D, DTENTREGA = :DH, HORAEMISSAO = :H1, HORAFIM = :H2 ' +
+        'WHERE NUMNOTA = :N';
+      Q.ParamByName('D').AsDateTime := DateOf(AData);
+      Q.ParamByName('DH').AsDateTime := AData;
+      Q.ParamByName('H1').AsString := FormatDateTime('h:n:s', AData);
+      Q.ParamByName('H2').AsString := FormatDateTime('hh:nn:ss', AData);
+      Q.ParamByName('N').AsInteger := ANumNota;
+      Q.ExecSQL;
+      S.Conexoes.Local.Commit;
+    except
+      S.Conexoes.Local.Rollback;
+      raise;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+function NotaExistente(S: TSessaoTerminal; ANumNota: Integer; out AChave, ASituacao: string): Boolean;
+var
+  Q: TFDQuery;
+begin
+  Q := S.Conexoes.NovaQueryLocal;
+  try
+    Q.SQL.Text := 'SELECT CHAVENFCE, SITUACAONFCE FROM NFSAID WHERE NUMNOTA = :N';
+    Q.ParamByName('N').AsInteger := ANumNota;
+    Q.Open;
+    Result := not Q.IsEmpty;
+    AChave := Trim(Q.Fields[0].AsString);
+    ASituacao := Trim(Q.Fields[1].AsString);
+  finally
+    Q.Free;
+  end;
+end;
+
+procedure DefinirProximaNota(S: TSessaoTerminal; ANumNota: Integer);
+var
+  Q: TFDQuery;
+begin
+  Q := S.Conexoes.NovaQueryLocal;
+  try
+    S.Conexoes.Local.StartTransaction;
+    try
+      Q.SQL.Text := 'UPDATE PARAMETRO SET PROXNUMAUX = :N';
+      Q.ParamByName('N').AsInteger := ANumNota;
+      Q.ExecSQL;
+      S.Conexoes.Local.Commit;
+    except
+      S.Conexoes.Local.Rollback;
+      raise;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+{ Venda feita off-line no POS. Grava no GDB do caixa com o mesmo número (PROXNUMAUX = número do POS
+  antes do TRepoVendaLocal.Gravar), transmite o XML em contingência assinado no POS e envia ao WinThor.
+  Repetir o envio da mesma nota não duplica: a resposta diz o que já estava feito. }
+procedure RotaVendaOffline(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+begin
+  Executar(Req, Res,
+    function(S: TSessaoTerminal; R: THorseRequest): TJSONValue
+    var
+      B, It, Pg, NF, Cons, O: TJSONObject;
+      A: TJSONValue;
+      Cad: TRepoCadastros;
+      Local: TRepoVendaLocal;
+      Serv: TServicoVendaBalcao;
+      Venda: TVendaBalcao;
+      Item: TItemVenda;
+      Pag: TPagamentoVenda;
+      Cob: TCobranca;
+      NumNota, Gravada: Integer;
+      Cod, ChaveGravada, SituacaoGravada, Xml, Chave: string;
+      DataVenda: TDateTime;
+      ResNFCe: TResultadoNFCe;
+      Envio: TEnvioNota;
+      Enviada, JaExistia: Boolean;
+      MsgEnvio: string;
+    begin
+      if S.VendaAberta and (Length(S.Venda.Itens) > 0) then
+        raise EErroApi.Create(409, 'Existe uma venda on-line aberta neste caixa.');
+      B := Corpo(R);
+      try
+        NumNota := Trunc(LerNum(B, 'numNota'));
+        if NumNota <= 0 then
+          raise EErroApi.Create(422, 'Número da nota inválido.');
+        NF := B.GetValue('nfce') as TJSONObject;
+        Xml := '';
+        Chave := '';
+        if NF <> nil then
+        begin
+          Xml := LerStr(NF, 'xml');
+          Chave := LerStr(NF, 'chave');
+        end;
+        DataVenda := LerData(LerStr(B, 'dataHora'), Now);
+
+        JaExistia := NotaExistente(S, NumNota, ChaveGravada, SituacaoGravada);
+        if JaExistia and (ChaveGravada <> '') and (ChaveGravada <> Chave) then
+          raise EErroApi.Create(409, Format('A nota %d já existe no caixa com outra chave (%s).', [NumNota, ChaveGravada]));
+
+        if not JaExistia then
+        begin
+          Venda := Default(TVendaBalcao);
+          Venda.CodCli := Trunc(LerNum(B, 'codCli', S.Contexto.Parametros.ConsumidorFinal));
+          Venda.CodVend := Trunc(LerNum(B, 'codVend'));
+          Venda.CodSup := Trunc(LerNum(B, 'codSup'));
+          Venda.CodPlPag := Trunc(LerNum(B, 'codPlPag'));
+          Venda.CodCob := LerStr(B, 'codCob', 'D');
+          Venda.NumRegiao := Trunc(LerNum(B, 'numRegiao'));
+          if Venda.NumRegiao <= 0 then
+            Venda.NumRegiao := RegiaoDoCaixa(S);
+          Venda.HoraInicio := LerData(LerStr(B, 'horaInicio'), DataVenda);
+          Venda.VlDesconto := ArredondaValor(LerNum(B, 'desconto'));
+          Venda.CodFuncLibDesc := Trunc(LerNum(B, 'codFuncLibDesc'));
+          Cons := B.GetValue('consumidor') as TJSONObject;
+          if (Cons <> nil) and (Trim(LerStr(Cons, 'cpf')) <> '') then
+          begin
+            Venda.Consumidor.Informado := True;
+            Venda.Consumidor.CgcEnt := Trim(LerStr(Cons, 'cpf'));
+            Venda.Consumidor.Cliente := LerStr(Cons, 'nome', 'CONSUMIDOR FINAL');
+          end;
+
+          Cad := TRepoCadastros.Create(S.Conexoes);
+          try
+            for A in B.GetValue('itens') as TJSONArray do
+            begin
+              It := A as TJSONObject;
+              Item := Default(TItemVenda);
+              Cod := LerStr(It, 'codbarra');
+              if (Cod = '') or not Cad.BuscarProduto(Cod, S.Contexto.Parametros.CodFilial, Venda.NumRegiao, Item.Produto) then
+              begin
+                Cod := LerStr(It, 'codprod');
+                if not Cad.BuscarProduto(Cod, S.Contexto.Parametros.CodFilial, Venda.NumRegiao, Item.Produto) then
+                  raise EErroApi.Create(422, Format('Nota %d: produto %s não encontrado no caixa.', [NumNota, Cod]));
+              end;
+              { Preço e total como saíram na NFC-e do POS (a carga pode ter mudado o preço depois). }
+              Item.Produto.PVenda := LerNum(It, 'preco', Item.Produto.PVenda);
+              Item.Qtde := LerNum(It, 'qtde', 1);
+              Item.Total := ArredondaValor(LerNum(It, 'total', Item.Produto.PVenda * Item.Qtde));
+              Venda.Itens := Venda.Itens + [Item];
+            end;
+            for A in B.GetValue('pagamentos') as TJSONArray do
+            begin
+              Pg := A as TJSONObject;
+              Pag := Default(TPagamentoVenda);
+              Pag.CodCob := LerStr(Pg, 'codcob');
+              if Cad.BuscarCobranca(Pag.CodCob, Cob) then
+              begin
+                Pag.Descricao := Cob.Descricao;
+                Pag.CodCobSefaz := Cob.CodCobSefaz;
+              end;
+              Pag.Valor := ArredondaValor(LerNum(Pg, 'valor'));
+              Pag.ValorEntregue := ArredondaValor(LerNum(Pg, 'valorEntregue', Pag.Valor));
+              Pag.Troco := ArredondaValor(LerNum(Pg, 'troco'));
+              Venda.Pagamentos := Venda.Pagamentos + [Pag];
+            end;
+          finally
+            Cad.Free;
+          end;
+          if Length(Venda.Itens) = 0 then
+            raise EErroApi.Create(422, Format('Nota %d sem itens.', [NumNota]));
+
+          Venda.RatearRodape;
+          DefinirProximaNota(S, NumNota);
+          Local := TRepoVendaLocal.Create(S.Conexoes);
+          try
+            Gravada := Local.Gravar(S.Contexto, Venda, S.Config.VersaoRotina);
+            if Gravada <> NumNota then
+              raise EErroApi.Create(409, Format('O caixa gravou a nota %d no lugar da %d (número já usado). Confira o PARAMETRO.PROXNUMAUX.',
+                [Gravada, NumNota]));
+            if Venda.Consumidor.Informado then
+              Local.GravarConsumidor(NumNota, Venda.Consumidor);
+          finally
+            Local.Free;
+          end;
+          AjustarDataNota(S, NumNota, DataVenda);
+        end;
+
+        { NFC-e em contingência: transmite o XML do POS se ainda não tem protocolo. }
+        ResNFCe := Default(TResultadoNFCe);
+        if (Xml <> '') and not (JaExistia and ((SituacaoGravada = '100') or (SituacaoGravada = '150'))) then
+        begin
+          ResNFCe := TransmitirContingencia(S.Config, S.Contexto, Xml);
+          if ResNFCe.Chave = '' then
+            ResNFCe.Chave := Chave;
+          Local := TRepoVendaLocal.Create(S.Conexoes);
+          try
+            { Grava chave e QR mesmo sem autorização: a nota em contingência já vale e foi impressa; a
+              transmissão é repetida pelo POS até a SEFAZ aceitar. }
+            if not ResNFCe.Autorizada then
+              ResNFCe.Situacao := 'CONT';
+            Local.AtualizarDadosNFCe(NumNota, ResNFCe);
+          finally
+            Local.Free;
+          end;
+        end;
+
+        Enviada := False;
+        Envio := Default(TEnvioNota);
+        MsgEnvio := '';
+        if S.Conexoes.WinThorDisponivel then
+        begin
+          Serv := TServicoVendaBalcao.Create(S.Config, S.Conexoes);
+          try
+            try
+              Envio := Serv.EnviarNota(S.Contexto, NumNota);
+              Enviada := True;
+            except
+              on E: Exception do
+                MsgEnvio := 'Não enviou ao WinThor agora: ' + E.Message + '. Vai pelo reenvio automático.';
+            end;
+          finally
+            Serv.Free;
+          end;
+        end
+        else
+          MsgEnvio := 'WinThor off-line: a nota ficou no caixa e vai pelo reenvio automático.';
+
+        O := TJSONObject.Create;
+        O.AddPair('numNota', Num(NumNota));
+        O.AddPair('jaExistia', TJSONBool.Create(JaExistia));
+        O.AddPair('autorizada', TJSONBool.Create(ResNFCe.Autorizada));
+        O.AddPair('protocolo', ResNFCe.Protocolo);
+        O.AddPair('situacao', ResNFCe.Situacao);
+        O.AddPair('mensagemNFCe', ResNFCe.Mensagem);
+        O.AddPair('enviadaWinThor', TJSONBool.Create(Enviada));
+        O.AddPair('numTransVenda', Num(Envio.NumTransVenda));
+        O.AddPair('mensagem', MsgEnvio);
+        O.AddPair('proxNumNota', Num(ProximaNotaLocal(S)));
+        Result := O;
+      finally
+        B.Free;
+      end;
+    end);
+end;
+
 procedure RegistrarRotas;
 begin
   Config := TApiConfig.CarregarPadrao;
@@ -1219,6 +1626,12 @@ begin
   THorse.Get('/vendas/atual/pix', RotaStatusPix);
   THorse.Post('/vendas/atual/finalizar', RotaFinalizar);
   THorse.Get('/nfce/ultima', RotaSegundaVia);
+
+  THorse.Post('/sync/carga', RotaCarga);
+  THorse.Get('/sync/schema', RotaSchemaEspelho);
+  THorse.Get('/sync/tabelas/:tabela', RotaTabelaEspelho);
+  THorse.Get('/sync/contexto', RotaContextoOffline);
+  THorse.Post('/sync/vendas', RotaVendaOffline);
 
   THorse.Get('/va/pedidos', RotaPedidosVA);
   THorse.Get('/va/pedidos/:numped', RotaItensVA);
