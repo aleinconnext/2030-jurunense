@@ -116,8 +116,9 @@ No `PDV2030Api.ini`: `[Servidor] ConfigPDV` e `UrlPublica` (IP da loja no QR), `
 os caixas do WinThor (NUMCAIXA;NUMCXFISCAL;CODFILIAL), `[Cobrancas]` e `[ParametroCaixa]`. `[Terminais]`
 fica opcional (vínculo fixo); com QR o vínculo vai para `PDV2030Api.vinculos.json`.
 
-Rode `bin\PDV2030Api.exe` e teste `GET http://localhost:9000/status`. Abra **`http://IP:9000/setup`**:
-login com usuário/senha do WinThor (permissão na **rotina 551** via rotina 530 / `PCCONTRO`), cadastre
+Rode `bin\PDV2030Api.exe` e teste `GET http://localhost:9000/status`. Abra **`http://IP:9000/setup`**
+no PC, no tablet ou no celular: o painel empilha a lista de caixas em cartões abaixo de 992 px.
+Login com usuário/senha do WinThor (permissão na **rotina 551** via rotina 530 / `PCCONTRO`), cadastre
 caixas, liberar/bloquear, desvincular aparelho e mostre o QR. O código é uma connection string
 (`pdv2030://conectar?url=...&numcx=...&sig=...`): o POS lê, valida a assinatura HMAC e se registra sozinho.
 Persistência: `PDV2030Api.caixas.json` e `PDV2030Api.vinculos.json`.

@@ -2,7 +2,7 @@
 
 (* QR de configuração do smart POS: um código por caixa do WinThor.
 
-   O técnico abre GET /setup no navegador (PC da loja), imprime ou mostra o QR do caixa desejado.
+   O técnico abre GET /setup no navegador (PC, tablet ou celular), imprime ou mostra o QR do caixa desejado.
    O POS lê o QR (câmera Getnet ou cola o texto no simulado), grava a URL da API e chama
    POST /dispositivo/registro com serial + dados do caixa. O servidor vincula o aparelho ao caixa
    (arquivo .vinculos.json) e devolve o token.
@@ -314,8 +314,8 @@ begin
     '<div class="navbar-brand mb-0">Gestao de caixas · smart POS' +
     '<small>Servidor ' + EscHtml(AConfig.UrlPublica) + ' · rotina WinThor 551</small></div>' +
     '<div id="who" class="navbar-text"></div></div></nav>' +
-    '<main class="container py-4">' +
-    '<div id="loginBox" class="juru-login"><div class="card"><div class="card-body p-4 text-center">' +
+    '<main class="container py-3 md:py-4">' +
+    '<div id="loginBox" class="juru-login"><div class="card"><div class="card-body p-3 md:p-4 text-center">' +
     '<img id="loginLogo" src="/setup/jota.png" alt="Jurunense"/>' +
     '<h2 class="h4 mb-2">Entrar com WinThor</h2>' +
     '<p class="text-secondary small text-start">Usuario e senha do WinThor (USUARIOBD). Precisa de acesso a rotina 551 na 530.</p>' +
@@ -327,34 +327,35 @@ begin
     '<button type="button" class="btn-solid theme-primary w-100" id="btnLogin">Entrar</button>' +
     '<div class="err" id="loginErr"></div></form></div></div></div>' +
     '<div id="painel" class="hide juru-painel">' +
-    '<div class="card mb-3"><div class="card-body">' +
-    '<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">' +
-    '<h2 class="h4 mb-0">Caixas POS</h2><div class="d-flex gap-2">' +
+    '<div class="card mb-3"><div class="card-body p-3 md:p-4">' +
+    '<div class="juru-cabeca d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">' +
+    '<h2 class="h4 mb-0">Caixas POS</h2><div class="juru-cabeca-btns d-flex gap-2">' +
     '<button type="button" class="btn-solid theme-primary" id="btnNovo">Novo caixa</button>' +
     '<button type="button" class="btn-outline theme-secondary" id="btnSair">Sair</button></div></div>' +
     '<div id="formNovo" class="hide border-top pt-3">' +
-    '<div class="row g-3"><div class="col-md-3"><label class="form-label">NUMCAIXA</label>' +
-    '<input id="nNum" class="form-control" type="number"/></div>' +
-    '<div class="col-md-3"><label class="form-label">Serie NFC-e</label>' +
-    '<input id="nSerie" class="form-control" type="number"/></div>' +
-    '<div class="col-md-2"><label class="form-label">Filial</label>' +
-    '<input id="nFilial" class="form-control" value="8"/></div>' +
-    '<div class="col-md-4"><label class="form-label">Nome</label>' +
+    '<div class="row g-3"><div class="col-12 md:col-3"><label class="form-label">NUMCAIXA</label>' +
+    '<input id="nNum" class="form-control" type="number" inputmode="numeric"/></div>' +
+    '<div class="col-12 md:col-3"><label class="form-label">Serie NFC-e</label>' +
+    '<input id="nSerie" class="form-control" type="number" inputmode="numeric"/></div>' +
+    '<div class="col-12 sm:col-6 md:col-2"><label class="form-label">Filial</label>' +
+    '<input id="nFilial" class="form-control" value="8" inputmode="numeric"/></div>' +
+    '<div class="col-12 sm:col-6 md:col-4"><label class="form-label">Nome</label>' +
     '<input id="nNome" class="form-control" placeholder="Ex.: POS balcao 1"/></div></div>' +
     '<div class="form-field mt-3"><input id="nLib" class="check" type="checkbox" checked/>' +
     '<label for="nLib"> Liberado para ativar no POS</label></div>' +
-    '<div class="mt-3 d-flex gap-2"><button type="button" class="btn-solid theme-primary" id="btnSalvarNovo">Cadastrar</button>' +
+    '<div class="mt-3 d-flex flex-wrap gap-2 juru-form-btns"><button type="button" class="btn-solid theme-primary" id="btnSalvarNovo">Cadastrar</button>' +
     '<button type="button" class="btn-outline theme-secondary" id="btnCancelNovo">Cancelar</button></div>' +
     '<div class="err" id="novoErr"></div></div>' +
-    '<div class="table-responsive mt-3"><table class="table table-hover align-middle mb-0"><thead><tr>' +
+    '<div class="table-responsive mt-3 juru-tabela"><table class="table table-hover align-middle mb-0 lg:table-stacked"><thead><tr>' +
     '<th>Caixa</th><th>Serie</th><th>Filial</th><th>Nome</th><th>Status</th><th>Aparelho</th><th></th>' +
     '</tr></thead><tbody id="tb"></tbody></table></div><div class="err" id="listaErr"></div>' +
     '</div></div></div>' +
     '</main><div id="modal"><div class="box"><h3 id="mTit" class="h5"></h3><div id="mSvg"></div>' +
     '<p id="mTxt"></p>' +
     '<p class="small text-secondary">No POS: Configurar - Ler QR. O aparelho conecta sozinho com a assinatura.</p>' +
-    '<button type="button" class="btn-outline theme-secondary" id="btnFechaModal">Fechar</button> ' +
-    '<button type="button" class="btn-solid theme-primary" id="btnPrint">Imprimir</button></div></div>' +
+    '<div class="juru-modal-btns d-flex flex-wrap gap-2 justify-content-center">' +
+    '<button type="button" class="btn-outline theme-secondary" id="btnFechaModal">Fechar</button>' +
+    '<button type="button" class="btn-solid theme-primary" id="btnPrint">Imprimir</button></div></div></div>' +
     '<script>' +
     '(function(){' +
     'if(location.search){history.replaceState(null,"","/setup");}' +
@@ -374,15 +375,16 @@ begin
     '$("mTit").textContent=(c.nome||"")+" - caixa "+c.numcx;' +
     '$("mSvg").innerHTML=c.svg||"";$("mTxt").textContent=c.texto||"";' +
     '$("modal").className="open";}).catch(function(e){alert(e.message);});}' +
-    'function cel(tr,html){var td=document.createElement("td");td.innerHTML=html;tr.appendChild(td);return td;}' +
+    'function cel(tr,html,rotulo){var td=document.createElement("td");td.innerHTML=html;' +
+    'if(rotulo)td.setAttribute("data-cell",rotulo);tr.appendChild(td);return td;}' +
     'function btn(txt,cls,fn,dis){var b=document.createElement("button");b.type="button";b.textContent=txt;' +
     'b.className=cls||"btn-solid theme-primary btn-sm";b.disabled=!!dis;b.onclick=fn;return b;}' +
     'function carregar(){return api("GET","/setup/caixas").then(function(a){' +
     'var tb=$("tb");tb.innerHTML="";$("listaErr").textContent="";' +
     '(a.caixas||[]).forEach(function(c){var tr=document.createElement("tr");' +
-    'cel(tr,"<b>"+c.numcx+"</b>");cel(tr,String(c.numcxfiscal));cel(tr,c.codfilial||"");' +
-    'cel(tr,c.nome||"");cel(tr,badge(c));cel(tr,c.serialVinculado||"-");' +
-    'var td=cel(tr,"");td.className="acoes";' +
+    'cel(tr,"<b>"+c.numcx+"</b>","Caixa");cel(tr,String(c.numcxfiscal),"Serie");cel(tr,c.codfilial||"","Filial");' +
+    'cel(tr,c.nome||"","Nome");cel(tr,badge(c),"Status");cel(tr,c.serialVinculado||"-","Aparelho");' +
+    'var td=cel(tr,"","Acoes");td.className="acoes";' +
     'td.appendChild(btn("QR","btn-solid theme-primary btn-sm",function(){mostrarQr(c.numcx);}));' +
     'td.appendChild(btn(c.liberado?"Bloquear":"Liberar","btn-outline theme-secondary btn-sm",function(){' +
     'api("POST","/setup/caixas/"+c.numcx+(c.liberado?"/bloquear":"/liberar")).then(carregar).catch(function(e){alert(e.message);});}));' +
