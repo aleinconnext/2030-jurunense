@@ -10,11 +10,11 @@ import org.json.JSONObject
 
 /**
  * Desenha o cupom que a API manda ({"colunas":32,"linhas":[...]}, ver smartpos/api/src/uApi.Danfe.pas)
- * num Bitmap de 384 px (bobina de 58 mm a 203 dpi). O mesmo Bitmap vai para a impressora do POS e para a
- * prévia na tela.
+ * num Bitmap de 378 px (máximo da impressora Getnet para alinhar a imagem). O mesmo Bitmap vai para a
+ * impressora do POS e para a prévia na tela.
  */
 object Cupom {
-    const val LARGURA = 384
+    const val LARGURA = 378
     private const val MARGEM = 4
 
     fun desenhar(cupom: JSONObject): Bitmap {

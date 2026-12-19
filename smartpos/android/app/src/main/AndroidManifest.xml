@@ -4,10 +4,13 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Bind do serviço de hardware Getnet (impressora e câmera PosDigital). -->
+    <uses-permission android:name="com.getnet.posdigital.service.POSDIGITAL" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
-    <!-- Android 11+: deixa o app enxergar o app de pagamento da Getnet (deeplink getnet://). -->
+    <!-- Android 11+: pagamento Getnet (deeplink) e serviço PosDigital (obrigatório no P3). -->
     <queries>
+        <package android:name="com.getnet.posdigital.service" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="getnet" />

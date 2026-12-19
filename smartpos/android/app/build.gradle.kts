@@ -34,6 +34,13 @@ android {
         }
     }
 
+    // TecToy Sunmi P2 (Getnet) exige assinatura v1 e v2.
+    signingConfigs {
+        getByName("debug") {
+            enableV1Signing = true
+            enableV2Signing = true
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = false

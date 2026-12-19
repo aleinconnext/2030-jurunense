@@ -151,9 +151,16 @@ Abra a pasta `smartpos/android` no Android Studio. Duas variantes:
   neste flavor. Em **Configurar → Ler QR**, a câmera em retrato lê o QR do `/setup` (a connection string
   `pdv2030://conectar?...`); no emulador a URL da LAN vira `http://10.0.2.2:9000`. Sem câmera: **Colar texto do QR**.
   Depois de atualizar a API, abra de novo o QR no `/setup`: o desenho antigo saía vazio.
-- **getnetDebug:** POS da Getnet. Copie a `libposdigital-*.aar` do portal da Getnet para `android/app/libs/`
-  (não vai para o git). Em **Configurar → Ler QR**, tenta a câmera PosDigital e, se falhar, o ZXing.
-  Cartão pelo deeplink da Getnet; cupom na impressora térmica.
+- **getnetDebug:** POS da Getnet. Copie a AAR PosDigital (`posdigital-*.aar` ou `libposdigital-*.aar`)
+  para `android/app/libs/` (não vai para o git). Em **Configurar → Ler QR**, tenta a câmera PosDigital e,
+  se falhar, o ZXing. Cartão de crédito/débito pelo deeplink `getnet://pagamento/v3/payment` (parâmetros
+  no Bundle, `callerId` UUID, valor com 12 dígitos). Crédito à vista não manda `creditType`; parcelado
+  lojista manda `creditMerchant` e `installments`. O serial do terminal vem de `getnet://pagamento/v1/getinfos`
+  (`numserie`). Depois da NFC-e o cupom fiscal é desenhado em 378 px e impresso com PosDigital
+  (`init`, `setGray(5)`, `addImageBitmap`, `print` / `printAndRemovePaper`). O app Pagamento continua
+  imprimindo as vias do cartão (`allowPrintCurrentTransaction=false`).
+  O repositório `Getnet-Brasil/app-test-sdk-android` é o SDK da Plataforma Digital (e-commerce:
+  `getnetpd.aar`) e não entra no POS.
 
 ### Operação
 

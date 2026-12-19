@@ -29,7 +29,7 @@ class MainActivity : ComponentActivity() {
 
     // Volta do app de pagamento da Getnet (deeplink) ou do getinfos.
     private val appGetnet = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        vm().resultadoActivity(r.data)
+        vm().resultadoActivity(r.resultCode, r.data)
     }
 
     private val scannerQr = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->

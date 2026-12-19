@@ -90,6 +90,7 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
     private var ultimoQrBruto = ""
 
     init {
+        pos.preparar()
         if (prefs.getString("serial", null).isNullOrBlank() || prefs.getString("serial", null) == "SIMULADOR-01") {
             prefs.edit().putString("serial", serial).apply()
         }
@@ -298,15 +299,18 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
     }
 
     /** Resultado do app da Getnet (pagamento ou getinfos). */
-    fun resultadoActivity(data: Intent?) {
+    fun resultadoActivity(resultCode: Int, data: Intent?) {
         if (pedindoSerial) {
             pedindoSerial = false
-            GetnetDeeplink.serial(data).takeIf { it.isNotBlank() }?.let { serial = it }
+            GetnetDeeplink.serial(resultCode, data).takeIf { it.isNotBlank() }?.let {
+                serial = it.uppercase()
+                prefs.edit().putString("serial", serial).apply()
+            }
             return
         }
         val (forma, _, parcelas) = cartaoPendente ?: return
         cartaoPendente = null
-        registrarCartao(forma, GetnetDeeplink.resultado(data, parcelas))
+        registrarCartao(forma, GetnetDeeplink.resultado(resultCode, data, parcelas))
     }
 
     // ---------- fila de eventos ----------
