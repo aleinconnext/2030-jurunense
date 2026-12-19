@@ -246,12 +246,14 @@ def processar(arq, nome_form, classe_form, remover, ajustes, saida):
     return raiz
 
 LOGO = ASSETS + 'logo-jurunense-branco e vermelho.png'
-LOGO_NEGRITO = ASSETS + 'logo-jurunense-negrito.png'
+MARCA = os.path.join(_ROOT, 'assets', 'marca') + os.sep
+# Header da venda e do fechamento: ícone J (jota-b). Login: logo completa negrito.
+LOGO_HEADER = MARCA + 'jota-b.png'
+LOGO_LOGIN = MARCA + 'logo-jurunense-negrito.png'
 
 def aj_principal(r):
     img = achar(r, 'Image1')
-    # Header da venda: logo negrito (trocado com o login)
-    linhas, n = png_hex(LOGO_NEGRITO, 202)
+    linhas, n = png_hex(LOGO_HEADER, 90)
     img.props = [(k, v) for k, v in img.props if k != 'Picture.Data']
     img.setp('AutoSize', 'False'); img.setp('Proportional', 'True'); img.setp('Center', 'True')
     img.props.append(('Picture.Data', linhas))
@@ -300,9 +302,9 @@ def aj_va(r):
     r.children[i:i + 1] = [lbl, ed, bt, ds]
 
 def aj_fechamento(r):
-    # logo do fornecedor (scbxLogoPCSistemas/Image1) -> logo Jurunense; NF Paulista não se aplica ao PA (fica oculto)
+    # logo do fornecedor (scbxLogoPCSistemas/Image1) -> ícone Jurunense; NF Paulista não se aplica ao PA (fica oculto)
     img = achar(r, 'Image1')
-    linhas, n = png_hex(LOGO, 101)
+    linhas, n = png_hex(LOGO_HEADER, 90)
     img.props = [(k, v) for k, v in img.props if k not in ('Picture.Data', 'AutoSize')]
     img.setp('Proportional', 'True'); img.setp('Center', 'True')
     img.props.append(('Picture.Data', linhas))
@@ -503,8 +505,7 @@ def processar_login(saida):
                 x.props = [(k, v) for k, v in x.props if k != 'Picture.Data']
                 x.props.append(('Picture.Data', wallpaper_hex(410, 154)))
             if x.name == 'Image1':
-                # Login: logo branco e vermelho (antes no header da venda)
-                linhas, n = png_hex(LOGO, 312)
+                linhas, n = png_hex(LOGO_LOGIN, 312)
                 x.props = [(k, v) for k, v in x.props if k != 'Picture.Data']
                 x.setp('Proportional', 'True'); x.setp('Center', 'True')
                 x.props.append(('Picture.Data', linhas))
