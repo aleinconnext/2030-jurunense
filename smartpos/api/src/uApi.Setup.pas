@@ -269,10 +269,10 @@ begin
     '<img id="loginLogo" src="/setup/jota.png" alt="Jurunense"/>' +
     '<h2>Entrar com WinThor</h2>' +
     '<p style="color:#5A5F7A;font-size:14px">Usuario e senha do WinThor (USUARIOBD). Precisa de acesso a rotina 551 na 530.</p>' +
-    '<form id="frmLogin" action="#" method="post">' +
-    '<label for="usuario">Usuario</label><input id="usuario" name="usuario" autocomplete="username" required/>' +
-    '<label for="senha">Senha</label><input id="senha" name="senha" type="password" autocomplete="current-password" required/>' +
-    '<div style="margin-top:14px"><button type="submit" id="btnLogin">Entrar</button></div>' +
+    '<form id="frmLogin" action="/setup" method="post" autocomplete="on" onsubmit="return false">' +
+    '<label for="usuario">Usuario</label><input id="usuario" autocomplete="username" required/>' +
+    '<label for="senha">Senha</label><input id="senha" type="password" autocomplete="current-password" required/>' +
+    '<div style="margin-top:14px"><button type="button" id="btnLogin">Entrar</button></div>' +
     '<div class="err" id="loginErr"></div></form></div>' +
     '<div id="painel" class="hide">' +
     '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">' +
@@ -297,6 +297,7 @@ begin
     '<button type="button" id="btnPrint">Imprimir</button></div></div>' +
     '<script>' +
     '(function(){' +
+    'if(location.search){history.replaceState(null,"","/setup");}' +
     'var U=' + UrlJs + ';' +
     'var tok=sessionStorage.getItem("setupTok")||"";' +
     'function $(id){return document.getElementById(id);}' +
@@ -347,7 +348,9 @@ begin
     'painel(true,(j.nome||u)+" - mat. "+j.matricula);return carregar();' +
     '}).catch(function(e){err.textContent=e.message||String(e);}).then(function(){b.disabled=false;});' +
     'return false;}' +
-    '$("frmLogin").onsubmit=doLogin;' +
+    '$("frmLogin").onsubmit=doLogin;$("btnLogin").onclick=doLogin;' +
+    '$("senha").onkeydown=function(ev){if(ev.key==="Enter"||ev.keyCode===13){doLogin(ev);}};' +
+    '$("usuario").onkeydown=function(ev){if(ev.key==="Enter"||ev.keyCode===13){doLogin(ev);}};' +
     '$("btnFechaModal").onclick=fecharModal;$("btnPrint").onclick=function(){window.print();};' +
     '$("btnSair").onclick=function(){tok="";sessionStorage.removeItem("setupTok");painel(false);};' +
     '$("btnNovo").onclick=function(){$("formNovo").classList.remove("hide");};' +

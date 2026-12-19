@@ -227,7 +227,18 @@ end;
 
 procedure RotaSetupHtml(Req: THorseRequest; Res: THorseResponse; Next: TProc);
 begin
+  { Nunca aceitar usuario/senha na query: redireciona para /setup limpo. }
+  if (Req.Query.ContainsKey('senha')) or (Req.Query.ContainsKey('password')) or
+     (Req.Query.ContainsKey('usuario')) then
+  begin
+    Res.AddHeader('Cache-Control', 'no-store');
+    Res.AddHeader('Location', '/setup');
+    Res.Send('').Status(303);
+    Exit;
+  end;
   Res.ContentType('text/html; charset=utf-8');
+  Res.AddHeader('Cache-Control', 'no-store');
+  Res.AddHeader('Referrer-Policy', 'no-referrer');
   Res.Send(HtmlPaginaSetup(ConfigApi)).Status(200);
 end;
 
