@@ -40,9 +40,9 @@ POS 803 (SQLite) ─┘          pool de conexões Oracle  └─ Payment Hub (P
 
 ## Como funciona uma venda
 
-1. **Login no POS.** Matrícula e senha do 2030, conferidas no EMPREGADO da carga (hash de
-   `serial|codfunc|SENHA`, a senha em texto não sai do servidor). Grava PARAMETRO.CODFUNC/DTINICIO e põe
-   a abertura do caixa na fila (PCCAIXA no WinThor).
+1. **Login no POS.** Matrícula e senha do 2030 (a senha pode ser alfanumérica, como no `edSENHA` do
+   frm00002), conferidas no EMPREGADO da carga (hash de `serial|codfunc|SENHA`, a senha em texto não
+   sai do servidor). Grava PARAMETRO.CODFUNC/DTINICIO e põe a abertura do caixa na fila (PCCAIXA no WinThor).
 2. **Itens, cliente e pagamento** no SQLite, com as regras do PDV: preço da região, fração, venda proibida,
    supervisor para desconto e cancelamento, troco só no dinheiro. Cartão pelo app de pagamento da Getnet;
    PIX pelo servidor (Payment Hub da 535).

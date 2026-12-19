@@ -56,6 +56,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -180,7 +181,10 @@ private fun Campo(valor: String, mudou: (String) -> Unit, rotulo: String, numeri
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         visualTransformation = if (senha) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
         keyboardOptions = KeyboardOptions(
-            keyboardType = when { senha -> KeyboardType.NumberPassword; numerico -> KeyboardType.Decimal; else -> KeyboardType.Text },
+            capitalization = if (senha) KeyboardCapitalization.Characters else KeyboardCapitalization.None,
+            autoCorrectEnabled = !senha,
+            // Senha do 2030 (edSENHA) aceita letras e números; só a matrícula é numérica.
+            keyboardType = when { senha -> KeyboardType.Password; numerico -> KeyboardType.Decimal; else -> KeyboardType.Text },
             imeAction = ImeAction.Done,
         ),
         keyboardActions = KeyboardActions(onDone = { aoConfirmar() }),
@@ -213,7 +217,7 @@ private fun ColumnScope.TelaLogin(vm: PdvViewModel) {
         Text("Use a mesma matrícula e senha do 2030.", color = Juru.Texto2, fontSize = 14.sp,
             modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp), textAlign = TextAlign.Center)
         Campo(mat, { mat = it.filter(Char::isDigit) }, "Matrícula", numerico = true)
-        Campo(senha, { senha = it }, "Senha", senha = true) { vm.entrar(mat, senha) }
+        Campo(senha, { senha = it.uppercase() }, "Senha", senha = true) { vm.entrar(mat, senha) }
         Spacer(Modifier.height(12.dp))
         if (vm.semServidorConfigurado) {
             Cartao {
@@ -584,7 +588,7 @@ private fun Dialogos(vm: PdvViewModel) {
             var senha by remember { mutableStateOf("") }
             Folha("Senha do supervisor", d.pedido.motivo) {
                 Campo(mat, { mat = it.filter(Char::isDigit) }, "Matrícula", numerico = true)
-                Campo(senha, { senha = it }, "Senha", senha = true)
+                Campo(senha, { senha = it.uppercase() }, "Senha", senha = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Botao("Cancelar", principal = false) { vm.dialogo = null }
                     Botao("Autorizar", habilitado = mat.isNotBlank()) {
