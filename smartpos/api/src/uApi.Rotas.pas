@@ -321,15 +321,35 @@ begin
   end;
 end;
 
-procedure RotaSetupListar(Req: THorseRequest; Res: THorseResponse; Next: TProc);
-var
-  O: TJSONObject;
+procedure RotaSetupFiliais(Req: THorseRequest; Res: THorseResponse; Next: TProc);
 begin
   try
     ExigirSetup(Req);
+    Responder(Res, 200, JsonFiliaisSetup(ConfigPDV, ConfigApi));
+  except
+    on E: EErroApi do
+      Responder(Res, E.Status, Erro(E.Message));
+    on E: Exception do
+      Responder(Res, 503, Erro(E.Message));
+  end;
+end;
+
+procedure RotaSetupListar(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+var
+  O: TJSONObject;
+  Filial: string;
+begin
+  try
+    ExigirSetup(Req);
+    Filial := '';
+    if Req.Query.ContainsKey('filial') then
+      Filial := Trim(Req.Query['filial']);
+    if Filial = '' then
+      raise EErroApi.Create(422, 'Escolha a filial para listar os caixas.');
     O := TJSONObject.Create;
     O.AddPair('urlPublica', ConfigApi.UrlPublica);
-    O.AddPair('caixas', JsonListaCaixas(ConfigApi));
+    O.AddPair('codfilial', Filial);
+    O.AddPair('caixas', JsonListaCaixas(ConfigApi, Filial));
     Responder(Res, 200, O);
   except
     on E: EErroApi do
@@ -374,7 +394,9 @@ begin
         Cx.NumCxFiscal := Cx.NumCx;
       Cx.CodFilial := Trim(LerStr(B, 'codfilial'));
       if Cx.CodFilial = '' then
-        Cx.CodFilial := '8';
+        raise EErroApi.Create(422, 'Informe a filial do caixa.');
+      if not FilialPermitidaSetup(ConfigPDV, ConfigApi, Cx.CodFilial) then
+        raise EErroApi.Create(422, Format('Filial %s não encontrada no WinThor.', [Cx.CodFilial]));
       Cx.Nome := Trim(LerStr(B, 'nome'));
       Cx.Liberado := not SameText(LerStr(B, 'liberado'), 'false');
       if B.GetValue('liberado') is TJSONFalse then
@@ -405,6 +427,9 @@ begin
     try
       ExigirSetup(Req);
       NumCx := StrToIntDef(Req.Params['numcx'], 0);
+      if Trim(LerStr(B, 'codfilial')) <> '' then
+        if not FilialPermitidaSetup(ConfigPDV, ConfigApi, LerStr(B, 'codfilial')) then
+          raise EErroApi.Create(422, Format('Filial %s não encontrada no WinThor.', [Trim(LerStr(B, 'codfilial'))]));
       ConfigApi.AlterarCaixa(NumCx, LerStr(B, 'nome'), LerStr(B, 'codfilial'), LerInt(B, 'numcxfiscal'));
       if not ConfigApi.CaixaPorNum(NumCx, Cx) then
         raise EErroApi.Create(404, 'Caixa não encontrado.');
@@ -973,6 +998,7 @@ begin
   THorse.Get('/setup/tema.css', RotaSetupTema);
   THorse.Get('/setup/lucide.min.js', RotaSetupLucide);
   THorse.Post('/setup/login', RotaSetupLogin);
+  THorse.Get('/setup/filiais', RotaSetupFiliais);
   THorse.Get('/setup/caixas', RotaSetupListar);
   THorse.Post('/setup/caixas', RotaSetupCriar);
   THorse.Get('/setup/caixa/:numcx', RotaSetupCaixaJson);

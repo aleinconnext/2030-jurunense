@@ -119,8 +119,8 @@ fica opcional (vínculo fixo); com QR o vínculo vai para `PDV2030Api.vinculos.j
 Rode `bin\PDV2030Api.exe` e teste `GET http://localhost:9000/status`. Abra **`http://IP:9000/setup`**
 no PC, no tablet ou no celular: o painel empilha a lista de caixas em cartões abaixo de 992 px.
 O cabeçalho usa a logo Jurunense e os ícones [Lucide](https://lucide.dev/icons/).
-Login com usuário/senha do WinThor (permissão na **rotina 551** via rotina 530 / `PCCONTRO`), cadastre
-caixas, liberar/bloquear, desvincular aparelho e mostre o QR. O código é uma connection string
+Login com usuário/senha do WinThor (permissão na **rotina 551** via rotina 530 / `PCCONTRO`), escolha a
+filial e cadastre os caixas POS daquela loja: liberar/bloquear, desvincular aparelho e mostre o QR. O código é uma connection string
 (`pdv2030://conectar?url=...&numcx=...&sig=...`): o POS lê, valida a assinatura HMAC e se registra sozinho.
 Persistência: `PDV2030Api.caixas.json` e `PDV2030Api.vinculos.json`.
 

@@ -31,7 +31,7 @@ function HtmlPaginaSetup(AConfig: TApiConfig): string;
 { JSON do payload de um caixa (QR + status). AComSvg=False na listagem (mais leve). }
 function JsonSetupCaixa(AConfig: TApiConfig; const ACaixa: TCaixaPOS;
   AComSvg: Boolean = True): TJSONObject;
-function JsonListaCaixas(AConfig: TApiConfig): TJSONArray;
+function JsonListaCaixas(AConfig: TApiConfig; const ACodFilial: string = ''): TJSONArray;
 
 implementation
 
@@ -281,13 +281,14 @@ begin
   Result.AddPair('serialVinculado', Serial);
 end;
 
-function JsonListaCaixas(AConfig: TApiConfig): TJSONArray;
+function JsonListaCaixas(AConfig: TApiConfig; const ACodFilial: string): TJSONArray;
 var
   Cx: TCaixaPOS;
 begin
   Result := TJSONArray.Create;
   for Cx in AConfig.ListarCaixas do
-    Result.AddElement(JsonSetupCaixa(AConfig, Cx, False));
+    if (Trim(ACodFilial) = '') or SameText(Cx.CodFilial, Trim(ACodFilial)) then
+      Result.AddElement(JsonSetupCaixa(AConfig, Cx, False));
 end;
 
 function HtmlPaginaSetup(AConfig: TApiConfig): string;
@@ -330,22 +331,36 @@ begin
     '<button type="button" class="btn-solid theme-primary w-100" id="btnLogin">' +
     '<i data-lucide="log-in" aria-hidden="true"></i>Entrar</button>' +
     '<div class="err" id="loginErr"></div></form></div></div></div>' +
+    '<div id="filialBox" class="hide juru-painel">' +
+    '<div class="card mb-3"><div class="card-body p-3 md:p-4">' +
+    '<div class="juru-cabeca d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">' +
+    '<h2 class="h4 mb-0"><i data-lucide="building" aria-hidden="true"></i>Escolha a filial</h2>' +
+    '<button type="button" class="btn-outline theme-secondary" id="btnSairFilial">' +
+    '<i data-lucide="log-out" aria-hidden="true"></i>Sair</button></div>' +
+    '<p class="text-secondary small">Os caixas POS sao gerenciados por filial do WinThor.</p>' +
+    '<div id="listaFiliais" class="juru-filiais"></div>' +
+    '<div class="err" id="filialErr"></div></div></div></div>' +
     '<div id="painel" class="hide juru-painel">' +
     '<div class="card mb-3"><div class="card-body p-3 md:p-4">' +
     '<div class="juru-cabeca d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">' +
-    '<h2 class="h4 mb-0"><i data-lucide="store" aria-hidden="true"></i>Caixas POS</h2>' +
+    '<h2 class="h4 mb-0"><i data-lucide="store" aria-hidden="true"></i><span id="titCaixas">Caixas POS</span></h2>' +
     '<div class="juru-cabeca-btns d-flex gap-2">' +
+    '<button type="button" class="btn-outline theme-secondary" id="btnTrocarFilial">' +
+    '<i data-lucide="building" aria-hidden="true"></i>Trocar filial</button>' +
     '<button type="button" class="btn-solid theme-primary" id="btnNovo">' +
     '<i data-lucide="plus" aria-hidden="true"></i>Novo caixa</button>' +
     '<button type="button" class="btn-outline theme-secondary" id="btnSair">' +
     '<i data-lucide="log-out" aria-hidden="true"></i>Sair</button></div></div>' +
+    '<div class="juru-filial-atual mb-3"><label class="form-label" for="selFilial">' +
+    '<i data-lucide="building" aria-hidden="true"></i>Filial em trabalho</label>' +
+    '<select id="selFilial" class="form-control"></select></div>' +
     '<div id="formNovo" class="hide border-top pt-3">' +
     '<div class="row g-3"><div class="col-12 md:col-3"><label class="form-label">NUMCAIXA</label>' +
     '<input id="nNum" class="form-control" type="number" inputmode="numeric"/></div>' +
     '<div class="col-12 md:col-3"><label class="form-label">Serie NFC-e</label>' +
     '<input id="nSerie" class="form-control" type="number" inputmode="numeric"/></div>' +
     '<div class="col-12 sm:col-6 md:col-2"><label class="form-label">Filial</label>' +
-    '<input id="nFilial" class="form-control" value="8" inputmode="numeric"/></div>' +
+    '<input id="nFilial" class="form-control" readonly/></div>' +
     '<div class="col-12 sm:col-6 md:col-4"><label class="form-label">Nome</label>' +
     '<input id="nNome" class="form-control" placeholder="Ex.: POS balcao 1"/></div></div>' +
     '<div class="form-field mt-3"><input id="nLib" class="check" type="checkbox" checked/>' +
@@ -356,7 +371,7 @@ begin
     '<i data-lucide="x" aria-hidden="true"></i>Cancelar</button></div>' +
     '<div class="err" id="novoErr"></div></div>' +
     '<div class="table-responsive mt-3 juru-tabela"><table class="table table-hover align-middle mb-0 lg:table-stacked"><thead><tr>' +
-    '<th>Caixa</th><th>Serie</th><th>Filial</th><th>Nome</th><th>Status</th><th>Aparelho</th><th></th>' +
+    '<th>Caixa</th><th>Serie</th><th>Nome</th><th>Status</th><th>Aparelho</th><th></th>' +
     '</tr></thead><tbody id="tb"></tbody></table></div><div class="err" id="listaErr"></div>' +
     '</div></div></div>' +
     '</main><div id="modal"><div class="box"><h3 id="mTit" class="h5"></h3><div id="mSvg"></div>' +
@@ -373,6 +388,8 @@ begin
     'if(location.search){history.replaceState(null,"","/setup");}' +
     'var U=' + UrlJs + ';' +
     'var tok=sessionStorage.getItem("setupTok")||"";' +
+    'var filial=sessionStorage.getItem("setupFilial")||"";' +
+    'var filiais=[];' +
     'function $(id){return document.getElementById(id);}' +
     'function api(m,p,b){var o={method:m,headers:{Accept:"application/json"}};' +
     'if(tok)o.headers.Authorization="Bearer "+tok;' +
@@ -394,10 +411,31 @@ begin
     'function btn(txt,cls,fn,dis,ic){var b=document.createElement("button");b.type="button";' +
     'b.innerHTML=icone(ic)+"<span>"+txt+"</span>";' +
     'b.className=cls||"btn-solid theme-primary btn-sm";b.disabled=!!dis;b.onclick=fn;return b;}' +
-    'function carregar(){return api("GET","/setup/caixas").then(function(a){' +
+    'function nomeFilial(cod){var i,f;for(i=0;i<filiais.length;i++){f=filiais[i];' +
+    'if(String(f.codigo)===String(cod))return (f.nome||("Filial "+cod));}return "Filial "+cod;}' +
+    'function preencherSelect(){var s=$("selFilial");s.innerHTML="";' +
+    'filiais.forEach(function(f){var o=document.createElement("option");o.value=f.codigo;' +
+    'o.textContent=f.codigo+" - "+(f.nome||"");if(String(f.codigo)===String(filial))o.selected=true;s.appendChild(o);});}' +
+    'function mostrarFiliais(){$("loginBox").classList.add("hide");$("painel").classList.add("hide");' +
+    '$("filialBox").classList.remove("hide");var box=$("listaFiliais");box.innerHTML="";$("filialErr").textContent="";' +
+    'filiais.forEach(function(f){var b=document.createElement("button");b.type="button";b.className="juru-filial";' +
+    'b.innerHTML=icone("building")+"<b></b><span></span><small></small>";' +
+    'b.querySelector("b").textContent="Filial "+f.codigo;' +
+    'b.querySelector("span").textContent=f.nome||"";' +
+    'b.querySelector("small").textContent=((f.cidade||"")+(f.uf?"/"+f.uf:""))+((f.caixas||0)?" · "+f.caixas+" caixa(s)":"");' +
+    'b.onclick=function(){escolherFilial(f.codigo);};box.appendChild(b);});pintar();}' +
+    'function escolherFilial(cod){filial=String(cod||"");sessionStorage.setItem("setupFilial",filial);' +
+    '$("filialBox").classList.add("hide");$("painel").classList.remove("hide");' +
+    '$("nFilial").value=filial;$("titCaixas").textContent="Caixas POS · filial "+filial+" · "+nomeFilial(filial);' +
+    'preencherSelect();return carregar();}' +
+    'function carregarFiliais(){return api("GET","/setup/filiais").then(function(a){' +
+    'filiais=a.filiais||[];if(filial){var ok=false,i;for(i=0;i<filiais.length;i++)if(String(filiais[i].codigo)===String(filial))ok=true;' +
+    'if(ok)return escolherFilial(filial);}mostrarFiliais();});}' +
+    'function carregar(){if(!filial){mostrarFiliais();return Promise.resolve();}' +
+    'return api("GET","/setup/caixas?filial="+encodeURIComponent(filial)).then(function(a){' +
     'var tb=$("tb");tb.innerHTML="";$("listaErr").textContent="";' +
     '(a.caixas||[]).forEach(function(c){var tr=document.createElement("tr");' +
-    'cel(tr,"<b>"+c.numcx+"</b>","Caixa");cel(tr,String(c.numcxfiscal),"Serie");cel(tr,c.codfilial||"","Filial");' +
+    'cel(tr,"<b>"+c.numcx+"</b>","Caixa");cel(tr,String(c.numcxfiscal),"Serie");' +
     'cel(tr,c.nome||"","Nome");cel(tr,badge(c),"Status");cel(tr,c.serialVinculado||"-","Aparelho");' +
     'var td=cel(tr,"","Acoes");td.className="acoes";' +
     'td.appendChild(btn("QR","btn-solid theme-primary btn-sm",function(){mostrarQr(c.numcx);},false,"qr-code"));' +
@@ -409,36 +447,41 @@ begin
     'td.appendChild(btn("Editar","btn-outline theme-secondary btn-sm",function(){' +
     'var nome=prompt("Nome",c.nome||"");if(nome===null)return;' +
     'var serie=prompt("Serie NFC-e",String(c.numcxfiscal));if(serie===null)return;' +
-    'var fil=prompt("Filial",c.codfilial||"");if(fil===null)return;' +
-    'api("PUT","/setup/caixas/"+c.numcx,{nome:nome,numcxfiscal:+serie,codfilial:fil}).then(carregar).catch(function(e){alert(e.message);});},false,"pencil"));' +
+    'api("PUT","/setup/caixas/"+c.numcx,{nome:nome,numcxfiscal:+serie,codfilial:c.codfilial||filial}).then(carregar).catch(function(e){alert(e.message);});},false,"pencil"));' +
     'td.appendChild(btn("Excluir","btn-solid theme-danger btn-sm",function(){' +
     'if(!confirm("Excluir caixa "+c.numcx+"?"))return;' +
     'api("DELETE","/setup/caixas/"+c.numcx).then(carregar).catch(function(e){alert(e.message);});},c.ativo,"trash-2"));' +
     'tb.appendChild(tr);});pintar();});}' +
-    'function painel(on,nome){$("loginBox").classList.toggle("hide",on);$("painel").classList.toggle("hide",!on);' +
+    'function painel(on,nome){$("loginBox").classList.toggle("hide",on);' +
+    'if(!on){$("painel").classList.add("hide");$("filialBox").classList.add("hide");}' +
     '$("who").innerHTML=on?(icone("user")+"<span>"+(nome||"")+"</span>"):"";pintar();}' +
+    'function sair(){tok="";filial="";sessionStorage.removeItem("setupTok");sessionStorage.removeItem("setupFilial");painel(false);}' +
     'function doLogin(ev){if(ev&&ev.preventDefault)ev.preventDefault();' +
     'var u=($("usuario").value||"").trim();var s=$("senha").value||"";' +
     'var err=$("loginErr");err.textContent="";var b=$("btnLogin");b.disabled=true;' +
     'api("POST","/setup/login",{usuario:u,senha:s}).then(function(j){' +
     'tok=j.token;sessionStorage.setItem("setupTok",tok);' +
-    'painel(true,(j.nome||u)+" - mat. "+j.matricula);return carregar();' +
+    'painel(true,(j.nome||u)+" - mat. "+j.matricula);return carregarFiliais().catch(function(e){' +
+    'mostrarFiliais();$("filialErr").textContent=e.message||String(e);});' +
     '}).catch(function(e){err.textContent=e.message||String(e);}).then(function(){b.disabled=false;});' +
     'return false;}' +
     '$("frmLogin").onsubmit=doLogin;$("btnLogin").onclick=doLogin;' +
     '$("senha").onkeydown=function(ev){if(ev.key==="Enter"||ev.keyCode===13){doLogin(ev);}};' +
     '$("usuario").onkeydown=function(ev){if(ev.key==="Enter"||ev.keyCode===13){doLogin(ev);}};' +
     '$("btnFechaModal").onclick=fecharModal;$("btnPrint").onclick=function(){window.print();};' +
-    '$("btnSair").onclick=function(){tok="";sessionStorage.removeItem("setupTok");painel(false);};' +
-    '$("btnNovo").onclick=function(){$("formNovo").classList.remove("hide");};' +
+    '$("btnSair").onclick=sair;$("btnSairFilial").onclick=sair;' +
+    '$("btnTrocarFilial").onclick=function(){filial="";sessionStorage.removeItem("setupFilial");mostrarFiliais();};' +
+    '$("selFilial").onchange=function(){escolherFilial($("selFilial").value);};' +
+    '$("btnNovo").onclick=function(){$("nFilial").value=filial;$("formNovo").classList.remove("hide");};' +
     '$("btnCancelNovo").onclick=function(){$("formNovo").classList.add("hide");};' +
     '$("btnSalvarNovo").onclick=function(){$("novoErr").textContent="";' +
     'api("POST","/setup/caixas",{numcx:+$("nNum").value,numcxfiscal:+$("nSerie").value,' +
-    'codfilial:$("nFilial").value,nome:$("nNome").value,liberado:$("nLib").checked})' +
+    'codfilial:filial,nome:$("nNome").value,liberado:$("nLib").checked})' +
     '.then(function(){$("formNovo").classList.add("hide");return carregar();})' +
     '.catch(function(e){$("novoErr").textContent=e.message;});};' +
     'pintar();' +
-    'if(tok){painel(true,"Sessao");carregar().catch(function(){tok="";sessionStorage.removeItem("setupTok");painel(false);});}' +
+    'if(tok){painel(true,"Sessao");carregarFiliais().catch(function(e){' +
+    'if(!tok)return;mostrarFiliais();$("filialErr").textContent=e.message||String(e);});}' +
     '})();' +
     '</script></body></html>';
 end;
