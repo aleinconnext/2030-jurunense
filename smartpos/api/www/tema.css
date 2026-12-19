@@ -1,0 +1,397 @@
+/* Identidade Jurunense sobre o Bootstrap 6 (painel /setup). */
+:root {
+  --bs-primary-base: #0e32c8;
+  --bs-primary-fg: #ffffff;
+  --bs-danger-base: #fe3b1f;
+  --juru-navy: #131d52;
+  --juru-fundo: #f4f6fb;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  min-height: 100vh;
+  background:
+    radial-gradient(1200px 480px at 10% -10%, rgba(14, 50, 200, 0.16), transparent 60%),
+    radial-gradient(900px 420px at 100% 0%, rgba(254, 59, 31, 0.08), transparent 55%),
+    var(--juru-fundo);
+  color: var(--juru-navy);
+}
+
+.juru-topo {
+  background: linear-gradient(120deg, #0e32c8 0%, #131d52 100%);
+  color: #fff;
+  box-shadow: 0 10px 30px rgba(19, 29, 82, 0.18);
+}
+
+.juru-topo .container,
+.juru-topo-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem 0.9rem;
+}
+
+.juru-logo {
+  display: block;
+  height: 46px;
+  width: auto;
+  max-width: min(220px, 58vw);
+}
+
+.juru-topo-txt {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.juru-topo .navbar-brand,
+.juru-topo .navbar-text,
+.juru-topo small {
+  color: #fff;
+}
+
+.juru-topo .navbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-right: 0;
+  white-space: normal;
+  max-width: 100%;
+}
+
+.juru-topo small {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.78rem;
+  opacity: 0.82;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+#who {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  margin-left: auto;
+  text-align: right;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.form-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+button,
+.btn-solid,
+.btn-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+}
+
+.juru-cabeca h2,
+.juru-login h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+svg.lucide,
+button svg,
+.juru-topo svg,
+.form-label svg,
+.juru-cabeca svg,
+#who svg {
+  width: 1.05em;
+  height: 1.05em;
+  flex: 0 0 auto;
+  stroke-width: 2;
+}
+
+.juru-login {
+  max-width: 420px;
+  margin: 3.5rem auto 2rem;
+}
+
+.juru-filiais {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 0.75rem;
+}
+
+.juru-filial {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  width: 100%;
+  text-align: left;
+  padding: 1rem 1.05rem;
+  border: 1px solid rgba(19, 29, 82, 0.12);
+  border-radius: 1rem;
+  background: #f8f9fd;
+  color: var(--juru-navy);
+  min-height: 6.2rem;
+}
+
+.juru-filial:hover,
+.juru-filial:focus {
+  border-color: #0e32c8;
+  box-shadow: 0 10px 24px rgba(14, 50, 200, 0.12);
+}
+
+.juru-filial b {
+  font-size: 1.05rem;
+}
+
+.juru-filial span,
+.juru-filial small {
+  color: #5a5f7a;
+}
+
+.juru-filial-atual {
+  max-width: 28rem;
+}
+
+.juru-login .card,
+.juru-painel .card,
+#modal .box {
+  background: #fff;
+  color: var(--juru-navy);
+  border: 0;
+  border-radius: 1.25rem;
+  box-shadow: 0 18px 50px rgba(19, 29, 82, 0.12);
+}
+
+.form-control {
+  background: #fff;
+  color: var(--juru-navy);
+}
+
+#loginLogo {
+  display: block;
+  height: 92px;
+  width: auto;
+  max-width: 70%;
+  margin: 0.25rem auto 1rem;
+  border-radius: 1rem;
+}
+
+.juru-painel .card {
+  border-radius: 1.15rem;
+  box-shadow: 0 12px 36px rgba(19, 29, 82, 0.08);
+}
+
+.juru-cabeca h2 {
+  min-width: 0;
+}
+
+.acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.err {
+  color: #fe3b1f;
+  min-height: 1.25rem;
+  margin-top: 0.65rem;
+  font-size: 0.92rem;
+}
+
+.hide {
+  display: none !important;
+}
+
+#modal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(19, 29, 82, 0.48);
+  align-items: center;
+  justify-content: center;
+  z-index: 20;
+  padding: 1rem;
+}
+
+#modal.open {
+  display: flex;
+}
+
+#modal .box {
+  background: #fff;
+  border-radius: 1.15rem;
+  padding: 1.35rem;
+  max-width: 440px;
+  width: 100%;
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+  text-align: center;
+  box-shadow: 0 24px 60px rgba(19, 29, 82, 0.28);
+}
+
+#mSvg svg {
+  width: min(260px, 70vw);
+  height: auto;
+  aspect-ratio: 1;
+  margin: 0.75rem auto;
+  display: block;
+}
+
+#modal button svg {
+  width: 1.05em;
+  height: 1.05em;
+  margin: 0;
+  aspect-ratio: auto;
+}
+
+#mTxt {
+  font-size: 0.72rem;
+  word-break: break-all;
+  color: #5a5f7a;
+}
+
+.juru-modal-btns button {
+  min-width: 7.5rem;
+}
+
+/* Tablets e celulares: a tabela vira cartao (Bootstrap lg:table-stacked). */
+@container (width < 992px) {
+  .juru-tabela .lg\:table-stacked > tbody > tr {
+    border: 1px solid rgba(19, 29, 82, 0.1);
+    border-radius: 0.9rem;
+    margin-block: 0.65rem;
+    padding: 0.7rem 0.8rem 0.85rem;
+    background: #f8f9fd;
+  }
+
+  .juru-tabela .lg\:table-stacked > tbody > tr + tr {
+    border-block-start: 1px solid rgba(19, 29, 82, 0.1);
+  }
+
+  .juru-tabela .lg\:table-stacked > tbody > tr > td[data-cell]::before {
+    color: #5a5f7a;
+    font-size: 0.75rem;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+  }
+
+  .juru-tabela {
+    overflow-x: visible;
+  }
+
+  .juru-tabela .acoes {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+
+  .juru-tabela .acoes::before {
+    grid-column: 1 / -1;
+  }
+
+  .juru-tabela .acoes button {
+    width: 100%;
+    min-height: 2.55rem;
+  }
+
+  .juru-tabela .acoes button:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
+.juru-tabela .acoes button {
+  min-height: 2.35rem;
+}
+
+@media (max-width: 991.98px) {
+  .juru-login {
+    margin: 1.5rem auto 1.25rem;
+  }
+
+  main.container {
+    padding-inline: 0.85rem;
+  }
+
+  .juru-cabeca-btns {
+    width: 100%;
+  }
+
+  .juru-cabeca-btns button {
+    flex: 1 1 auto;
+    min-height: 2.6rem;
+  }
+
+  .juru-form-btns button,
+  .juru-modal-btns button {
+    flex: 1 1 8rem;
+    min-height: 2.6rem;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 991.98px) {
+  .juru-tabela .acoes {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .juru-tabela .acoes::before {
+    flex: 1 0 100%;
+  }
+
+  .juru-tabela .acoes button,
+  .juru-tabela .acoes button:last-child:nth-child(odd) {
+    width: auto;
+    flex: 1 1 8.5rem;
+    grid-column: auto;
+  }
+}
+
+@media (max-width: 575.98px) {
+  .juru-login {
+    margin: 1rem auto 0.75rem;
+  }
+
+  .juru-login .card,
+  .juru-painel .card {
+    border-radius: 1rem;
+  }
+
+  .juru-logo {
+    height: 36px;
+  }
+
+  .juru-topo .navbar-brand {
+    font-size: 1rem;
+  }
+
+  #loginLogo {
+    height: 72px;
+  }
+
+  #who {
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-start;
+    text-align: left;
+    font-size: 0.85rem;
+  }
+
+  #modal {
+    padding: 0.6rem;
+    align-items: flex-end;
+  }
+
+  #modal .box {
+    padding: 1rem;
+    border-radius: 1rem 1rem 0.4rem 0.4rem;
+  }
+}

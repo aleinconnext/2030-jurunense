@@ -1,5 +1,7 @@
 package br.com.jurunense.pdvpos.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -14,6 +16,7 @@ import androidx.lifecycle.viewModelScope
 import br.com.jurunense.pdvpos.BuildConfig
 import br.com.jurunense.pdvpos.api.ApiErro
 import br.com.jurunense.pdvpos.api.ApiPdv
+import br.com.jurunense.pdvpos.api.ConfigQr
 import br.com.jurunense.pdvpos.api.RoteadorPdv
 import br.com.jurunense.pdvpos.local.BancoLocal
 import br.com.jurunense.pdvpos.local.Carga
@@ -64,7 +67,7 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
     var venda by mutableStateOf(Venda()); private set
     var nota by mutableStateOf(Nota()); private set
     var cupom by mutableStateOf<Bitmap?>(null); private set
-    var serial by mutableStateOf(prefs.getString("serial", "SIMULADOR-01") ?: "SIMULADOR-01"); private set
+    var serial by mutableStateOf(serialInicial(prefs, pos)); private set
     var pedidosVA by mutableStateOf<List<PedidoVA>>(emptyList()); private set
     var detalheVA by mutableStateOf<DetalhePedidoVA?>(null); private set
     var movimento by mutableStateOf("Sangria"); private set
@@ -74,17 +77,37 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
     val posSimulado get() = pos.simulado
     val urlApi get() = servidor.baseUrl
     val chaveRegistro get() = prefs.getString("chave", "") ?: ""
+    /** Servidor ainda não configurado via QR / Salvar. */
+    val semServidorConfigurado get() = prefs.getString("api", null) == null
 
     /** Intent que a Activity deve abrir (app de pagamento da Getnet). */
     var intentPendente by mutableStateOf<Intent?>(null); private set
+    /** A Activity deve abrir o scanner de câmera (ZXing) para o QR do /setup. */
+    var pedindoScanQr by mutableStateOf(false); private set
     private var pedindoSerial = false
     private var cartaoPendente: Triple<FormaCartao, Double, Int>? = null
     private var sincronizando: Job? = null
     private var pixJob: Job? = null
+    private var ultimoQrBruto = ""
 
     init {
+        if (prefs.getString("serial", null).isNullOrBlank() || prefs.getString("serial", null) == "SIMULADOR-01") {
+            prefs.edit().putString("serial", serial).apply()
+        }
         pos.intentInfo()?.let { pedindoSerial = true; intentPendente = it }
         offline = !registrado
+    }
+
+    private fun textoClipboard(): String {
+        val cm = app.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return ""
+        val clip = cm.primaryClip ?: return ""
+        if (clip.itemCount <= 0) return ""
+        return ConfigQr.limpar(clip.getItemAt(0).coerceToText(app)?.toString())
+    }
+
+    private fun copiarClipboard(texto: String) {
+        val cm = app.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        cm.setPrimaryClip(ClipData.newPlainText("PDV2030", texto))
     }
 
     // ---------- infraestrutura ----------
@@ -140,37 +163,122 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
     }
 
     /**
-     * Salva o endereço do servidor e registra o aparelho (POST /dispositivo/registro). O servidor devolve um
-     * token assinado para o número de série cadastrado no [Terminais]; ele não guarda sessão.
-     * Endereço em branco no modo simulado: o app volta a funcionar sozinho (demonstração).
+     * Salva o endereço do servidor e registra o aparelho (POST /dispositivo/registro).
+     * Preferível: [lerQrConfig] / [aplicarTextoQr] (QR por caixa gerado em GET /setup).
+     * Endereço em branco no modo simulado: volta à demonstração.
      */
     fun salvarConfig(url: String, novoSerial: String, chave: String) = executar {
-        serial = novoSerial.trim().uppercase()
-        val ed = prefs.edit().putString("serial", serial).putString("chave", chave.trim())
+        concluirRegistro(url.trim(), novoSerial.trim().uppercase(), chave.trim(), qr = null)
+    }
+
+    /**
+     * Lê o QR do /setup: Getnet tenta PosDigital; senão (ou se falhar) a Activity abre o ZXing.
+     * Leitura válida registra na API na hora. Se cancelar, abre o diálogo já com clipboard/último QR.
+     */
+    fun lerQrConfig() {
+        executar {
+            val lido = runCatching { pos.lerCodigo() }.getOrNull()
+            if (!lido.isNullOrBlank()) {
+                aplicarTextoQr(lido)
+                return@executar
+            }
+            pedindoScanQr = true
+        }
+    }
+
+    fun scanQrSolicitado() {
+        pedindoScanQr = false
+    }
+
+    fun resultadoScanQr(texto: String?) {
+        viewModelScope.launch {
+            carregando = true
+            dialogo = Dialogo.Progresso("Configurando", "Validando QR e registrando na API…")
+            try {
+                val bruto = ConfigQr.limpar(texto)
+                if (bruto.isBlank()) {
+                    dialogo = Dialogo.Mensagem("QR", "A câmera não devolveu o código. Aponte de novo para o QR do /setup.")
+                    return@launch
+                }
+                ultimoQrBruto = bruto
+                aplicarTextoQr(bruto)
+            } catch (e: ApiErro) {
+                dialogo = Dialogo.Mensagem("Configuração", e.message ?: "Falha ao registrar no servidor.")
+            } catch (e: Exception) {
+                dialogo = Dialogo.Mensagem("Configuração", e.message ?: e.toString())
+            } finally {
+                carregando = false
+                if (!demonstracao) offline = !registrado || localReal.semServidor
+            }
+        }
+    }
+
+    fun scanQrNegado() {
+        dialogo = Dialogo.ColarQr(texto = textoClipboard().ifBlank { ultimoQrBruto })
+    }
+
+    fun pedirColarQr() {
+        dialogo = Dialogo.ColarQr(texto = textoClipboard().ifBlank { ultimoQrBruto })
+    }
+
+    fun confirmarColarQr(texto: String) = executar {
+        dialogo = null
+        aplicarTextoQr(texto)
+    }
+
+    private suspend fun aplicarTextoQr(texto: String) {
+        val bruto = ConfigQr.limpar(texto)
+        ultimoQrBruto = bruto
+        val qr = ConfigQr.parse(bruto)
+            ?: throw ApiErro(422, "QR inválido. Gere de novo em http://IP:9000/setup (connection string pdv2030://conectar?…).")
+        concluirRegistro(qr.url, serial, qr.chave, qr)
+    }
+
+    private suspend fun concluirRegistro(url: String, novoSerial: String, chave: String, qr: ConfigQr?) {
+        serial = novoSerial.ifBlank { serial }.uppercase()
+        val ed = prefs.edit().putString("serial", serial).putString("chave", chave)
         if (url.isBlank()) {
             servidor.baseUrl = BuildConfig.API_PADRAO
             servidor.token = ""
             ed.remove("api").remove("token").apply()
             offline = true
             tela = Tela.LOGIN
-            return@executar
+            return
         }
-        servidor.baseUrl = url.trim()
+        // Emulador: conecta em 10.0.2.2; o corpo do registro mantém a URL do QR (assinatura).
+        servidor.baseUrl = (qr?.urlConexao() ?: url.trimEnd('/'))
         ed.putString("api", servidor.baseUrl).apply()
-        registrar()
+        // Valida alcance da API antes do registro (mensagem clara se Wi-Fi/IP errado).
+        try {
+            servidor.get("/status")
+        } catch (e: ApiErro) {
+            throw ApiErro(
+                e.status,
+                "Não alcançou ${servidor.baseUrl}. Confira Wi-Fi do POS e se o PDV2030Api está no ar.\n${e.message}",
+            )
+        }
+        registrar(qr)
         localReal.semServidor = false
         offline = false
         tela = Tela.LOGIN
-        dialogo = Dialogo.Mensagem("Aparelho registrado",
-            "O servidor reconheceu o terminal $serial.\n\n" +
-                (if (localReal.disponivel) "Use Carga de dados no menu para atualizar os cadastros."
-                else "Agora faça a primeira carga de dados: toque em Entrar e confirme a carga."))
+        val caixaTxt = qr?.let { "caixa ${it.numCx} · série ${it.numCxFiscal} · filial ${it.codFilial}" }
+            ?: "terminal $serial"
+        dialogo = Dialogo.Mensagem(
+            "POS configurado",
+            "Vinculado ao $caixaTxt.\nServidor ${servidor.baseUrl}\n\n" +
+                (if (localReal.disponivel) "Entre com a matrícula do 2030. Use Carga de dados no menu se precisar atualizar cadastros."
+                else "Entre com a matrícula do 2030 e faça a primeira carga de dados."),
+        )
     }
 
-    private suspend fun registrar() {
+    private suspend fun registrar(qr: ConfigQr? = null) {
         servidor.token = ""
-        val r = servidor.obj("POST", "/dispositivo/registro", corpo("serial" to serial, "chave" to chaveRegistro))
-        servidor.token = r.optString("token")
+        val corpo = qr?.corpoRegistro(serial)
+            ?: corpo("serial" to serial, "chave" to chaveRegistro)
+        val r = servidor.obj("POST", "/dispositivo/registro", corpo)
+        val tok = r.optString("token")
+        if (tok.isBlank()) throw ApiErro(500, "API não devolveu token no registro.")
+        servidor.token = tok
         prefs.edit().putString("token", servidor.token).putLong("tokenEm", System.currentTimeMillis()).apply()
     }
 
@@ -239,18 +347,25 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
 
     // ---------- caixa ----------
 
-    /** Modo simulado sem servidor configurado: o login entra direto na demonstração, como o simulador HTML. */
-    val simuladoSemServidor get() = pos.simulado && prefs.getString("api", null) == null
+    /** Compatível com telas antigas: sem API configurada. */
+    val simuladoSemServidor get() = semServidorConfigurado
 
     fun entrar(matricula: String, senha: String) {
-        if (simuladoSemServidor) entrarDemonstracao(matricula, senha) else entrarCaixa(matricula, senha)
+        if (!registrado) {
+            dialogo = Dialogo.Mensagem(
+                "Configurar o POS",
+                "Leia o QR do caixa em http://IP:9000/setup (Configurar → Ler QR) antes de abrir o caixa com a matrícula do 2030.",
+            )
+            return
+        }
+        entrarCaixa(matricula, senha)
     }
 
-    /** Login sempre no POS: a senha é conferida no EMPREGADO da carga, com ou sem rede. */
+    /** Login no SQLite da carga (mesmas regras do 2030); sincroniza com a API Delphi quando on-line. */
     private fun entrarCaixa(matricula: String, senha: String) {
         if (!localReal.disponivel) {
             dialogo = if (!registrado) Dialogo.Mensagem("Primeira carga",
-                "Este POS ainda não tem os dados do WinThor. Toque em Configurar, informe o servidor da loja e registre o aparelho.")
+                "Este POS ainda não tem os dados do WinThor. Toque em Configurar e leia o QR do /setup.")
             else Dialogo.Confirmar("Primeira carga",
                 "Este POS ainda não tem os dados do WinThor (produtos, preços, operadores). Fazer a carga agora? Pode levar alguns minutos.",
                 "Fazer a carga") { dialogo = null; carga(completa = true) }
@@ -461,8 +576,14 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
         val intent = pos.intentPagamento(forma, valor, parcelas, "PDV${sessao.numCx}")
         if (intent != null) {
             intentPendente = intent
-        } else {
+        } else if (pos.simulado) {
             dialogo = Dialogo.CartaoSimulado(forma.nome, valor, parcelas)
+        } else {
+            cartaoPendente = null
+            dialogo = Dialogo.Mensagem(
+                "Cartão",
+                "Pagamento com cartão Getnet exige o build getnet (lib PosDigital). Neste aparelho use dinheiro ou PIX (Payment Hub via API).",
+            )
         }
     }
 
@@ -625,6 +746,14 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
             val r = api.obj("POST", "/va/pedidos/${d.pedido.numped}/faturar")
             detalheVA = d.copy(faturado = true, mensagem = "TV8 ${r.optLong("numPedTV8")} · transação ${r.optLong("numTransVenda")}")
             imprimir(r.optJSONObject("impressao"))
+        }
+    }
+
+    companion object {
+        private fun serialInicial(prefs: SharedPreferences, pos: Pos): String {
+            val salvo = prefs.getString("serial", null)?.trim().orEmpty()
+            if (salvo.isNotBlank() && !salvo.equals("SIMULADOR-01", ignoreCase = true)) return salvo.uppercase()
+            return pos.serialAparelho().uppercase()
         }
     }
 }

@@ -26,6 +26,8 @@ class PosGetnet(private val context: Context) : Pos {
 
     override fun intentInfo(): Intent = GetnetDeeplink.info()
 
+    override fun serialAparelho(): String = "GETNET-PENDENTE"
+
     /** Liga o serviço PosDigital uma vez. */
     private suspend fun conectar() {
         if (PosDigital.getInstance().isInitiated) return

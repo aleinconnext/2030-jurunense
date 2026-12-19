@@ -63,8 +63,8 @@ procedure EncerrarPassagem;
 procedure UsarPassagem(const ACaixa: TCaixaPOS; const AProc: TProc<TPassagem>);
 { Esquece o PARAMETRO guardado de um caixa (próxima requisição relê o WinThor). }
 procedure EsquecerParametro(ANumCx: Integer);
-{ Estrutura das tabelas de movimento, para o POS criar as mesmas no SQLite dele:
-  [{"tabela": "NFSAID", "colunas": [{"nome": "NUMNOTA", "tipo": "INTEGER"}, ...]}, ...] }
+(* Estrutura das tabelas de movimento, para o POS criar as mesmas no SQLite dele
+   (JSON: tabela + lista de colunas nome/tipo). *)
 function EstruturaPassagem: TJSONArray;
 function TipoColuna(const ATabela, AColuna: string): string;
 { .ini do PDV (Oracle, NFC-e, VersaoRotina) e da API, carregados uma vez no início. }
@@ -311,7 +311,7 @@ begin
   FConexoes.Local.Params.Add('StringFormat=Unicode');
   FConexoes.Local.Params.Add('DateTimeFormat=String');
   FConexoes.Local.Params.Add('LockingMode=Normal');
-  FConexoes.Local.TxOptions.Isolation := xiSerializable;
+  FConexoes.Local.TxOptions.Isolation := xiSerializible;
 end;
 
 destructor TPassagem.Destroy;

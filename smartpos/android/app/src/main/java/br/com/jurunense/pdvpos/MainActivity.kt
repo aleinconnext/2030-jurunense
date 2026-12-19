@@ -1,14 +1,17 @@
 package br.com.jurunense.pdvpos
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -17,6 +20,8 @@ import br.com.jurunense.pdvpos.ui.AppPdv
 import br.com.jurunense.pdvpos.ui.Dialogo
 import br.com.jurunense.pdvpos.ui.PdvViewModel
 import br.com.jurunense.pdvpos.ui.TemaPdv
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 
 class MainActivity : ComponentActivity() {
 
@@ -25,6 +30,15 @@ class MainActivity : ComponentActivity() {
     // Volta do app de pagamento da Getnet (deeplink) ou do getinfos.
     private val appGetnet = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         vmAtual?.resultadoActivity(r.data)
+    }
+
+    private val scannerQr = registerForActivityResult(ScanContract()) { result ->
+        vmAtual?.resultadoScanQr(result.contents)
+    }
+
+    private val pedidoCamera = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) abrirScanner()
+        else vmAtual?.scanQrNegado()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,7 +68,31 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+            LaunchedEffect(vm.pedindoScanQr) {
+                if (!vm.pedindoScanQr) return@LaunchedEffect
+                vm.scanQrSolicitado()
+                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) ==
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    abrirScanner()
+                } else {
+                    pedidoCamera.launch(Manifest.permission.CAMERA)
+                }
+            }
             TemaPdv { AppPdv(vm) }
         }
+    }
+
+    private fun abrirScanner() {
+        val opcoes = ScanOptions().apply {
+            setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+            setPrompt("Aponte para o QR do caixa (página /setup)")
+            setBeepEnabled(true)
+            setBarcodeImageEnabled(false)
+            setOrientationLocked(false)
+            setCameraId(0)
+            setCaptureActivity(com.journeyapps.barcodescanner.CaptureActivity::class.java)
+        }
+        scannerQr.launch(opcoes)
     }
 }
