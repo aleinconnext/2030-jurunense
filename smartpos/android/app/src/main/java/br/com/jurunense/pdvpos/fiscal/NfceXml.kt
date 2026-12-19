@@ -35,11 +35,11 @@ data class ConfigNfce(
     val vinculaPagtoNFe: Boolean = false,
 )
 
-/** Quem assina: certificado A1 (Android Keystore) no POS, ou uma chave de teste no modo demonstração. */
+/** Quem assina: certificado A1 (Android Keystore) no POS. */
 interface Assinador {
     /** RSA-SHA1 (PKCS#1 v1.5) dos bytes. */
     fun assinar(dados: ByteArray): ByteArray
-    /** Certificado X.509 (DER) para o KeyInfo; null no modo demonstração. */
+    /** Certificado X.509 (DER) para o KeyInfo. */
     val certificadoDer: ByteArray?
 }
 

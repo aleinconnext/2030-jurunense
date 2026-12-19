@@ -108,7 +108,7 @@ private fun BarraTopo(vm: PdvViewModel) {
             Image(painterResource(R.drawable.logo_jurunense), "Jurunense", Modifier.height(24.dp))
             if (vm.offline) {
                 Spacer(Modifier.width(8.dp))
-                Text(if (vm.demonstracao) "DEMONSTRAÇÃO" else "SEM SERVIDOR", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                Text("SEM SERVIDOR", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.background(Juru.Vermelho, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
             }
             Spacer(Modifier.weight(1f))
@@ -273,9 +273,8 @@ private fun ColumnScope.TelaMenu(vm: PdvViewModel) {
     Corpo {
         if (vm.offline) {
             Cartao {
-                Text(if (vm.demonstracao) "Modo demonstração" else "Sem resposta do servidor", fontWeight = FontWeight.Bold)
-                Text(if (vm.demonstracao) "Produtos de exemplo. A NFC-e sai em contingência, sem valor fiscal."
-                    else "O caixa vende normalmente, com NFC-e em contingência. ${vm.pendentes} evento(s) esperando o servidor.",
+                Text("Sem resposta do servidor", fontWeight = FontWeight.Bold)
+                Text("O caixa vende com os dados da última carga, com NFC-e em contingência. ${vm.pendentes} evento(s) esperando o servidor.",
                     color = Juru.Texto2, fontSize = 13.sp)
             }
         }
@@ -545,7 +544,8 @@ private fun Bobina(cupom: android.graphics.Bitmap, vm: PdvViewModel) {
         contentAlignment = Alignment.TopCenter) {
         Column(Modifier.padding(top = 24.dp).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             Image(cupom.asImageBitmap(), "Cupom impresso", Modifier.width(300.dp).background(Color.White))
-            Text(if (vm.posSimulado) "Prévia da bobina (modo simulado). Toque para fechar." else "Cupom enviado à impressora. Toque para fechar.",
+            Text(if (vm.posSimulado) "Este aparelho não tem impressora Getnet. A prévia abaixo é só conferência. Toque para fechar."
+                else "Cupom enviado à impressora. Toque para fechar.",
                 color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
         }
     }
@@ -634,19 +634,6 @@ private fun Dialogos(vm: PdvViewModel) {
             d.qr?.let { Image(it.asImageBitmap(), "QR Code PIX", Modifier.size(220.dp).align(Alignment.CenterHorizontally)) }
             Text(d.status, color = Juru.Texto2, modifier = Modifier.fillMaxWidth().padding(8.dp), textAlign = TextAlign.Center)
             Row { Botao("Fechar", principal = false) { vm.fecharPix() } }
-        }
-        is Dialogo.CartaoSimulado -> Dialog(onDismissRequest = {}) {
-            Column(Modifier.background(Color(0xFF0B0D12), RoundedCornerShape(18.dp)).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("getnet", color = Color(0xFFFF2E2E), fontWeight = FontWeight.ExtraBold)
-                Text(brl(d.valor), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
-                Text(d.nome + if (d.parcelas > 1) " em ${d.parcelas}x" else "", color = Color.White)
-                Text("Simulação: o aparelho real abre o app de pagamento da Getnet aqui.", color = Color(0xFFA8AED0),
-                    fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Botao("Negar", principal = false) { vm.cartaoSimulado(false) }
-                    Botao("Aprovar") { vm.cartaoSimulado(true) }
-                }
-            }
         }
         is Dialogo.ColarQr -> {
             var texto by remember(d.texto) { mutableStateOf(d.texto) }

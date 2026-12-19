@@ -149,14 +149,19 @@ class BancoLocal(context: Context, nome: String = "pdv2030.db") : SQLiteOpenHelp
 
     /** Colunas do PARAMETRO que são do POS: o /contexto do servidor nunca as sobrescreve. */
     val colunasDoPos = listOf("PROXNUMAUX", "PROXNUMCOO", "ULTIMAATUCLI", "ULTIMAATUPROD", "ULTIMAATUPRECO",
-        "DATAHORAULTIMACARGA", "CODFUNC", "DTINICIO", "DTFIM")
+        "DATAHORAULTIMACARGA", "DATAHORA_PRIMEIRODOCUMENTO_ECF", "CODFUNC", "DTINICIO", "DTFIM")
 
     fun garantirParametro(db: SQLiteDatabase) {
         if (!existeTabelaEm(db, "PARAMETRO")) cacheColunas.remove("PARAMETRO")
         db.execSQL("CREATE TABLE IF NOT EXISTS PARAMETRO (PROXNUMAUX INTEGER, PROXNUMCOO INTEGER, ULTIMAATUCLI TEXT, " +
-            "ULTIMAATUPROD TEXT, ULTIMAATUPRECO TEXT, DATAHORAULTIMACARGA TEXT, CODFUNC INTEGER, DTINICIO TEXT, DTFIM TEXT)")
+            "ULTIMAATUPROD TEXT, ULTIMAATUPRECO TEXT, DATAHORAULTIMACARGA TEXT, DATAHORA_PRIMEIRODOCUMENTO_ECF TEXT, " +
+            "CODFUNC INTEGER, DTINICIO TEXT, DTFIM TEXT)")
         db.rawQuery("SELECT COUNT(*) FROM PARAMETRO", null).use { c ->
             if (c.moveToFirst() && c.getInt(0) == 0) db.execSQL("INSERT INTO PARAMETRO (PROXNUMAUX, PROXNUMCOO) VALUES (NULL, 1)")
+        }
+        if ("DATAHORA_PRIMEIRODOCUMENTO_ECF" !in colunasEm(db, "PARAMETRO")) {
+            db.execSQL("ALTER TABLE PARAMETRO ADD COLUMN DATAHORA_PRIMEIRODOCUMENTO_ECF TEXT")
+            cacheColunas.remove("PARAMETRO")
         }
     }
 

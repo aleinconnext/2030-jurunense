@@ -142,18 +142,19 @@ e `PDV2030Api.vinculos.json`.
 
 Abra a pasta `smartpos/android` no Android Studio. Duas variantes:
 
-- **simuladoDebug:** emulador ou qualquer celular. O cartão é aprovado num diálogo e o cupom aparece na
-  tela. Em **Configurar → Ler QR**, a câmera (ZXing) lê o QR do `/setup`; no emulador a URL da LAN vira
-  `http://10.0.2.2:9000` na conexão. Sem câmera: **Colar texto do QR**.
+- **simuladoDebug:** emulador ou qualquer celular, sem a AAR da Getnet. Venda, carga, NFC-e, PIX e
+  sincronização usam a API da loja e o SQLite `pdv2030.db`. Cartão Getnet e impressora térmica recusam
+  neste flavor. Em **Configurar → Ler QR**, a câmera (ZXing) lê o QR do `/setup`; no emulador a URL da
+  LAN vira `http://10.0.2.2:9000` na conexão. Sem câmera: **Colar texto do QR**.
 - **getnetDebug:** POS da Getnet. Copie a `libposdigital-*.aar` do portal da Getnet para `android/app/libs/`
   (não vai para o git). Em **Configurar → Ler QR**, tenta a câmera PosDigital e, se falhar, o ZXing.
+  Cartão pelo deeplink da Getnet; cupom na impressora térmica.
 
-### Modo demonstração
+### Operação
 
-Sem servidor configurado (ou em *Testar em modo demonstração*), o app usa um banco à parte
-(`pdv2030-demo.db`) com 10 produtos de exemplo (código 7896005800012, por exemplo). Operador **1**, senha
-**1**; supervisor **2**, senha **2**. A NFC-e é assinada com uma chave de teste e sai "SEM VALOR FISCAL".
-Nada vai para o servidor.
+O POS não entra em modo de exemplo. Sem QR/registro, o login pede a configuração. Login e venda usam
+os cadastros da carga (matrícula e senha do 2030). PIX vai ao Payment Hub pela API. A NFC-e é assinada
+com o certificado A1 da rotina 535 trazido pela carga.
 
 ### APK de teste
 

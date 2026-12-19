@@ -23,11 +23,12 @@ data class ResultadoCartao(
 /**
  * O que o app precisa do aparelho. Duas implementações, uma por flavor do Gradle:
  *  - getnet: PosGetnet — deeplink de pagamento + PosDigital (impressora, câmera)
- *  - simulado (build sem AAR Getnet): câmera ZXing + serial ANDROID_ID; API Delphi de verdade
+ *  - simulado (build sem AAR Getnet): câmera ZXing + serial ANDROID_ID; API Delphi e SQLite de verdade.
+ *    Cartão e impressora térmica só no flavor getnet.
  */
 interface Pos {
     val nome: String
-    /** true só quando o cartão for aprovado em diálogo de teste (não usar em loja). */
+    /** true neste build não há PosDigital: cartão e impressora térmica ficam indisponíveis. */
     val simulado: Boolean
 
     /** Intent do app de pagamento Getnet. null = cartão indisponível neste build. */

@@ -21,7 +21,6 @@ import br.com.jurunense.pdvpos.api.RoteadorPdv
 import br.com.jurunense.pdvpos.local.BancoLocal
 import br.com.jurunense.pdvpos.local.Carga
 import br.com.jurunense.pdvpos.offline.ApiLocal
-import br.com.jurunense.pdvpos.offline.Demonstracao
 import br.com.jurunense.pdvpos.offline.Sincronizador
 import br.com.jurunense.pdvpos.pos.Cupom
 import br.com.jurunense.pdvpos.pos.FormaCartao
@@ -41,24 +40,22 @@ import org.json.JSONObject
  */
 class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, private val app: Context) : ViewModel() {
 
-    private val bancoReal = BancoLocal(app)
+    private val banco = BancoLocal(app)
     /** Cliente do servidor da loja; o token vem do registro do aparelho (tela Configurar). */
     private val servidor = ApiPdv(prefs.getString("api", BuildConfig.API_PADRAO) ?: BuildConfig.API_PADRAO)
         .also { it.token = prefs.getString("token", "") ?: "" }
-    private val localReal = ApiLocal(app, bancoReal) { servidor.takeIf { registrado } }
-    private val localDemo by lazy { ApiLocal(app, BancoLocal(app, "pdv2030-demo.db")).also { it.demonstracao = true } }
-    private val sincronizador = Sincronizador(servidor, bancoReal)
-    val api = RoteadorPdv(localReal)
+    private val local = ApiLocal(app, banco) { servidor.takeIf { registrado } }
+    private val sincronizador = Sincronizador(servidor, banco)
+    val api = RoteadorPdv(local)
 
     /** O aparelho tem servidor configurado e registrado ([Terminais] do PDV2030Api.ini). */
     private val registrado get() = prefs.getString("api", null) != null && servidor.token.isNotEmpty()
 
     /** Sem resposta do servidor da loja (ou sem servidor): o POS continua vendendo, com NFC-e em contingência. */
     var offline by mutableStateOf(false); private set
-    var demonstracao by mutableStateOf(false); private set
     /** Eventos (vendas, sangrias, suprimentos, abertura e fechamento) esperando o servidor. */
-    var pendentes by mutableStateOf(bancoReal.qtdePendentes()); private set
-    var ultimaCarga by mutableStateOf(bancoReal.config("ultimaCarga") ?: ""); private set
+    var pendentes by mutableStateOf(banco.qtdePendentes()); private set
+    var ultimaCarga by mutableStateOf(banco.config("ultimaCarga") ?: ""); private set
 
     var tela by mutableStateOf(Tela.LOGIN); private set
     var carregando by mutableStateOf(false); private set
@@ -123,7 +120,7 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
                 dialogo = Dialogo.Mensagem("Erro", e.message ?: e.toString())
             } finally {
                 carregando = false
-                if (!demonstracao) offline = !registrado || localReal.semServidor
+                offline = !registrado || local.semServidor
             }
         }
     }
@@ -165,7 +162,6 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
     /**
      * Salva o endereço do servidor e registra o aparelho (POST /dispositivo/registro).
      * Preferível: [lerQrConfig] / [aplicarTextoQr] (QR por caixa gerado em GET /setup).
-     * Endereço em branco no modo simulado: volta à demonstração.
      */
     fun salvarConfig(url: String, novoSerial: String, chave: String) = executar {
         concluirRegistro(url.trim(), novoSerial.trim().uppercase(), chave.trim(), qr = null)
@@ -208,7 +204,7 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
                 dialogo = Dialogo.Mensagem("Configuração", e.message ?: e.toString())
             } finally {
                 carregando = false
-                if (!demonstracao) offline = !registrado || localReal.semServidor
+                offline = !registrado || local.semServidor
             }
         }
     }
@@ -237,14 +233,7 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
     private suspend fun concluirRegistro(url: String, novoSerial: String, chave: String, qr: ConfigQr?) {
         serial = novoSerial.ifBlank { serial }.uppercase()
         val ed = prefs.edit().putString("serial", serial).putString("chave", chave)
-        if (url.isBlank()) {
-            servidor.baseUrl = BuildConfig.API_PADRAO
-            servidor.token = ""
-            ed.remove("api").remove("token").apply()
-            offline = true
-            tela = Tela.LOGIN
-            return
-        }
+        if (url.isBlank()) throw ApiErro(422, "Informe o endereço do servidor da loja ou leia o QR do /setup.")
         // Emulador: conecta em 10.0.2.2; o corpo do registro mantém a URL do QR (assinatura).
         servidor.baseUrl = (qr?.urlConexao() ?: url.trimEnd('/'))
         ed.putString("api", servidor.baseUrl).apply()
@@ -258,7 +247,7 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
             )
         }
         registrar(qr)
-        localReal.semServidor = false
+        local.semServidor = false
         offline = false
         tela = Tela.LOGIN
         val caixaTxt = qr?.let { "caixa ${it.numCx} · série ${it.numCxFiscal} · filial ${it.codFilial}" }
@@ -266,7 +255,7 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
         dialogo = Dialogo.Mensagem(
             "POS configurado",
             "Vinculado ao $caixaTxt.\nServidor ${servidor.baseUrl}\n\n" +
-                (if (localReal.disponivel) "Entre com a matrícula do 2030. Use Carga de dados no menu se precisar atualizar cadastros."
+                (if (local.disponivel) "Entre com a matrícula do 2030. Use Carga de dados no menu se precisar atualizar cadastros."
                 else "Entre com a matrícula do 2030 e faça a primeira carga de dados."),
         )
     }
@@ -317,29 +306,28 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
 
     /** Manda a fila ao servidor sem travar a tela. Chamado depois de cada venda e movimento e ao abrir o menu. */
     private fun sincronizarEmSegundoPlano() {
-        if (demonstracao || !registrado || sincronizando?.isActive == true) return
-        if (bancoReal.qtdePendentes() == 0) { pendentes = 0; return }
+        if (!registrado || sincronizando?.isActive == true) return
+        if (banco.qtdePendentes() == 0) { pendentes = 0; return }
         sincronizando = viewModelScope.launch {
             try {
                 val r = comRegistro { sincronizador.enviar() }
                 pendentes = r.pendentes
-                localReal.semServidor = r.semServidor
+                local.semServidor = r.semServidor
             } catch (_: Exception) {
-                pendentes = bancoReal.qtdePendentes()
+                pendentes = banco.qtdePendentes()
             } finally {
-                if (!demonstracao) offline = !registrado || localReal.semServidor
+                offline = !registrado || local.semServidor
             }
         }
     }
 
     /** Fila do servidor: manda agora e mostra o resultado. */
     fun enviarPendentes() = executar {
-        if (demonstracao) throw ApiErro(422, "No modo demonstração as vendas ficam só neste POS e não vão ao servidor.")
         if (!registrado) throw ApiErro(422, "Configure e registre o servidor da loja (tela Configurar, no login).")
         sincronizando?.join()
         val r = comRegistro { sincronizador.enviar() }
         pendentes = r.pendentes
-        localReal.semServidor = r.semServidor
+        local.semServidor = r.semServidor
         dialogo = Dialogo.Mensagem("Fila do servidor",
             "Enviados ao WinThor: ${r.enviados}\nAinda na fila: ${r.pendentes}" +
                 (if (r.mensagens.isEmpty()) "" else "\n\n" + r.mensagens.joinToString("\n")))
@@ -363,7 +351,7 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
 
     /** Login no SQLite da carga (mesmas regras do 2030); sincroniza com a API Delphi quando on-line. */
     private fun entrarCaixa(matricula: String, senha: String) {
-        if (!localReal.disponivel) {
+        if (!local.disponivel) {
             dialogo = if (!registrado) Dialogo.Mensagem("Primeira carga",
                 "Este POS ainda não tem os dados do WinThor. Toque em Configurar e leia o QR do /setup.")
             else Dialogo.Confirmar("Primeira carga",
@@ -372,7 +360,6 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
             return
         }
         executar {
-            if (demonstracao) sairDemonstracao()
             api.obj("POST", "/sessao/login", corpo("matricula" to matricula.toIntOrNull(), "senha" to senha))
             sessao = Sessao.de(api.obj("GET", "/sessao"))
             tela = Tela.MENU
@@ -381,67 +368,37 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
         }
     }
 
-    /** Modo demonstração: SQLite de exemplo, sem servidor. Operador 1 / senha 1, supervisor 2 / senha 2. */
-    fun entrarDemonstracao(matricula: String = "1", senha: String = "1") = executar {
-        Demonstracao.preparar(localDemo.banco)
-        api.local = localDemo
-        offline = true
-        demonstracao = true
-        try {
-            api.obj("POST", "/sessao/login", corpo("matricula" to matricula.toIntOrNull(), "senha" to senha))
-        } catch (e: ApiErro) {
-            sairDemonstracao()
-            throw ApiErro(e.status, "${e.message}\n\nNo modo demonstração use o operador 1, senha 1 (ou o supervisor 2, senha 2).")
-        }
-        sessao = Sessao.de(api.obj("GET", "/sessao"))
-        tela = Tela.MENU
-        dialogo = Dialogo.Mensagem("Modo demonstração",
-            "Produtos de exemplo, sem servidor. Venda, cartão, PIX, desconto, sangria, suprimento e venda assistida funcionam como no simulador. " +
-                "A nota sai em contingência, SEM VALOR FISCAL.\n\n" +
-                "Códigos para bipar: 7896005800012 (cimento), 7898921370013 (argamassa), 7896545510106 (lâmpada) ou toque em Buscar.\n\n" +
-                "Senha do supervisor (desconto e cancelamento): matrícula 2, senha 2.")
-    }
-
-    private fun sairDemonstracao() {
-        localDemo.encerrar()
-        api.local = localReal
-        demonstracao = false
-        offline = !registrado || localReal.semServidor
-    }
-
     /**
      * Carga de dados (F5 do POS): o servidor roda no WinThor os mesmos SELECTs do F5 e o POS grava no SQLite.
      * Normal: só o que mudou desde a última carga. Completa: recopia tudo.
      */
     fun carga(completa: Boolean = false) {
-        if (demonstracao) { dialogo = Dialogo.Mensagem("Carga de dados", "No modo demonstração os produtos já vêm de exemplo. A carga de verdade precisa do servidor da loja (Configurar, no login)."); return }
         if (!registrado) { dialogo = Dialogo.Mensagem("Carga de dados", "Configure e registre o servidor da loja (tela Configurar, no login)."); return }
         viewModelScope.launch {
             carregando = true
             try {
-                val r = comRegistro { Carga(app, servidor, bancoReal).executar(completa) { txt -> dialogo = Dialogo.Progresso("Carga de dados", txt) } }
-                ultimaCarga = bancoReal.config("ultimaCarga") ?: ""
-                localReal.semServidor = false
+                val r = comRegistro { Carga(app, servidor, banco).executar(completa) { txt -> dialogo = Dialogo.Progresso("Carga de dados", txt) } }
+                ultimaCarga = banco.config("ultimaCarga") ?: ""
+                local.semServidor = false
                 val texto = r.linhas.entries.joinToString("\n") { "${it.key}: ${it.value}" } +
                     (if (r.avisos.isEmpty()) "" else "\n\n" + r.avisos.joinToString("\n"))
                 dialogo = if (completa) Dialogo.Mensagem("Carga de dados concluída", texto)
                 else Dialogo.Confirmar("Carga de dados concluída", "$texto\n\nSe faltar algum produto, faça a carga completa (recopia tudo do WinThor).",
                     "Carga completa") { dialogo = null; carga(completa = true) }
             } catch (e: ApiErro) {
-                if (e.status == 0) localReal.semServidor = true
+                if (e.status == 0) local.semServidor = true
                 dialogo = Dialogo.Mensagem("Carga de dados", e.message ?: e.toString())
             } catch (e: Exception) {
                 dialogo = Dialogo.Mensagem("Carga de dados", e.message ?: e.toString())
             } finally {
                 carregando = false
-                offline = !registrado || localReal.semServidor
+                offline = !registrado || local.semServidor
             }
         }
     }
 
     fun sair() = executar {
         api.post("/sessao/logout")
-        if (demonstracao) sairDemonstracao()
         sessao = Sessao()
         tela = Tela.LOGIN
         sincronizarEmSegundoPlano()
@@ -467,17 +424,17 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
             imprimir(r.optJSONObject("impressao"))
             dialogo = Dialogo.Mensagem(movimento, "$movimento de ${brl(valor)} registrada.")
             tela = Tela.MENU
-            pendentes = bancoReal.qtdePendentes()
+            pendentes = banco.qtdePendentes()
             sincronizarEmSegundoPlano()
         }
 
     fun abrirFimDia() = executar {
         var envio = ""
-        if (!demonstracao && registrado) {
+        if (registrado) {
             sincronizando?.join()
             val r = try { comRegistro { sincronizador.enviar() } } catch (e: Exception) { null }
-            pendentes = r?.pendentes ?: bancoReal.qtdePendentes()
-            localReal.semServidor = r?.semServidor ?: true
+            pendentes = r?.pendentes ?: banco.qtdePendentes()
+            local.semServidor = r?.semServidor ?: true
             envio = "\nEnviados ao WinThor agora: ${r?.enviados ?: 0}\nAinda na fila: $pendentes" +
                 (r?.mensagens?.takeIf { it.isNotEmpty() }?.joinToString("\n", "\n") ?: "")
         }
@@ -487,7 +444,6 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
 
     fun fecharCaixa() = executar {
         api.post("/sessao/logout")
-        if (demonstracao) sairDemonstracao()
         sessao = Sessao()
         vendasDia = 0
         totalDia = 0.0
@@ -576,26 +532,13 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
         val intent = pos.intentPagamento(forma, valor, parcelas, "PDV${sessao.numCx}")
         if (intent != null) {
             intentPendente = intent
-        } else if (pos.simulado) {
-            dialogo = Dialogo.CartaoSimulado(forma.nome, valor, parcelas)
         } else {
             cartaoPendente = null
             dialogo = Dialogo.Mensagem(
                 "Cartão",
-                "Pagamento com cartão Getnet exige o build getnet (lib PosDigital). Neste aparelho use dinheiro ou PIX (Payment Hub via API).",
+                "Pagamento com cartão Getnet exige o APK getnet no POS. Neste aparelho use dinheiro ou PIX (Payment Hub via API).",
             )
         }
-    }
-
-    /** Resposta do diálogo do cartão simulado. */
-    fun cartaoSimulado(aprovar: Boolean) {
-        val (forma, _, parcelas) = cartaoPendente ?: return
-        cartaoPendente = null
-        dialogo = null
-        val r = if (aprovar) ResultadoCartao(true, "Aprovada", nsu = (100000000..999999999).random().toString(),
-            autorizacao = (100000..999999).random().toString(), bandeira = "VISA", finalCartao = "1234", parcelas = parcelas)
-        else ResultadoCartao(false, "Negada")
-        registrarCartao(forma, r)
     }
 
     private fun registrarCartao(forma: FormaCartao, r: ResultadoCartao) {
@@ -684,7 +627,7 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
                 passos[3] = p3
                 vendasDia += 1
                 totalDia += venda.total
-                pendentes = bancoReal.qtdePendentes()
+                pendentes = banco.qtdePendentes()
                 nota = nota.copy(passos = passos, concluida = true)
                 sincronizarEmSegundoPlano()
             } catch (e: Exception) {
@@ -693,7 +636,7 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
                 dialogo = Dialogo.Mensagem("Não foi possível finalizar", e.message ?: e.toString())
             } finally {
                 carregando = false
-                if (!demonstracao) offline = !registrado || localReal.semServidor
+                offline = !registrado || local.semServidor
             }
         }
     }

@@ -14,12 +14,12 @@ fun criarPos(context: Context): Pos = PosHardware(context)
 
 class PosHardware(private val ctx: Context) : Pos {
     override val nome = "POS"
-    /** Sem deeplink Getnet; o restante usa a API de verdade. */
-    override val simulado = false
+    /** Sem PosDigital: cartão e impressora térmica recusam; venda e API seguem reais. */
+    override val simulado = true
     override fun intentPagamento(forma: FormaCartao, valor: Double, parcelas: Int, pedido: String): Intent? = null
     override fun intentInfo(): Intent? = null
     override suspend fun imprimir(cupom: Bitmap) {
-        // Sem PosDigital: a prévia do cupom aparece na tela.
+        throw IllegalStateException("Este aparelho não tem a impressora Getnet. Instale o APK getnet no POS para imprimir o cupom.")
     }
     override suspend fun lerCodigo(): String? = null
 

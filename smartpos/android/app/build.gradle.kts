@@ -21,7 +21,7 @@ android {
     }
 
     // "getnet": aparelho real, usa a libposdigital da Getnet (app/libs) e o app de pagamento por deeplink.
-    // "simulado": roda no emulador do Android Studio ou em qualquer celular, sem a biblioteca da Getnet.
+    // "simulado": emulador ou celular, sem a AAR da Getnet. Venda e API são reais; cartão e impressora térmica só no getnet.
     flavorDimensions += "pos"
     productFlavors {
         create("getnet") {

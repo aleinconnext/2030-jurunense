@@ -6,7 +6,6 @@ import android.security.keystore.KeyProperties
 import android.security.keystore.KeyProtection
 import java.io.ByteArrayInputStream
 import java.io.File
-import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.PrivateKey
 import java.security.Signature
@@ -72,16 +71,6 @@ object CertificadoPos {
             override fun assinar(dados: ByteArray): ByteArray =
                 Signature.getInstance("SHA1withRSA").run { initSign(chave); update(dados); sign() }
             override val certificadoDer: ByteArray? = cert
-        }
-    }
-
-    /** Modo demonstração: chave RSA gerada no aparelho, sem certificado (nota sem valor fiscal). */
-    fun assinadorDemonstracao(): Assinador {
-        val par = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
-        return object : Assinador {
-            override fun assinar(dados: ByteArray): ByteArray =
-                Signature.getInstance("SHA1withRSA").run { initSign(par.private); update(dados); sign() }
-            override val certificadoDer: ByteArray? = null
         }
     }
 }
