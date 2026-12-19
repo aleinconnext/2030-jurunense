@@ -395,15 +395,36 @@ begin
 end;
 
 procedure RotaSetupAlterar(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+var
+  B: TJSONObject;
+  NumCx: Integer;
+  Campos: TJSONArray;
+  ODet: TJSONObject;
+  Cx: TCaixaPOS;
 begin
+  B := Corpo(Req);
   try
-    ExigirSetup(Req);
-    raise EErroApi.Create(422, 'Os dados do caixa vêm do WinThor (PCCAIXA) e não se alteram neste painel.');
-  except
-    on E: EErroApi do
-      Responder(Res, E.Status, Erro(E.Message));
-    on E: Exception do
-      Responder(Res, 422, Erro(E.Message));
+    try
+      ExigirSetup(Req);
+      NumCx := StrToIntDef(Req.Params['numcx'], 0);
+      Campos := nil;
+      if B.GetValue('campos') is TJSONArray then
+        Campos := TJSONArray(B.GetValue('campos'));
+      GravarCaixaPCCAIXA(ConfigPDV, NumCx, Campos);
+      if CaixaPCCAIXA(ConfigPDV, ConfigApi, NumCx, Cx) then
+        ConfigApi.GarantirCaixa(Cx);
+      ODet := JsonDetalheCaixaWinThor(ConfigPDV, ConfigApi, NumCx);
+      if ODet = nil then
+        raise EErroApi.Create(404, Format('Caixa %d não está no PCCAIXA do WinThor.', [NumCx]));
+      Responder(Res, 200, ODet);
+    except
+      on E: EErroApi do
+        Responder(Res, E.Status, Erro(E.Message));
+      on E: Exception do
+        Responder(Res, 422, Erro(E.Message));
+    end;
+  finally
+    B.Free;
   end;
 end;
 

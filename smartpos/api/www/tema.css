@@ -183,9 +183,28 @@ button svg,
   margin-bottom: 0.15rem;
 }
 
-.juru-campo span {
+.juru-campo span,
+.juru-campo input {
   display: block;
+  width: 100%;
   word-break: break-word;
+}
+
+.juru-campo input[readonly] {
+  background: #eef1f8;
+}
+
+.juru-filtros {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.6fr) repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.55rem;
+}
+
+.ok {
+  color: #0f7a3a;
+  min-height: 1.25rem;
+  margin-top: 0.35rem;
+  font-size: 0.92rem;
 }
 
 .juru-login .card,
@@ -339,6 +358,10 @@ button svg,
   min-height: 2.35rem;
 }
 
+.juru-cabeca-btns {
+  flex-wrap: wrap;
+}
+
 @media (max-width: 991.98px) {
   .juru-login {
     margin: 1.5rem auto 1.25rem;
@@ -353,7 +376,7 @@ button svg,
   }
 
   .juru-cabeca-btns button {
-    flex: 1 1 auto;
+    flex: 1 1 8.5rem;
     min-height: 2.6rem;
   }
 
