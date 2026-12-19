@@ -231,6 +231,19 @@ begin
   Res.Send(HtmlPaginaSetup(ConfigApi)).Status(200);
 end;
 
+procedure RotaSetupJota(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+var
+  Arq: string;
+begin
+  Arq := ExtractFilePath(ParamStr(0)) + 'jota.png';
+  if not FileExists(Arq) then
+  begin
+    Res.Send('').Status(404);
+    Exit;
+  end;
+  Res.SendFile(Arq, 'image/png').Status(200);
+end;
+
 procedure RotaSetupLogin(Req: THorseRequest; Res: THorseResponse; Next: TProc);
 var
   B: TJSONObject;
@@ -898,6 +911,7 @@ procedure RegistrarRotas;
 begin
   THorse.Get('/status', RotaStatus);
   THorse.Get('/setup', RotaSetupHtml);
+  THorse.Get('/setup/jota.png', RotaSetupJota);
   THorse.Post('/setup/login', RotaSetupLogin);
   THorse.Get('/setup/caixas', RotaSetupListar);
   THorse.Post('/setup/caixas', RotaSetupCriar);

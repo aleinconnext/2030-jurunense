@@ -258,12 +258,16 @@ begin
     '#modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);align-items:center;justify-content:center;z-index:9}' +
     '#modal.open{display:flex}#modal .box{background:#fff;border-radius:12px;padding:20px;max-width:420px;width:92%;text-align:center}' +
     '#modal svg{width:260px;height:260px;margin:12px auto;display:block}' +
-    '.hide{display:none!important}#loginBox{max-width:380px;margin:48px auto}' +
+    '.hide{display:none!important}#loginBox{max-width:380px;margin:48px auto;text-align:center}' +
+    '#loginBox form,#loginBox label,#loginBox p,#loginBox .err{text-align:left}' +
+    '#loginLogo{display:block;margin:4px auto 12px;height:96px;width:auto;border-radius:16px}' +
     '</style></head><body>' +
     '<header><div><h1>Gestao de caixas - smart POS</h1>' +
     '<div class="sub">Servidor ' + EscHtml(AConfig.UrlPublica) + ' - rotina WinThor 551</div></div>' +
     '<div id="who" class="sub"></div></header><main>' +
-    '<div id="loginBox" class="card"><h2>Entrar com WinThor</h2>' +
+    '<div id="loginBox" class="card">' +
+    '<img id="loginLogo" src="/setup/jota.png" alt="Jurunense"/>' +
+    '<h2>Entrar com WinThor</h2>' +
     '<p style="color:#5A5F7A;font-size:14px">Usuario e senha do WinThor (USUARIOBD). Precisa de acesso a rotina 551 na 530.</p>' +
     '<form id="frmLogin" action="#" method="post">' +
     '<label for="usuario">Usuario</label><input id="usuario" name="usuario" autocomplete="username" required/>' +

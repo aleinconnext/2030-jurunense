@@ -7,6 +7,8 @@ if not exist bin mkdir bin
 if not exist dcu mkdir dcu
 dcc32 -B -Q -NSSystem;Xml;Data;Datasnap;Web;Soap;Vcl;Vcl.Imaging;Vcl.Touch;Vcl.Samples;Vcl.Shell;Winapi;System.Win;Data.Win;Bde -U"modules\horse\src;D:\Delphi\componentes-D11.3\unrxlib_275_u_1_0_23\units\dcu\D11;C:\Program Files (x86)\Embarcadero\Studio\22.0\lib\win32\release;C:\Program Files (x86)\Embarcadero\Studio\22.0\RBuilder\Lib\Win32;D:\Delphi\componentes\ACBrLib\Lib\Delphi\LibD28\Win32\Release" -I"D:\Delphi\componentes-D11.3\unrxlib_275_u_1_0_23\units" -Ebin -NUdcu PDV2030Api.dpr
 if errorlevel 1 exit /b %ERRORLEVEL%
+rem Logo da tela de login do /setup (copia de assets\icons\jota.png)
+if exist "jota.png" copy /y /b "jota.png" "bin\jota.png" >nul
 rem DLLs 32-bit (Instant Client, fbclient) do bin\ do PDV, preparado por tools\preparar-bin-deploy.ps1
 if exist "..\..\bin\oci.dll" (
   xcopy /y /q "..\..\bin\*.dll" bin\ >nul
