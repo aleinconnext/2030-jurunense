@@ -17,6 +17,8 @@ val TRILHA = listOf("Caixa", "Itens", "Cliente", "Pagar", "Nota")
 private val moeda = NumberFormat.getCurrencyInstance(Locale("pt", "BR"))
 fun brl(v: Double): String = moeda.format(v)
 
+data class CarteiraHub(val codCob: String, val descricao: String, val nome: String)
+
 data class Sessao(
     val operador: String = "",
     val matricula: Int = 0,
@@ -25,11 +27,17 @@ data class Sessao(
     val empresa: String = "",
     val pixHabilitado: Boolean = false,
     val winthorOnline: Boolean = false,
+    val carteiras: List<CarteiraHub> = emptyList(),
 ) {
     companion object {
         fun de(o: JSONObject): Sessao {
             val op = o.optJSONObject("operador") ?: JSONObject()
             val cx = o.optJSONObject("caixa") ?: JSONObject()
+            val arr = cx.optJSONArray("carteiras")
+            val carteiras = if (arr == null) emptyList() else (0 until arr.length()).map {
+                val c = arr.getJSONObject(it)
+                CarteiraHub(c.optString("codcob"), c.optString("descricao"), c.optString("nome"))
+            }
             return Sessao(
                 operador = op.optString("nome"),
                 matricula = op.optInt("matricula"),
@@ -38,6 +46,7 @@ data class Sessao(
                 empresa = cx.optString("empresa"),
                 pixHabilitado = cx.optBoolean("pixHabilitado"),
                 winthorOnline = o.optBoolean("winthorOnline"),
+                carteiras = carteiras,
             )
         }
     }
@@ -131,7 +140,7 @@ sealed class Dialogo {
     data class Dinheiro(val falta: Double) : Dialogo()
     data class Parcelas(val falta: Double) : Dialogo()
     data class Desconto(val subtotal: Double) : Dialogo()
-    data class Pix(val valor: Double, val qr: Bitmap?, val status: String) : Dialogo()
+    data class Pix(val valor: Double, val qr: Bitmap?, val status: String, val titulo: String = "PIX") : Dialogo()
     data class Busca(val termo: String, val resultados: List<ProdutoBusca>) : Dialogo()
     /** Texto do QR do /setup (câmera, clipboard ou edição manual). [aviso] explica falha sem limpar o campo. */
     data class ColarQr(val texto: String = "", val aviso: String = "") : Dialogo()

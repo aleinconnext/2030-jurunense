@@ -11,6 +11,7 @@ class RepoLocal(private val banco: BancoLocal) {
 
     data class Operador(val codFunc: Int, val nome: String, val senhaHash: String, val codVend: Int, val codSup: Int)
     data class Cobranca(val codCob: String, val descricao: String, val codCobSefaz: String)
+    data class CarteiraDigital(val codCob: String, val descricao: String, val nome: String, val codCobSefaz: String)
     data class Cliente(val codCli: Int, val nome: String, val codPlPag: Int, val codCob: String, val codVend: Int, val numRegiao: Int)
 
     private val camposProduto =
@@ -83,6 +84,20 @@ class RepoLocal(private val banco: BancoLocal) {
     fun cobranca(codCob: String): Cobranca? = banco.primeiro(
         "SELECT CODCOB, DESCRICAO, CODCOBSEFAZ FROM COBRANCA WHERE CODCOB = ?", arrayOf(codCob)
     ) { Cobranca(it.str("CODCOB"), it.str("DESCRICAO"), it.str("CODCOBSEFAZ")) }
+
+    /** Cobranças CARTEIRADIGITAL=S: PIX, cartão Hub e as outras carteiras da 535. */
+    fun carteirasDigitais(): List<CarteiraDigital> {
+        if (!banco.existeTabela("COBRANCA") || "CARTEIRADIGITAL" !in banco.colunas("COBRANCA")) return emptyList()
+        return banco.consultar(
+            "SELECT CODCOB, DESCRICAO, NOMECARTEIRADIGITAL, CODCOBSEFAZ FROM COBRANCA " +
+                "WHERE UPPER(COALESCE(CARTEIRADIGITAL, 'N')) = 'S' ORDER BY DESCRICAO",
+        ) {
+            CarteiraDigital(it.str("CODCOB"), it.str("DESCRICAO"), it.str("NOMECARTEIRADIGITAL"), it.str("CODCOBSEFAZ"))
+        }
+    }
+
+    fun carteiraDigital(codCob: String): CarteiraDigital? =
+        carteirasDigitais().firstOrNull { it.codCob.equals(codCob, ignoreCase = true) }
 
     fun cliente(codCli: Int): Cliente? = banco.primeiro(
         "SELECT CODCLI, CLIENTE, CODPLPAG, CODCOB, CODVEND, NUMREGIAO FROM CLIENTE WHERE CODCLI = ?", arrayOf(codCli.toString())

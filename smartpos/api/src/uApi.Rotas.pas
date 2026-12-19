@@ -7,7 +7,7 @@
      - WinThor (Oracle): carga, envio das vendas e dos movimentos, venda assistida;
      - SEFAZ (ACBr, certificado A1 da rotina 535): autorizar, consultar e cancelar a NFC-e que o POS
        montou e assinou;
-     - Payment Hub: PIX.
+     - Payment Hub: PIX, cartão e outras carteiras digitais.
    Cada requisição pega uma vaga do pool (uma conexão Oracle e um banco de passagem em memória) e devolve
    no fim, então vários POS são atendidos ao mesmo tempo sem disputar estado no servidor.
 
@@ -33,7 +33,7 @@ uses
   uPDV.Repo.PedidoVA, uPDV.Repo.Operador,
   uPDV.Servico.VendaAssistida, uPDV.Servico.PaymentHub,
   uApi.Config, uApi.Json, uApi.Seguranca, uApi.Passagem, uApi.Carga, uApi.Eventos, uApi.Contingencia,
-  uApi.Danfe, uApi.Setup, uApi.SetupAuth, uApi.CaixasWinThor;
+  uApi.Danfe, uApi.Setup, uApi.SetupAuth, uApi.CaixasWinThor, uApi.WebSocket;
 
 type
   TAcaoCaixa = reference to function(P: TPassagem; B: TJSONObject; R: THorseRequest): TJSONValue;
@@ -140,6 +140,7 @@ begin
   O.AddPair('horario', DataTexto(Now));
   O.AddPair('versaoRotina', ConfigPDV.VersaoRotina);
   O.AddPair('urlPublica', ConfigApi.UrlPublica);
+  O.AddPair('websocket', '/ws');
   Responder(Res, 200, O);
 end;
 
@@ -782,7 +783,7 @@ begin
   end;
 end;
 
-{ ---------- PIX (Payment Hub) ---------- }
+{ ---------- PIX / carteira digital (Payment Hub) ---------- }
 
 function AcaoCriarPix(P: TPassagem; B: TJSONObject; R: THorseRequest): TJSONValue;
 var
@@ -801,7 +802,7 @@ begin
     raise EErroApi.Create(422, TServicoPaymentHub.MensagemHubDesligado);
   Valor := ArredondaValor(LerNum(B, 'valor'));
   if Valor <= 0 then
-    raise EErroApi.Create(422, 'Informe o valor do PIX.');
+    raise EErroApi.Create(422, 'Informe o valor do pagamento.');
   Carteira := LerStr(B, 'nomeCarteira');
   if Carteira = '' then
   begin
@@ -823,6 +824,8 @@ begin
   end;
   if not Ret.Sucesso then
     raise EErroApi.Create(422, 'erro ao gerar qrcode: ' + Ret.Mensagem);
+  { O Hub não avisa sozinho: a API passa a consultar e empurra o resultado no WebSocket do POS. }
+  AcompanharPagamentoHub(P.Caixa, Ret.ProcessorTransactionId, Carteira);
   O := TJSONObject.Create;
   O.AddPair('valor', Num(Valor));
   O.AddPair('transacao', Ret.ProcessorTransactionId);
@@ -853,7 +856,8 @@ begin
     sphAprovado: Txt := 'aprovado';
     sphPendente: Txt := 'aguardando';
     sphCancelado: Txt := 'cancelado';
-    sphErro: Txt := 'erro';
+    { Consulta HTTP/JSON falhou: o POS continua esperando, não cancela o pagamento. }
+    sphErro: Txt := 'aguardando';
   else
     Txt := 'desconhecido';
   end;
@@ -1050,6 +1054,8 @@ end;
 
 procedure RegistrarRotas;
 begin
+  RegistrarWebSocket;
+  IniciarCanalHub;
   THorse.Get('/status', RotaStatus);
   THorse.Get('/setup', RotaSetupHtml);
   THorse.Get('/setup/jota.png', RotaSetupJota);

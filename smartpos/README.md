@@ -45,7 +45,10 @@ POS 803 (SQLite) ─┘          pool de conexões Oracle  └─ Payment Hub (P
    sai do servidor). Grava PARAMETRO.CODFUNC/DTINICIO e põe a abertura do caixa na fila (PCCAIXA no WinThor).
 2. **Itens, cliente e pagamento** no SQLite, com as regras do PDV: preço da região, fração, venda proibida,
    supervisor para desconto e cancelamento, troco só no dinheiro. Cartão pelo app de pagamento da Getnet;
-   PIX pelo servidor (Payment Hub da 535).
+   PIX e as outras carteiras digitais pelo servidor (Payment Hub da 535). O Hub não avisa sozinho: a API
+   consulta o status e empurra a confirmação no WebSocket `GET /ws` (token do aparelho). O POS aplica o
+   pagamento quando chega `{"tipo":"pagamento","status":"aprovado",...}`. Se o canal cair, volta a
+   consultar `GET /pix/cobrancas/{id}`.
 3. **NFC-e.** O POS numera (PROXNUMAUX), monta e assina a nota com o certificado A1 da carga e manda ao
    servidor (`POST /nfce/autorizar`), que transmite com o ACBr.
    - *Autorizada:* imprime com o protocolo.
@@ -93,10 +96,11 @@ menu e no bloco *Fila do servidor*.
 | Contexto e carga | `GET /contexto`, `POST /carga/plano`, `/carga/pagina`, `/carga/confirmar` |
 | NFC-e | `POST /nfce/autorizar`, `/nfce/consultar`, `/nfce/cancelar` |
 | Fila | `POST /sync/eventos` |
-| PIX | `POST /pix/cobrancas`, `GET /pix/cobrancas/{id}` |
+| PIX / Hub | `POST /pix/cobrancas`, `GET /pix/cobrancas/{id}`, WebSocket `/ws` |
+| WebSocket | `GET /ws` com `Authorization: Bearer <token>` (ou `?token=`). Avisa `tipo=pagamento` quando o Hub confirma PIX, cartão ou outra carteira. |
 | Venda assistida | `GET /va/pedidos?codfunc=`, `GET /va/pedidos/{n}`, `POST /va/pedidos/{n}/faturar` |
 
-Todas, menos as duas primeiras, com `Authorization: Bearer <token>`. Erros: 401 token vencido (o app
+Todas, menos as duas primeiras e o handshake do `/ws` (o token vai no cabeçalho ou na query), com `Authorization: Bearer <token>`. Erros: 401 token vencido (o app
 registra de novo), 403 aparelho fora do `[Terminais]`, 422 regra de negócio, com `{"erro": "..."}`.
 
 ## Como rodar

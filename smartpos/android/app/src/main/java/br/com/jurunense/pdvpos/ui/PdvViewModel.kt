@@ -16,6 +16,7 @@ import androidx.lifecycle.viewModelScope
 import br.com.jurunense.pdvpos.BuildConfig
 import br.com.jurunense.pdvpos.api.ApiErro
 import br.com.jurunense.pdvpos.api.ApiPdv
+import br.com.jurunense.pdvpos.api.CanalHub
 import br.com.jurunense.pdvpos.api.ConfigQr
 import br.com.jurunense.pdvpos.api.RoteadorPdv
 import br.com.jurunense.pdvpos.local.BancoLocal
@@ -44,6 +45,7 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
     /** Cliente do servidor da loja; o token vem do registro do aparelho (tela Configurar). */
     private val servidor = ApiPdv(prefs.getString("api", BuildConfig.API_PADRAO) ?: BuildConfig.API_PADRAO)
         .also { it.token = prefs.getString("token", "") ?: "" }
+    private val canalHub = CanalHub(servidor)
     private val local = ApiLocal(app, banco) { servidor.takeIf { registrado } }
     private val sincronizador = Sincronizador(servidor, banco)
     val api = RoteadorPdv(local)
@@ -93,6 +95,7 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
         }
         pos.intentInfo()?.let { pedindoSerial = true; intentPendente = it }
         offline = !registrado
+        if (registrado) canalHub.ligar()
     }
 
     private fun textoClipboard(): String {
@@ -272,6 +275,7 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
         if (tok.isBlank()) throw ApiErro(500, "API não devolveu token no registro.")
         servidor.token = tok
         prefs.edit().putString("token", servidor.token).putLong("tokenEm", System.currentTimeMillis()).apply()
+        canalHub.ligar()
     }
 
     /** O token vale 30 dias: renova em segundo plano quando passa de 7, para a NFC-e não cair em contingência à toa. */
@@ -537,7 +541,12 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
             intentPendente = intent
         } else {
             cartaoPendente = null
-            dialogo = Dialogo.Mensagem(
+            val cob = sessao.carteiras.firstOrNull {
+                it.codCob.equals(forma.api, true) || it.nome.equals(forma.api, true) ||
+                    it.descricao.contains(forma.nome, ignoreCase = true)
+            }
+            if (cob != null && sessao.pixHabilitado) pagarCarteira(cob.codCob)
+            else dialogo = Dialogo.Mensagem(
                 "Cartão",
                 "Pagamento com cartão Getnet exige o APK getnet no POS. Neste aparelho use dinheiro ou PIX (Payment Hub via API).",
             )
@@ -557,29 +566,43 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
         }
     }
 
-    fun pagarPix() = executar {
-        val r = api.obj("POST", "/vendas/atual/pix")
+    fun pagarPix() = pagarCarteira("")
+
+    fun pagarCarteira(codCob: String) = executar {
+        val r = if (codCob.isBlank()) api.obj("POST", "/vendas/atual/pix")
+        else api.obj("POST", "/vendas/atual/hub", corpo("codcob" to codCob))
         val qr = r.optString("qrcodePngBase64").takeIf { it.isNotBlank() }?.let {
             val b = Base64.decode(it.substringAfter("base64,"), Base64.DEFAULT)
             BitmapFactory.decodeByteArray(b, 0, b.size)
         }
-        dialogo = Dialogo.Pix(r.optDouble("valor"), qr, "Aguardando confirmação do pagamento…")
+        val titulo = r.optString("descricao").ifBlank { "PIX" }
+        dialogo = Dialogo.Pix(r.optDouble("valor"), qr, "Aguardando confirmação do Payment Hub…", titulo)
+        val transacao = local.transacaoPix()
+        val forma = local.formaPix()
+        canalHub.acompanhar(transacao, forma)
         pixJob?.cancel()
         pixJob = viewModelScope.launch {
             while (dialogo is Dialogo.Pix) {
-                delay(3000)
                 try {
-                    val st = api.obj("GET", "/vendas/atual/pix")
+                    canalHub.acompanhar(transacao, forma)
+                    val aviso = canalHub.esperar(transacao, if (canalHub.ligado) 15000 else 2500)
+                    val st = if (aviso != null) local.aplicarStatusHub(aviso)
+                    else api.obj("GET", "/vendas/atual/pix")
                     venda = Venda.de(st.optJSONObject("venda") ?: JSONObject())
                     when (st.optString("status")) {
-                        "aprovado" -> { dialogo = null; return@launch }
+                        "aprovado" -> {
+                            canalHub.pararAcompanhar()
+                            dialogo = null
+                            return@launch
+                        }
                         "cancelado", "erro" -> {
-                            dialogo = Dialogo.Mensagem("PIX", "PIX não concluído. ${st.optString("mensagem")}")
+                            canalHub.pararAcompanhar()
+                            dialogo = Dialogo.Mensagem(titulo, "$titulo não concluído. ${st.optString("mensagem")}")
                             return@launch
                         }
                     }
                 } catch (_: Exception) {
-                    // tenta de novo no próximo ciclo
+                    delay(1500)
                 }
             }
         }
@@ -587,6 +610,7 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
 
     fun fecharPix() {
         pixJob?.cancel()
+        canalHub.pararAcompanhar()
         dialogo = null
     }
 

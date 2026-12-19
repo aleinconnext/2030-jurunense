@@ -65,6 +65,8 @@ class ApiLocal(private val ctx: Context, val banco: BancoLocal, private val serv
     private var codCob = "D"
     private var ultimoDanfe: JSONObject? = null
     private var pixTransacao = ""
+    private var pixCodCob = ""
+    private var pixForma = "pix"
 
     /** Tem carga (tabelas + contexto) para vender sozinho. */
     val disponivel: Boolean get() = banco.contexto() != null && banco.existeTabela("PRODUTO")
@@ -103,6 +105,7 @@ class ApiLocal(private val ctx: Context, val banco: BancoLocal, private val serv
             metodo == "POST" && rota == "/vendas/atual/desconto" -> desconto(b)
             metodo == "POST" && rota == "/vendas/atual/pagamentos" -> pagamento(b)
             metodo == "POST" && rota == "/vendas/atual/pix" -> criarPix()
+            metodo == "POST" && rota == "/vendas/atual/hub" -> criarHub(b)
             metodo == "GET" && rota == "/vendas/atual/pix" -> statusPix()
             metodo == "POST" && rota == "/vendas/atual/finalizar" -> finalizar()
             metodo == "GET" && rota == "/nfce/ultima" -> ultimoDanfe ?: throw ApiErro(404, "Nenhuma nota impressa neste caixa.")
@@ -160,7 +163,8 @@ class ApiLocal(private val ctx: Context, val banco: BancoLocal, private val serv
             .put("operador", JSONObject().put("matricula", op.codFunc).put("nome", op.nome))
             .put("caixa", JSONObject().put("numcx", caixa().optInt("numcx")).put("filial", filial())
                 .put("empresa", c.optJSONObject("emitente")?.optString("nome"))
-                .put("pixHabilitado", srv() != null && caixa().optBoolean("pixHabilitado")))
+                .put("pixHabilitado", srv() != null && caixa().optBoolean("pixHabilitado"))
+                .put("carteiras", carteirasJson()))
             .put("winthorOnline", srv() != null && !semServidor)
             .put("offline", srv() == null || semServidor).put("vendaAberta", vendaAberta)
     }
@@ -423,34 +427,70 @@ class ApiLocal(private val ctx: Context, val banco: BancoLocal, private val serv
 
     // ---------- PIX (Payment Hub, pelo servidor) ----------
 
-    private suspend fun criarPix(): JSONObject {
+    private fun carteirasJson(): JSONArray {
+        val a = JSONArray()
+        repo.carteirasDigitais().forEach {
+            a.put(JSONObject().put("codcob", it.codCob).put("descricao", it.descricao)
+                .put("nome", it.nome).put("codCobSefaz", it.codCobSefaz))
+        }
+        return a
+    }
+
+    private suspend fun criarPix(): JSONObject = criarCobrancaHub(cobDaForma("pix"))
+
+    private suspend fun criarHub(b: JSONObject): JSONObject {
+        val cod = b.optString("codcob").ifBlank { cobDaForma(b.optString("forma").ifBlank { "pix" }) }
+        return criarCobrancaHub(cod)
+    }
+
+    private suspend fun criarCobrancaHub(codCob: String): JSONObject {
         exigirVenda()
         if (venda.itens.isEmpty()) throw ApiErro(409, "A venda não tem itens.")
         val falta = venda.falta
         if (falta <= 0) throw ApiErro(409, "A venda já está paga.")
-        val cob = repo.cobranca(cobDaForma("pix"))
+        val carteira = repo.carteiraDigital(codCob)
+            ?: throw ApiErro(422, "Cobrança $codCob não é carteira digital do Payment Hub.")
+        val nome = carteira.nome.ifBlank { if (carteira.codCob.equals("PIX", true)) "pix" else carteira.descricao }
         val r = noServidor("POST", "/pix/cobrancas", JSONObject().put("valor", falta).put("codFunc", operador?.codFunc ?: 0)
-            .put("nomeCarteira", cob?.let { nomeCarteira(it.codCob) } ?: "")) as JSONObject
+            .put("nomeCarteira", nome)) as JSONObject
         pixTransacao = r.optString("transacao")
-        return r
+        pixCodCob = carteira.codCob
+        pixForma = if (carteira.codCob.equals(cobDaForma("pix"), true) || nome.equals("pix", true)) "pix" else nome
+        return r.put("codcob", pixCodCob).put("forma", pixForma).put("descricao", carteira.descricao)
     }
-
-    private fun nomeCarteira(codCob: String): String =
-        banco.primeiro("SELECT NOMECARTEIRADIGITAL FROM COBRANCA WHERE CODCOB = ?", arrayOf(codCob)) { it.str("NOMECARTEIRADIGITAL") } ?: ""
 
     private suspend fun statusPix(): JSONObject {
         exigirVenda()
-        if (pixTransacao.isEmpty()) throw ApiErro(409, "Não há PIX aguardando pagamento.")
+        if (pixTransacao.isEmpty()) throw ApiErro(409, "Não há pagamento do Hub aguardando confirmação.")
         val st = noServidor("GET", "/pix/cobrancas/$pixTransacao") as JSONObject
+        return aplicarStatusHub(st)
+    }
+
+    /** Aplica o aviso do WebSocket (ou a consulta GET) na venda local. */
+    fun aplicarStatusHub(st: JSONObject): JSONObject {
+        exigirVenda()
+        if (pixTransacao.isEmpty()) throw ApiErro(409, "Não há pagamento do Hub aguardando confirmação.")
+        val aviso = st.optString("transacao")
+        if (aviso.isNotBlank() && aviso != pixTransacao)
+            throw ApiErro(409, "O aviso do Hub não é da cobrança desta venda.")
         val status = st.optString("status")
         if (status == "aprovado") {
             val tx = pixTransacao
+            val cod = pixCodCob.ifBlank { cobDaForma("pix") }
+            val forma = pixForma.ifBlank { "pix" }
             pixTransacao = ""
-            pagamento(JSONObject().put("forma", "pix").put("valor", venda.falta).put("tef", JSONObject()
+            pixCodCob = ""
+            pagamento(JSONObject().put("forma", forma).put("codcob", cod).put("valor", venda.falta).put("tef", JSONObject()
                 .put("pix.nsu", st.optString("nsu")).put("pix.transacao", tx).put("pix.processador", st.optString("processador"))))
-        } else if (status == "cancelado" || status == "erro") pixTransacao = ""
+        } else if (status == "cancelado" || status == "erro") {
+            pixTransacao = ""
+            pixCodCob = ""
+        }
         return JSONObject().put("status", status).put("mensagem", st.optString("mensagem")).put("venda", vendaJson())
     }
+
+    fun transacaoPix(): String = pixTransacao
+    fun formaPix(): String = pixForma
 
     // ---------- venda assistida (só WinThor, pelo servidor) ----------
 

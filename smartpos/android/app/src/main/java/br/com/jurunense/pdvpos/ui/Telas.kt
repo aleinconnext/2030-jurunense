@@ -406,6 +406,15 @@ private fun ColumnScope.TelaPagar(vm: PdvViewModel) {
                 Forma("PIX", if (vm.sessao.pixHabilitado) "QR pelo Payment Hub" else "Hub desligado na 535", Modifier.weight(1f)) { vm.pagarPix() }
                 Forma("Dinheiro", "com troco", Modifier.weight(1f)) { vm.dialogo = Dialogo.Dinheiro(v.falta) }
             }
+            vm.sessao.carteiras.filter { !it.codCob.equals("PIX", true) && !it.nome.equals("pix", true) }
+                .chunked(2).forEach { par ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        par.forEach { c ->
+                            Forma(c.descricao.ifBlank { c.nome }, "QR pelo Payment Hub", Modifier.weight(1f)) { vm.pagarCarteira(c.codCob) }
+                        }
+                        if (par.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
             if (v.pagamentos.isEmpty()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Botao("Desconto", principal = false) { vm.dialogo = Dialogo.Desconto(v.subtotal) }
@@ -634,8 +643,8 @@ private fun Dialogos(vm: PdvViewModel) {
                 }
             }
         }
-        is Dialogo.Pix -> Folha("PIX · ${brl(d.valor)}", "Peça ao cliente para ler o QR Code.") {
-            d.qr?.let { Image(it.asImageBitmap(), "QR Code PIX", Modifier.size(220.dp).align(Alignment.CenterHorizontally)) }
+        is Dialogo.Pix -> Folha("${d.titulo} · ${brl(d.valor)}", "Peça ao cliente para ler o QR Code.") {
+            d.qr?.let { Image(it.asImageBitmap(), "QR Code ${d.titulo}", Modifier.size(220.dp).align(Alignment.CenterHorizontally)) }
             Text(d.status, color = Juru.Texto2, modifier = Modifier.fillMaxWidth().padding(8.dp), textAlign = TextAlign.Center)
             Row { Botao("Fechar", principal = false) { vm.fecharPix() } }
         }
