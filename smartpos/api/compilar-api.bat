@@ -9,6 +9,10 @@ dcc32 -B -Q -NSSystem;Xml;Data;Datasnap;Web;Soap;Vcl;Vcl.Imaging;Vcl.Touch;Vcl.S
 if errorlevel 1 exit /b %ERRORLEVEL%
 rem Logo da tela de login do /setup (copia de assets\icons\jota.png)
 if exist "jota.png" copy /y /b "jota.png" "bin\jota.png" >nul
+rem Bootstrap 6 + tema Jurunense do painel /setup
+if not exist "bin\www" mkdir "bin\www"
+if exist "www\bootstrap.min.css" copy /y /b "www\bootstrap.min.css" "bin\www\bootstrap.min.css" >nul
+if exist "www\tema.css" copy /y /b "www\tema.css" "bin\www\tema.css" >nul
 rem DLLs 32-bit (Instant Client, fbclient) do bin\ do PDV, preparado por tools\preparar-bin-deploy.ps1
 if exist "..\..\bin\oci.dll" (
   xcopy /y /q "..\..\bin\*.dll" bin\ >nul

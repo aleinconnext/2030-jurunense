@@ -261,6 +261,30 @@ begin
   Res.SendFile(Arq, 'image/png').Status(200);
 end;
 
+procedure EnviarArquivoSetup(Res: THorseResponse; const ANome, ATipo: string);
+var
+  Arq: string;
+begin
+  Arq := ExtractFilePath(ParamStr(0)) + 'www\' + ANome;
+  if not FileExists(Arq) then
+  begin
+    Res.Send('').Status(404);
+    Exit;
+  end;
+  Res.AddHeader('Cache-Control', 'no-cache');
+  Res.SendFile(Arq, ATipo).Status(200);
+end;
+
+procedure RotaSetupBootstrap(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+begin
+  EnviarArquivoSetup(Res, 'bootstrap.min.css', 'text/css; charset=utf-8');
+end;
+
+procedure RotaSetupTema(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+begin
+  EnviarArquivoSetup(Res, 'tema.css', 'text/css; charset=utf-8');
+end;
+
 procedure RotaSetupLogin(Req: THorseRequest; Res: THorseResponse; Next: TProc);
 var
   B: TJSONObject;
@@ -929,6 +953,8 @@ begin
   THorse.Get('/status', RotaStatus);
   THorse.Get('/setup', RotaSetupHtml);
   THorse.Get('/setup/jota.png', RotaSetupJota);
+  THorse.Get('/setup/bootstrap.min.css', RotaSetupBootstrap);
+  THorse.Get('/setup/tema.css', RotaSetupTema);
   THorse.Post('/setup/login', RotaSetupLogin);
   THorse.Get('/setup/caixas', RotaSetupListar);
   THorse.Post('/setup/caixas', RotaSetupCriar);

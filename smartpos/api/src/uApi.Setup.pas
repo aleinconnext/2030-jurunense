@@ -304,62 +304,57 @@ begin
     JsUrl.Free;
   end;
   Result :=
-    '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"/>' +
+    '<!DOCTYPE html><html lang="pt-BR" data-bs-theme="light"><head><meta charset="utf-8"/>' +
     '<meta name="viewport" content="width=device-width,initial-scale=1"/>' +
-    '<title>PDV 2030 - Gestao de caixas POS</title><style>' +
-    ':root{--azul:#0E32C8;--navy:#131D52;--verm:#FE3B1F;--fundo:#F4F6FB}' +
-    '*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:var(--fundo);color:var(--navy)}' +
-    'header{background:var(--azul);color:#fff;padding:16px 24px;display:flex;justify-content:space-between;align-items:center}' +
-    'header h1{margin:0;font-size:1.25rem}header .sub{opacity:.85;font-size:13px}' +
-    'main{max-width:1100px;margin:0 auto;padding:24px}' +
-    '.card{background:#fff;border-radius:12px;padding:20px;box-shadow:0 4px 16px rgba(19,29,82,.08);margin-bottom:16px}' +
-    'label{display:block;font-size:13px;margin:10px 0 4px}input{width:100%;padding:10px;border:1px solid #c5cae0;border-radius:8px;font-size:15px}' +
-    'button{background:var(--azul);color:#fff;border:0;border-radius:8px;padding:10px 16px;font-weight:700;cursor:pointer;margin:4px 4px 4px 0}' +
-    'button.sec{background:#e8ebf7;color:var(--navy)}button.danger{background:var(--verm)}button:disabled{opacity:.5}' +
-    'table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:10px 8px;border-bottom:1px solid #e8ebf7;text-align:left;vertical-align:middle}' +
-    '.badge{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:700}' +
-    '.b-ok{background:#dcfce7;color:#166534}.b-lib{background:#dbeafe;color:#1e40af}.b-blk{background:#fee2e2;color:#991b1b}' +
-    '.err{color:var(--verm);margin-top:8px;min-height:1.2em}.row{display:flex;gap:12px;flex-wrap:wrap}.row>div{flex:1;min-width:140px}' +
-    '#modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);align-items:center;justify-content:center;z-index:9}' +
-    '#modal.open{display:flex}#modal .box{background:#fff;border-radius:12px;padding:20px;max-width:420px;width:92%;text-align:center}' +
-    '#modal svg{width:260px;height:260px;margin:12px auto;display:block}' +
-    '.hide{display:none!important}#loginBox{max-width:380px;margin:48px auto;text-align:center}' +
-    '#loginBox form,#loginBox label,#loginBox p,#loginBox .err{text-align:left}' +
-    '#loginLogo{display:block;margin:4px auto 12px;height:96px;width:auto;border-radius:16px}' +
-    '</style></head><body>' +
-    '<header><div><h1>Gestao de caixas - smart POS</h1>' +
-    '<div class="sub">Servidor ' + EscHtml(AConfig.UrlPublica) + ' - rotina WinThor 551</div></div>' +
-    '<div id="who" class="sub"></div></header><main>' +
-    '<div id="loginBox" class="card">' +
+    '<title>PDV 2030 - Gestao de caixas POS</title>' +
+    '<link rel="stylesheet" href="/setup/bootstrap.min.css"/>' +
+    '<link rel="stylesheet" href="/setup/tema.css"/>' +
+    '</head><body>' +
+    '<nav class="navbar navbar-expand juru-topo"><div class="container py-2">' +
+    '<div class="navbar-brand mb-0">Gestao de caixas · smart POS' +
+    '<small>Servidor ' + EscHtml(AConfig.UrlPublica) + ' · rotina WinThor 551</small></div>' +
+    '<div id="who" class="navbar-text"></div></div></nav>' +
+    '<main class="container py-4">' +
+    '<div id="loginBox" class="juru-login"><div class="card"><div class="card-body p-4 text-center">' +
     '<img id="loginLogo" src="/setup/jota.png" alt="Jurunense"/>' +
-    '<h2>Entrar com WinThor</h2>' +
-    '<p style="color:#5A5F7A;font-size:14px">Usuario e senha do WinThor (USUARIOBD). Precisa de acesso a rotina 551 na 530.</p>' +
-    '<form id="frmLogin" action="/setup" method="post" autocomplete="on" onsubmit="return false">' +
-    '<label for="usuario">Usuario</label><input id="usuario" autocomplete="username" required/>' +
-    '<label for="senha">Senha</label><input id="senha" type="password" autocomplete="current-password" required/>' +
-    '<div style="margin-top:14px"><button type="button" id="btnLogin">Entrar</button></div>' +
-    '<div class="err" id="loginErr"></div></form></div>' +
-    '<div id="painel" class="hide">' +
-    '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">' +
-    '<h2 style="margin:0">Caixas POS</h2><div><button type="button" id="btnNovo">Novo caixa</button>' +
-    '<button type="button" class="sec" id="btnSair">Sair</button></div></div>' +
-    '<div id="formNovo" class="hide" style="margin-top:14px;border-top:1px solid #e8ebf7;padding-top:12px">' +
-    '<div class="row"><div><label>NUMCAIXA</label><input id="nNum" type="number"/></div>' +
-    '<div><label>Serie NFC-e</label><input id="nSerie" type="number"/></div>' +
-    '<div><label>Filial</label><input id="nFilial" value="8"/></div>' +
-    '<div><label>Nome</label><input id="nNome" placeholder="Ex.: POS balcao 1"/></div></div>' +
-    '<label><input id="nLib" type="checkbox" checked/> Liberado para ativar no POS</label>' +
-    '<div style="margin-top:8px"><button type="button" id="btnSalvarNovo">Cadastrar</button>' +
-    '<button type="button" class="sec" id="btnCancelNovo">Cancelar</button></div>' +
+    '<h2 class="h4 mb-2">Entrar com WinThor</h2>' +
+    '<p class="text-secondary small text-start">Usuario e senha do WinThor (USUARIOBD). Precisa de acesso a rotina 551 na 530.</p>' +
+    '<form id="frmLogin" action="/setup" method="post" autocomplete="on" onsubmit="return false" class="text-start">' +
+    '<div class="mb-3"><label for="usuario" class="form-label">Usuario</label>' +
+    '<input id="usuario" class="form-control" autocomplete="username" required/></div>' +
+    '<div class="mb-3"><label for="senha" class="form-label">Senha</label>' +
+    '<input id="senha" class="form-control" type="password" autocomplete="current-password" required/></div>' +
+    '<button type="button" class="btn-solid theme-primary w-100" id="btnLogin">Entrar</button>' +
+    '<div class="err" id="loginErr"></div></form></div></div></div>' +
+    '<div id="painel" class="hide juru-painel">' +
+    '<div class="card mb-3"><div class="card-body">' +
+    '<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">' +
+    '<h2 class="h4 mb-0">Caixas POS</h2><div class="d-flex gap-2">' +
+    '<button type="button" class="btn-solid theme-primary" id="btnNovo">Novo caixa</button>' +
+    '<button type="button" class="btn-outline theme-secondary" id="btnSair">Sair</button></div></div>' +
+    '<div id="formNovo" class="hide border-top pt-3">' +
+    '<div class="row g-3"><div class="col-md-3"><label class="form-label">NUMCAIXA</label>' +
+    '<input id="nNum" class="form-control" type="number"/></div>' +
+    '<div class="col-md-3"><label class="form-label">Serie NFC-e</label>' +
+    '<input id="nSerie" class="form-control" type="number"/></div>' +
+    '<div class="col-md-2"><label class="form-label">Filial</label>' +
+    '<input id="nFilial" class="form-control" value="8"/></div>' +
+    '<div class="col-md-4"><label class="form-label">Nome</label>' +
+    '<input id="nNome" class="form-control" placeholder="Ex.: POS balcao 1"/></div></div>' +
+    '<div class="form-field mt-3"><input id="nLib" class="check" type="checkbox" checked/>' +
+    '<label for="nLib"> Liberado para ativar no POS</label></div>' +
+    '<div class="mt-3 d-flex gap-2"><button type="button" class="btn-solid theme-primary" id="btnSalvarNovo">Cadastrar</button>' +
+    '<button type="button" class="btn-outline theme-secondary" id="btnCancelNovo">Cancelar</button></div>' +
     '<div class="err" id="novoErr"></div></div>' +
-    '<div style="overflow:auto;margin-top:12px"><table><thead><tr>' +
+    '<div class="table-responsive mt-3"><table class="table table-hover align-middle mb-0"><thead><tr>' +
     '<th>Caixa</th><th>Serie</th><th>Filial</th><th>Nome</th><th>Status</th><th>Aparelho</th><th></th>' +
-    '</tr></thead><tbody id="tb"></tbody></table></div><div class="err" id="listaErr"></div></div></div>' +
-    '</main><div id="modal"><div class="box"><h3 id="mTit"></h3><div id="mSvg"></div>' +
-    '<p id="mTxt" style="font-size:11px;word-break:break-all;color:#5A5F7A"></p>' +
-    '<p style="font-size:13px">No POS: Configurar - Ler QR. O aparelho conecta sozinho com a assinatura.</p>' +
-    '<button type="button" class="sec" id="btnFechaModal">Fechar</button> ' +
-    '<button type="button" id="btnPrint">Imprimir</button></div></div>' +
+    '</tr></thead><tbody id="tb"></tbody></table></div><div class="err" id="listaErr"></div>' +
+    '</div></div></div>' +
+    '</main><div id="modal"><div class="box"><h3 id="mTit" class="h5"></h3><div id="mSvg"></div>' +
+    '<p id="mTxt"></p>' +
+    '<p class="small text-secondary">No POS: Configurar - Ler QR. O aparelho conecta sozinho com a assinatura.</p>' +
+    '<button type="button" class="btn-outline theme-secondary" id="btnFechaModal">Fechar</button> ' +
+    '<button type="button" class="btn-solid theme-primary" id="btnPrint">Imprimir</button></div></div>' +
     '<script>' +
     '(function(){' +
     'if(location.search){history.replaceState(null,"","/setup");}' +
@@ -371,9 +366,9 @@ begin
     'if(b!==undefined){o.headers["Content-Type"]="application/json; charset=utf-8";o.body=JSON.stringify(b);}' +
     'return fetch(p,o).then(function(r){return r.json().catch(function(){return {};}).then(function(j){' +
     'if(!r.ok)throw new Error(j.erro||("HTTP "+r.status));return j;});});}' +
-    'function badge(c){if(c.ativo)return ''<span class="badge b-ok">Ativo</span>'';' +
-    'if(c.liberado)return ''<span class="badge b-lib">Liberado</span>'';' +
-    'return ''<span class="badge b-blk">Bloqueado</span>'';}' +
+    'function badge(c){if(c.ativo)return ''<span class="badge badge-subtle theme-success">Ativo</span>'';' +
+    'if(c.liberado)return ''<span class="badge badge-subtle theme-primary">Liberado</span>'';' +
+    'return ''<span class="badge badge-subtle theme-danger">Bloqueado</span>'';}' +
     'function fecharModal(){$("modal").className="";}' +
     'function mostrarQr(n){api("GET","/setup/caixa/"+n).then(function(c){' +
     '$("mTit").textContent=(c.nome||"")+" - caixa "+c.numcx;' +
@@ -381,25 +376,25 @@ begin
     '$("modal").className="open";}).catch(function(e){alert(e.message);});}' +
     'function cel(tr,html){var td=document.createElement("td");td.innerHTML=html;tr.appendChild(td);return td;}' +
     'function btn(txt,cls,fn,dis){var b=document.createElement("button");b.type="button";b.textContent=txt;' +
-    'if(cls)b.className=cls;b.disabled=!!dis;b.onclick=fn;return b;}' +
+    'b.className=cls||"btn-solid theme-primary btn-sm";b.disabled=!!dis;b.onclick=fn;return b;}' +
     'function carregar(){return api("GET","/setup/caixas").then(function(a){' +
     'var tb=$("tb");tb.innerHTML="";$("listaErr").textContent="";' +
     '(a.caixas||[]).forEach(function(c){var tr=document.createElement("tr");' +
     'cel(tr,"<b>"+c.numcx+"</b>");cel(tr,String(c.numcxfiscal));cel(tr,c.codfilial||"");' +
     'cel(tr,c.nome||"");cel(tr,badge(c));cel(tr,c.serialVinculado||"-");' +
-    'var td=cel(tr,"");' +
-    'td.appendChild(btn("QR","",function(){mostrarQr(c.numcx);}));' +
-    'td.appendChild(btn(c.liberado?"Bloquear":"Liberar","sec",function(){' +
+    'var td=cel(tr,"");td.className="acoes";' +
+    'td.appendChild(btn("QR","btn-solid theme-primary btn-sm",function(){mostrarQr(c.numcx);}));' +
+    'td.appendChild(btn(c.liberado?"Bloquear":"Liberar","btn-outline theme-secondary btn-sm",function(){' +
     'api("POST","/setup/caixas/"+c.numcx+(c.liberado?"/bloquear":"/liberar")).then(carregar).catch(function(e){alert(e.message);});}));' +
-    'td.appendChild(btn("Desvincular","sec",function(){' +
+    'td.appendChild(btn("Desvincular","btn-outline theme-secondary btn-sm",function(){' +
     'if(!confirm("Desvincular aparelho?"))return;' +
     'api("POST","/setup/caixas/"+c.numcx+"/desvincular").then(carregar).catch(function(e){alert(e.message);});},!c.ativo));' +
-    'td.appendChild(btn("Editar","sec",function(){' +
+    'td.appendChild(btn("Editar","btn-outline theme-secondary btn-sm",function(){' +
     'var nome=prompt("Nome",c.nome||"");if(nome===null)return;' +
     'var serie=prompt("Serie NFC-e",String(c.numcxfiscal));if(serie===null)return;' +
     'var fil=prompt("Filial",c.codfilial||"");if(fil===null)return;' +
     'api("PUT","/setup/caixas/"+c.numcx,{nome:nome,numcxfiscal:+serie,codfilial:fil}).then(carregar).catch(function(e){alert(e.message);});}));' +
-    'td.appendChild(btn("Excluir","danger",function(){' +
+    'td.appendChild(btn("Excluir","btn-solid theme-danger btn-sm",function(){' +
     'if(!confirm("Excluir caixa "+c.numcx+"?"))return;' +
     'api("DELETE","/setup/caixas/"+c.numcx).then(carregar).catch(function(e){alert(e.message);});},c.ativo));' +
     'tb.appendChild(tr);});});}' +
