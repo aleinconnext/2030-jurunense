@@ -1,5 +1,15 @@
 import { useMemo, useState } from "react"
-import { Search } from "lucide-react"
+import {
+  CreditCard,
+  Download,
+  IdCard,
+  Layers,
+  Printer,
+  Receipt,
+  ReceiptText,
+  Search,
+  type LucideIcon,
+} from "lucide-react"
 import { Autocomplete } from "@/components/Autocomplete"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -21,6 +31,16 @@ type Props = {
   valores: Record<string, string>
   disabled?: boolean
   onChange: (nome: string, valor: string) => void
+}
+
+const ICONE_ABA: Record<string, LucideIcon> = {
+  identificacao: IdCard,
+  documento: Receipt,
+  equipamento: Printer,
+  tef: CreditCard,
+  carga: Download,
+  ecf: ReceiptText,
+  outros: Layers,
 }
 
 function texto(valor: string) {
@@ -192,12 +212,16 @@ export function FormCaixa({ campos, valores, disabled, onChange }: Props) {
       ) : (
         <Tabs value={aba} onValueChange={setAba} className="gap-4">
           <TabsList className="h-auto w-full max-w-full justify-start overflow-x-auto overflow-y-hidden">
-            {abas.map((item) => (
-              <TabsTrigger key={item.id} value={item.id} className="flex-none px-3">
-                {item.titulo}
-                <span className="text-xs text-muted-foreground">{item.camposVisiveis.length}</span>
-              </TabsTrigger>
-            ))}
+            {abas.map((item) => {
+              const Icone = ICONE_ABA[item.id] || Layers
+              return (
+                <TabsTrigger key={item.id} value={item.id} className="flex-none px-3">
+                  <Icone data-icon="inline-start" aria-hidden="true" />
+                  {item.titulo}
+                  <span className="text-xs text-muted-foreground">{item.camposVisiveis.length}</span>
+                </TabsTrigger>
+              )
+            })}
           </TabsList>
           {abas.map((item) => (
             <TabsContent key={item.id} value={item.id}>
