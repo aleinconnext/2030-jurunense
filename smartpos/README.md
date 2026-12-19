@@ -131,7 +131,7 @@ Rode `bin\PDV2030Api.exe` e teste `GET http://localhost:9000/status`. Abra **`ht
 no PC, no tablet ou no celular: o painel empilha a lista de caixas em cartões abaixo de 768 px.
 O cabeçalho usa a logo Jurunense e os ícones Lucide.
 Login com usuário/senha do WinThor (permissão na **rotina 551** via rotina 530 / `PCCONTRO`), escolha a
-filial e gerencie os caixas do **PCCAIXA** daquela loja. A tela tem pesquisa e filtros. Ao editar um
+filial e gerencie os caixas do **PCCAIXA** daquela loja. A tela tem pesquisa e filtros com autocomplete. Ao editar um
 caixa, o formulário traz todos os campos do PCCAIXA; **Salvar** grava no WinThor. Liberar/bloquear,
 desvincular aparelho e o QR continuam no POS.
 O código é uma connection string (`pdv2030://conectar?url=...&numcx=...&sig=...`): o POS lê, valida a

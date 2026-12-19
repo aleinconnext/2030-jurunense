@@ -45,15 +45,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { Autocomplete } from "@/components/Autocomplete"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   Table,
@@ -418,16 +412,16 @@ export default function App() {
                   onChange={(e) => setPesqFilial(e.target.value)}
                 />
               </div>
-              <Select value={filtroFilial} onValueChange={setFiltroFilial}>
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="todas">Todas as filiais</SelectItem>
-                  <SelectItem value="com">Com caixas</SelectItem>
-                  <SelectItem value="sem">Sem caixas</SelectItem>
-                </SelectContent>
-              </Select>
+              <Autocomplete
+                value={filtroFilial}
+                placeholder="Filtrar filiais"
+                onValueChange={setFiltroFilial}
+                opcoes={[
+                  { value: "todas", label: "Todas as filiais" },
+                  { value: "com", label: "Com caixas" },
+                  { value: "sem", label: "Sem caixas" },
+                ]}
+              />
             </div>
             {carregandoFiliais ? (
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -496,18 +490,16 @@ export default function App() {
             </div>
             <div className="grid max-w-md gap-2">
               <Label htmlFor="selFilial">Filial em trabalho</Label>
-              <Select value={filial} onValueChange={(cod) => void escolherFilial(cod)}>
-                <SelectTrigger id="selFilial" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {filiais.map((f) => (
-                    <SelectItem key={f.codigo} value={f.codigo}>
-                      {f.codigo} - {f.nome}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Autocomplete
+                id="selFilial"
+                value={filial}
+                placeholder="Digite o codigo ou o nome da filial"
+                onValueChange={(cod) => void escolherFilial(cod)}
+                opcoes={filiais.map((f) => ({
+                  value: f.codigo,
+                  label: f.codigo + " - " + f.nome,
+                }))}
+              />
             </div>
             <p className="text-sm text-muted-foreground">Selecione o caixa para editar o cadastro completo do WinThor.</p>
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
@@ -520,43 +512,35 @@ export default function App() {
                   onChange={(e) => setPesqCaixa(e.target.value)}
                 />
               </div>
-              <Select value={filtroPos} onValueChange={setFiltroPos}>
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="todos">POS: todos</SelectItem>
-                  <SelectItem value="ativo">Ativo</SelectItem>
-                  <SelectItem value="liberado">Liberado</SelectItem>
-                  <SelectItem value="bloqueado">Bloqueado</SelectItem>
-                </SelectContent>
-              </Select>
-              <Select value={filtroDoc} onValueChange={setFiltroDoc}>
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="todos">Documento: todos</SelectItem>
-                  {docs.map((d) => (
-                    <SelectItem key={d} value={d}>
-                      {d}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Select value={filtroPosicao} onValueChange={setFiltroPosicao}>
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="todas">Posicao: todas</SelectItem>
-                  {posicoes.map((p) => (
-                    <SelectItem key={p} value={p}>
-                      {p}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Autocomplete
+                value={filtroPos}
+                placeholder="POS: todos"
+                onValueChange={setFiltroPos}
+                opcoes={[
+                  { value: "todos", label: "POS: todos" },
+                  { value: "ativo", label: "Ativo" },
+                  { value: "liberado", label: "Liberado" },
+                  { value: "bloqueado", label: "Bloqueado" },
+                ]}
+              />
+              <Autocomplete
+                value={filtroDoc}
+                placeholder="Documento: todos"
+                onValueChange={setFiltroDoc}
+                opcoes={[
+                  { value: "todos", label: "Documento: todos" },
+                  ...docs.map((d) => ({ value: d, label: d })),
+                ]}
+              />
+              <Autocomplete
+                value={filtroPosicao}
+                placeholder="Posicao: todas"
+                onValueChange={setFiltroPosicao}
+                opcoes={[
+                  { value: "todas", label: "Posicao: todas" },
+                  ...posicoes.map((p) => ({ value: p, label: p })),
+                ]}
+              />
             </div>
             {carregandoCaixas ? (
               <Skeleton className="h-48" />
