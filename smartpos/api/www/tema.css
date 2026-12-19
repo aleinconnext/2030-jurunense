@@ -26,27 +26,45 @@ body {
   box-shadow: 0 10px 30px rgba(19, 29, 82, 0.18);
 }
 
-.juru-topo .container {
+.juru-topo .container,
+.juru-topo-linha {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem 0.75rem;
+  gap: 0.55rem 0.9rem;
+}
+
+.juru-logo {
+  display: block;
+  height: 46px;
+  width: auto;
+  max-width: min(220px, 58vw);
+}
+
+.juru-topo-txt {
+  flex: 1 1 12rem;
+  min-width: 0;
 }
 
 .juru-topo .navbar-brand,
-.juru-topo .navbar-text {
+.juru-topo .navbar-text,
+.juru-topo small {
   color: #fff;
 }
 
 .juru-topo .navbar-brand {
-  flex: 1 1 12rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
   margin-right: 0;
   white-space: normal;
   max-width: 100%;
 }
 
-.juru-topo .navbar-brand small {
-  display: block;
+.juru-topo small {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
   font-size: 0.78rem;
   opacity: 0.82;
   font-weight: 400;
@@ -54,10 +72,48 @@ body {
 }
 
 #who {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem;
   margin-left: auto;
   text-align: right;
   max-width: 100%;
   overflow-wrap: anywhere;
+}
+
+.form-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+button,
+.btn-solid,
+.btn-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+}
+
+.juru-cabeca h2,
+.juru-login h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+svg.lucide,
+button svg,
+.juru-topo svg,
+.form-label svg,
+.juru-cabeca svg,
+#who svg {
+  width: 1.05em;
+  height: 1.05em;
+  flex: 0 0 auto;
+  stroke-width: 2;
 }
 
 .juru-login {
@@ -80,12 +136,20 @@ body {
   color: var(--juru-navy);
 }
 
+#loginMarca {
+  display: block;
+  height: 42px;
+  width: auto;
+  max-width: 86%;
+  margin: 0.15rem auto 0.7rem;
+}
+
 #loginLogo {
   display: block;
-  height: 92px;
+  height: 72px;
   width: auto;
   max-width: 70%;
-  margin: 0.25rem auto 1rem;
+  margin: 0.15rem auto 0.85rem;
   border-radius: 1rem;
 }
 
@@ -142,12 +206,19 @@ body {
   box-shadow: 0 24px 60px rgba(19, 29, 82, 0.28);
 }
 
-#modal svg {
+#mSvg svg {
   width: min(260px, 70vw);
   height: auto;
   aspect-ratio: 1;
   margin: 0.75rem auto;
   display: block;
+}
+
+#modal button svg {
+  width: 1.05em;
+  height: 1.05em;
+  margin: 0;
+  aspect-ratio: auto;
 }
 
 #mTxt {
@@ -262,17 +333,26 @@ body {
     border-radius: 1rem;
   }
 
+  .juru-logo {
+    height: 36px;
+  }
+
   .juru-topo .navbar-brand {
     font-size: 1rem;
   }
 
+  #loginMarca {
+    height: 34px;
+  }
+
   #loginLogo {
-    height: 72px;
+    height: 60px;
   }
 
   #who {
     width: 100%;
     margin-left: 0;
+    justify-content: flex-start;
     text-align: left;
     font-size: 0.85rem;
   }

@@ -310,28 +310,36 @@ begin
     '<link rel="stylesheet" href="/setup/bootstrap.min.css"/>' +
     '<link rel="stylesheet" href="/setup/tema.css"/>' +
     '</head><body>' +
-    '<nav class="navbar navbar-expand juru-topo"><div class="container py-2">' +
-    '<div class="navbar-brand mb-0">Gestao de caixas · smart POS' +
-    '<small>Servidor ' + EscHtml(AConfig.UrlPublica) + ' · rotina WinThor 551</small></div>' +
+    '<nav class="navbar juru-topo"><div class="container py-2 juru-topo-linha">' +
+    '<img class="juru-logo" src="/setup/logo.png" alt="Jurunense Homecenter"/>' +
+    '<div class="juru-topo-txt"><div class="navbar-brand mb-0">' +
+    '<i data-lucide="monitor-smartphone" aria-hidden="true"></i>Gestao de caixas · smart POS</div>' +
+    '<small><i data-lucide="server" aria-hidden="true"></i>Servidor ' +
+    EscHtml(AConfig.UrlPublica) + ' · rotina WinThor 551</small></div>' +
     '<div id="who" class="navbar-text"></div></div></nav>' +
     '<main class="container py-3 md:py-4">' +
     '<div id="loginBox" class="juru-login"><div class="card"><div class="card-body p-3 md:p-4 text-center">' +
+    '<img id="loginMarca" src="/setup/logo-cor.png" alt="Jurunense Homecenter"/>' +
     '<img id="loginLogo" src="/setup/jota.png" alt="Jurunense"/>' +
     '<h2 class="h4 mb-2">Entrar com WinThor</h2>' +
     '<p class="text-secondary small text-start">Usuario e senha do WinThor (USUARIOBD). Precisa de acesso a rotina 551 na 530.</p>' +
     '<form id="frmLogin" action="/setup" method="post" autocomplete="on" onsubmit="return false" class="text-start">' +
-    '<div class="mb-3"><label for="usuario" class="form-label">Usuario</label>' +
+    '<div class="mb-3"><label for="usuario" class="form-label"><i data-lucide="user" aria-hidden="true"></i>Usuario</label>' +
     '<input id="usuario" class="form-control" autocomplete="username" required/></div>' +
-    '<div class="mb-3"><label for="senha" class="form-label">Senha</label>' +
+    '<div class="mb-3"><label for="senha" class="form-label"><i data-lucide="lock" aria-hidden="true"></i>Senha</label>' +
     '<input id="senha" class="form-control" type="password" autocomplete="current-password" required/></div>' +
-    '<button type="button" class="btn-solid theme-primary w-100" id="btnLogin">Entrar</button>' +
+    '<button type="button" class="btn-solid theme-primary w-100" id="btnLogin">' +
+    '<i data-lucide="log-in" aria-hidden="true"></i>Entrar</button>' +
     '<div class="err" id="loginErr"></div></form></div></div></div>' +
     '<div id="painel" class="hide juru-painel">' +
     '<div class="card mb-3"><div class="card-body p-3 md:p-4">' +
     '<div class="juru-cabeca d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">' +
-    '<h2 class="h4 mb-0">Caixas POS</h2><div class="juru-cabeca-btns d-flex gap-2">' +
-    '<button type="button" class="btn-solid theme-primary" id="btnNovo">Novo caixa</button>' +
-    '<button type="button" class="btn-outline theme-secondary" id="btnSair">Sair</button></div></div>' +
+    '<h2 class="h4 mb-0"><i data-lucide="store" aria-hidden="true"></i>Caixas POS</h2>' +
+    '<div class="juru-cabeca-btns d-flex gap-2">' +
+    '<button type="button" class="btn-solid theme-primary" id="btnNovo">' +
+    '<i data-lucide="plus" aria-hidden="true"></i>Novo caixa</button>' +
+    '<button type="button" class="btn-outline theme-secondary" id="btnSair">' +
+    '<i data-lucide="log-out" aria-hidden="true"></i>Sair</button></div></div>' +
     '<div id="formNovo" class="hide border-top pt-3">' +
     '<div class="row g-3"><div class="col-12 md:col-3"><label class="form-label">NUMCAIXA</label>' +
     '<input id="nNum" class="form-control" type="number" inputmode="numeric"/></div>' +
@@ -343,8 +351,10 @@ begin
     '<input id="nNome" class="form-control" placeholder="Ex.: POS balcao 1"/></div></div>' +
     '<div class="form-field mt-3"><input id="nLib" class="check" type="checkbox" checked/>' +
     '<label for="nLib"> Liberado para ativar no POS</label></div>' +
-    '<div class="mt-3 d-flex flex-wrap gap-2 juru-form-btns"><button type="button" class="btn-solid theme-primary" id="btnSalvarNovo">Cadastrar</button>' +
-    '<button type="button" class="btn-outline theme-secondary" id="btnCancelNovo">Cancelar</button></div>' +
+    '<div class="mt-3 d-flex flex-wrap gap-2 juru-form-btns"><button type="button" class="btn-solid theme-primary" id="btnSalvarNovo">' +
+    '<i data-lucide="check" aria-hidden="true"></i>Cadastrar</button>' +
+    '<button type="button" class="btn-outline theme-secondary" id="btnCancelNovo">' +
+    '<i data-lucide="x" aria-hidden="true"></i>Cancelar</button></div>' +
     '<div class="err" id="novoErr"></div></div>' +
     '<div class="table-responsive mt-3 juru-tabela"><table class="table table-hover align-middle mb-0 lg:table-stacked"><thead><tr>' +
     '<th>Caixa</th><th>Serie</th><th>Filial</th><th>Nome</th><th>Status</th><th>Aparelho</th><th></th>' +
@@ -354,8 +364,11 @@ begin
     '<p id="mTxt"></p>' +
     '<p class="small text-secondary">No POS: Configurar - Ler QR. O aparelho conecta sozinho com a assinatura.</p>' +
     '<div class="juru-modal-btns d-flex flex-wrap gap-2 justify-content-center">' +
-    '<button type="button" class="btn-outline theme-secondary" id="btnFechaModal">Fechar</button>' +
-    '<button type="button" class="btn-solid theme-primary" id="btnPrint">Imprimir</button></div></div></div>' +
+    '<button type="button" class="btn-outline theme-secondary" id="btnFechaModal">' +
+    '<i data-lucide="x" aria-hidden="true"></i>Fechar</button>' +
+    '<button type="button" class="btn-solid theme-primary" id="btnPrint">' +
+    '<i data-lucide="printer" aria-hidden="true"></i>Imprimir</button></div></div></div>' +
+    '<script src="/setup/lucide.min.js"></script>' +
     '<script>' +
     '(function(){' +
     'if(location.search){history.replaceState(null,"","/setup");}' +
@@ -375,9 +388,12 @@ begin
     '$("mTit").textContent=(c.nome||"")+" - caixa "+c.numcx;' +
     '$("mSvg").innerHTML=c.svg||"";$("mTxt").textContent=c.texto||"";' +
     '$("modal").className="open";}).catch(function(e){alert(e.message);});}' +
+    'function icone(n){return n?''<i data-lucide="''+n+''" aria-hidden="true"></i>'':"";}' +
+    'function pintar(){if(window.lucide&&lucide.createIcons)lucide.createIcons();}' +
     'function cel(tr,html,rotulo){var td=document.createElement("td");td.innerHTML=html;' +
     'if(rotulo)td.setAttribute("data-cell",rotulo);tr.appendChild(td);return td;}' +
-    'function btn(txt,cls,fn,dis){var b=document.createElement("button");b.type="button";b.textContent=txt;' +
+    'function btn(txt,cls,fn,dis,ic){var b=document.createElement("button");b.type="button";' +
+    'b.innerHTML=icone(ic)+"<span>"+txt+"</span>";' +
     'b.className=cls||"btn-solid theme-primary btn-sm";b.disabled=!!dis;b.onclick=fn;return b;}' +
     'function carregar(){return api("GET","/setup/caixas").then(function(a){' +
     'var tb=$("tb");tb.innerHTML="";$("listaErr").textContent="";' +
@@ -385,23 +401,23 @@ begin
     'cel(tr,"<b>"+c.numcx+"</b>","Caixa");cel(tr,String(c.numcxfiscal),"Serie");cel(tr,c.codfilial||"","Filial");' +
     'cel(tr,c.nome||"","Nome");cel(tr,badge(c),"Status");cel(tr,c.serialVinculado||"-","Aparelho");' +
     'var td=cel(tr,"","Acoes");td.className="acoes";' +
-    'td.appendChild(btn("QR","btn-solid theme-primary btn-sm",function(){mostrarQr(c.numcx);}));' +
+    'td.appendChild(btn("QR","btn-solid theme-primary btn-sm",function(){mostrarQr(c.numcx);},false,"qr-code"));' +
     'td.appendChild(btn(c.liberado?"Bloquear":"Liberar","btn-outline theme-secondary btn-sm",function(){' +
-    'api("POST","/setup/caixas/"+c.numcx+(c.liberado?"/bloquear":"/liberar")).then(carregar).catch(function(e){alert(e.message);});}));' +
+    'api("POST","/setup/caixas/"+c.numcx+(c.liberado?"/bloquear":"/liberar")).then(carregar).catch(function(e){alert(e.message);});},false,c.liberado?"lock":"lock-open"));' +
     'td.appendChild(btn("Desvincular","btn-outline theme-secondary btn-sm",function(){' +
     'if(!confirm("Desvincular aparelho?"))return;' +
-    'api("POST","/setup/caixas/"+c.numcx+"/desvincular").then(carregar).catch(function(e){alert(e.message);});},!c.ativo));' +
+    'api("POST","/setup/caixas/"+c.numcx+"/desvincular").then(carregar).catch(function(e){alert(e.message);});},!c.ativo,"unlink"));' +
     'td.appendChild(btn("Editar","btn-outline theme-secondary btn-sm",function(){' +
     'var nome=prompt("Nome",c.nome||"");if(nome===null)return;' +
     'var serie=prompt("Serie NFC-e",String(c.numcxfiscal));if(serie===null)return;' +
     'var fil=prompt("Filial",c.codfilial||"");if(fil===null)return;' +
-    'api("PUT","/setup/caixas/"+c.numcx,{nome:nome,numcxfiscal:+serie,codfilial:fil}).then(carregar).catch(function(e){alert(e.message);});}));' +
+    'api("PUT","/setup/caixas/"+c.numcx,{nome:nome,numcxfiscal:+serie,codfilial:fil}).then(carregar).catch(function(e){alert(e.message);});},false,"pencil"));' +
     'td.appendChild(btn("Excluir","btn-solid theme-danger btn-sm",function(){' +
     'if(!confirm("Excluir caixa "+c.numcx+"?"))return;' +
-    'api("DELETE","/setup/caixas/"+c.numcx).then(carregar).catch(function(e){alert(e.message);});},c.ativo));' +
-    'tb.appendChild(tr);});});}' +
+    'api("DELETE","/setup/caixas/"+c.numcx).then(carregar).catch(function(e){alert(e.message);});},c.ativo,"trash-2"));' +
+    'tb.appendChild(tr);});pintar();});}' +
     'function painel(on,nome){$("loginBox").classList.toggle("hide",on);$("painel").classList.toggle("hide",!on);' +
-    '$("who").textContent=on?(nome||""):"";}' +
+    '$("who").innerHTML=on?(icone("user")+"<span>"+(nome||"")+"</span>"):"";pintar();}' +
     'function doLogin(ev){if(ev&&ev.preventDefault)ev.preventDefault();' +
     'var u=($("usuario").value||"").trim();var s=$("senha").value||"";' +
     'var err=$("loginErr");err.textContent="";var b=$("btnLogin");b.disabled=true;' +
@@ -422,6 +438,7 @@ begin
     'codfilial:$("nFilial").value,nome:$("nNome").value,liberado:$("nLib").checked})' +
     '.then(function(){$("formNovo").classList.add("hide");return carregar();})' +
     '.catch(function(e){$("novoErr").textContent=e.message;});};' +
+    'pintar();' +
     'if(tok){painel(true,"Sessao");carregar().catch(function(){tok="";sessionStorage.removeItem("setupTok");painel(false);});}' +
     '})();' +
     '</script></body></html>';

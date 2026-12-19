@@ -248,17 +248,32 @@ begin
   Res.Send(HtmlPaginaSetup(ConfigApi)).Status(200);
 end;
 
-procedure RotaSetupJota(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+procedure EnviarPngSetup(Res: THorseResponse; const ANome: string);
 var
   Arq: string;
 begin
-  Arq := ExtractFilePath(ParamStr(0)) + 'jota.png';
+  Arq := ExtractFilePath(ParamStr(0)) + ANome;
   if not FileExists(Arq) then
   begin
     Res.Send('').Status(404);
     Exit;
   end;
   Res.SendFile(Arq, 'image/png').Status(200);
+end;
+
+procedure RotaSetupJota(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+begin
+  EnviarPngSetup(Res, 'jota.png');
+end;
+
+procedure RotaSetupLogo(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+begin
+  EnviarPngSetup(Res, 'logo.png');
+end;
+
+procedure RotaSetupLogoCor(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+begin
+  EnviarPngSetup(Res, 'logo-cor.png');
 end;
 
 procedure EnviarArquivoSetup(Res: THorseResponse; const ANome, ATipo: string);
@@ -283,6 +298,11 @@ end;
 procedure RotaSetupTema(Req: THorseRequest; Res: THorseResponse; Next: TProc);
 begin
   EnviarArquivoSetup(Res, 'tema.css', 'text/css; charset=utf-8');
+end;
+
+procedure RotaSetupLucide(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+begin
+  EnviarArquivoSetup(Res, 'lucide.min.js', 'application/javascript; charset=utf-8');
 end;
 
 procedure RotaSetupLogin(Req: THorseRequest; Res: THorseResponse; Next: TProc);
@@ -953,8 +973,11 @@ begin
   THorse.Get('/status', RotaStatus);
   THorse.Get('/setup', RotaSetupHtml);
   THorse.Get('/setup/jota.png', RotaSetupJota);
+  THorse.Get('/setup/logo.png', RotaSetupLogo);
+  THorse.Get('/setup/logo-cor.png', RotaSetupLogoCor);
   THorse.Get('/setup/bootstrap.min.css', RotaSetupBootstrap);
   THorse.Get('/setup/tema.css', RotaSetupTema);
+  THorse.Get('/setup/lucide.min.js', RotaSetupLucide);
   THorse.Post('/setup/login', RotaSetupLogin);
   THorse.Get('/setup/caixas', RotaSetupListar);
   THorse.Post('/setup/caixas', RotaSetupCriar);
