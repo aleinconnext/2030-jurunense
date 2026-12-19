@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import {
   ArrowLeft,
   Building2,
+  Eye,
+  EyeOff,
   Loader2,
   Lock,
   LockOpen,
@@ -91,6 +93,7 @@ export default function App() {
   const [senha, setSenha] = useState("")
   const [loginErro, setLoginErro] = useState("")
   const [entrando, setEntrando] = useState(false)
+  const [mostrarSenha, setMostrarSenha] = useState(false)
   const [filiais, setFiliais] = useState<Filial[]>([])
   const [pesqFilial, setPesqFilial] = useState("")
   const [filtroFilial, setFiltroFilial] = useState("todas")
@@ -346,7 +349,11 @@ export default function App() {
       <header className="bg-[linear-gradient(120deg,#0e32c8_0%,#131d52_100%)] text-white shadow-md">
         <div className="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-3">
           <div className="flex min-w-0 items-center gap-3">
-            <img src="/setup/logo.png" alt="Jurunense Homecenter" className="h-10 w-auto sm:h-11" />
+            <img
+              src="/setup/assets/jota-b.png"
+              alt="Jurunense"
+              className="h-10 w-10 shrink-0 sm:h-11 sm:w-11"
+            />
             <div className="min-w-0">
               <div className="flex items-center gap-2 text-sm font-medium sm:text-base">
                 <MonitorSmartphone className="size-4 shrink-0" aria-hidden="true" />
@@ -369,49 +376,71 @@ export default function App() {
 
       <main className="mx-auto min-w-0 max-w-6xl px-4 py-5">
         {vista === "login" ? (
-          <Card className="mx-auto mt-6 max-w-md">
-            <CardHeader className="items-center text-center">
-              <img src="/setup/jota.png" alt="Jurunense" className="mx-auto mb-2 h-20 w-auto rounded-xl" />
-              <CardTitle>Entrar com WinThor</CardTitle>
-              <CardDescription>
-                Usuario e senha do WinThor (USUARIOBD). Precisa de acesso a rotina 551 na 530.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form className="grid gap-4" onSubmit={entrar}>
-                <div className="grid gap-2">
-                  <Label htmlFor="usuario">Usuario</Label>
-                  <Input
-                    id="usuario"
-                    autoComplete="username"
-                    value={usuario}
-                    onChange={(e) => setUsuario(e.target.value)}
-                    required
-                  />
+          <div className="flex min-h-[calc(100svh-8.5rem)] items-center justify-center py-4">
+            <Card className="w-full max-w-[420px] shadow-[0_12px_32px_rgba(19,29,82,0.08)]">
+              <CardHeader className="items-center gap-3 px-6 pt-2 text-center">
+                <img
+                  src="/setup/assets/logo-jurunense-negrito.png"
+                  alt="Jurunense Homecenter"
+                  className="mx-auto h-16 w-auto max-w-[300px]"
+                />
+                <div className="grid gap-1">
+                  <CardTitle className="text-lg">Entrar com WinThor</CardTitle>
+                  <CardDescription className="text-pretty">
+                    Use o usuário e a senha do WinThor. É preciso ter acesso à rotina 551 na 530.
+                  </CardDescription>
                 </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="senha">Senha</Label>
-                  <Input
-                    id="senha"
-                    type="password"
-                    autoComplete="current-password"
-                    value={senha}
-                    onChange={(e) => setSenha(e.target.value)}
-                    required
-                  />
-                </div>
-                <Button type="submit" disabled={entrando} className="w-full">
-                  <LogIn />
-                  {entrando ? "Entrando..." : "Entrar"}
-                </Button>
-                {loginErro ? (
-                  <Alert variant="destructive">
-                    <AlertDescription>{loginErro}</AlertDescription>
-                  </Alert>
-                ) : null}
-              </form>
-            </CardContent>
-          </Card>
+              </CardHeader>
+              <CardContent className="px-6 pb-2">
+                <form className="grid gap-4" onSubmit={entrar}>
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="usuario">Usuário</Label>
+                    <Input
+                      id="usuario"
+                      autoComplete="username"
+                      autoFocus
+                      className="h-10 px-3"
+                      value={usuario}
+                      onChange={(e) => setUsuario(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Label htmlFor="senha">Senha</Label>
+                    <div className="relative">
+                      <Input
+                        id="senha"
+                        type={mostrarSenha ? "text" : "password"}
+                        autoComplete="current-password"
+                        className="h-10 px-3 pr-11"
+                        value={senha}
+                        onChange={(e) => setSenha(e.target.value)}
+                        required
+                      />
+                      <button
+                        type="button"
+                        className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-lg text-muted-foreground hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                        aria-label={mostrarSenha ? "Ocultar senha" : "Mostrar senha"}
+                        aria-pressed={mostrarSenha}
+                        onClick={() => setMostrarSenha((atual) => !atual)}
+                      >
+                        {mostrarSenha ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                      </button>
+                    </div>
+                  </div>
+                  {loginErro ? (
+                    <Alert variant="destructive">
+                      <AlertDescription>{loginErro}</AlertDescription>
+                    </Alert>
+                  ) : null}
+                  <Button type="submit" disabled={entrando} className="h-10 w-full">
+                    {entrando ? <Loader2 className="animate-spin" /> : <LogIn />}
+                    {entrando ? "Entrando..." : "Entrar"}
+                  </Button>
+                </form>
+              </CardContent>
+            </Card>
+          </div>
         ) : null}
 
         {vista === "filiais" ? (
