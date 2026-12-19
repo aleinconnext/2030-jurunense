@@ -246,10 +246,12 @@ def processar(arq, nome_form, classe_form, remover, ajustes, saida):
     return raiz
 
 LOGO = ASSETS + 'logo-jurunense-branco e vermelho.png'
+LOGO_NEGRITO = ASSETS + 'logo-jurunense-negrito.png'
 
 def aj_principal(r):
     img = achar(r, 'Image1')
-    linhas, n = png_hex(LOGO, 202)
+    # Header da venda: logo negrito (trocado com o login)
+    linhas, n = png_hex(LOGO_NEGRITO, 202)
     img.props = [(k, v) for k, v in img.props if k != 'Picture.Data']
     img.setp('AutoSize', 'False'); img.setp('Proportional', 'True'); img.setp('Center', 'True')
     img.props.append(('Picture.Data', linhas))
@@ -501,7 +503,8 @@ def processar_login(saida):
                 x.props = [(k, v) for k, v in x.props if k != 'Picture.Data']
                 x.props.append(('Picture.Data', wallpaper_hex(410, 154)))
             if x.name == 'Image1':
-                linhas, n = png_hex(ASSETS + 'logo-jurunense-negrito.png', 312)
+                # Login: logo branco e vermelho (antes no header da venda)
+                linhas, n = png_hex(LOGO, 312)
                 x.props = [(k, v) for k, v in x.props if k != 'Picture.Data']
                 x.setp('Proportional', 'True'); x.setp('Center', 'True')
                 x.props.append(('Picture.Data', linhas))

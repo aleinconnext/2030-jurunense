@@ -21,9 +21,9 @@ As cores e logos seguem o design system em `docs/design_system` (pasta do projet
 | Elemento no 2030 | No PDV novo |
 |---|---|
 | Fundo `clHotLight` (#0066CC) das telas | Azul Jurunense #0E32C8 (`JURU_AZUL`), o tom da marca mais próximo |
-| Logo do fornecedor (canto superior direito da tela de venda) | Logo Jurunense branco e vermelho |
-| Área do logo da loja (`imgFOTO`) | Logo Jurunense; se houver `Logo.png`, `Logo.jpg` ou `Logo.bmp` na pasta do exe, ele é usado (como o 2030 fazia com `c:\winvarejo\compilados\Logo.*`) |
-| Login: logo e degradê ciano do fornecedor | Logo Jurunense (negrito) e degradê em azul Jurunense claro |
+| Logo do fornecedor (canto superior direito da tela de venda) | Logo Jurunense negrito |
+| Área do logo da loja (`imgFOTO`) | Logo Jurunense branco e vermelho; se houver `Logo.png`, `Logo.jpg` ou `Logo.bmp` na pasta do exe, ele é usado (como o 2030 fazia com `c:\winvarejo\compilados\Logo.*`) |
+| Login: logo e degradê ciano do fornecedor | Logo Jurunense branco e vermelho e degradê em azul Jurunense claro |
 | Login: "Distribuição e Varejo (Linha WinThor)" | "Frente de Caixa (PDV 2030)" |
 | Textos em azul-marinho (#0F224E) e botões do login (#005F8C) | Navy Jurunense #131D52 (`JURU_NAVY`) |
 | Grades zebradas (`aoZebrarGrid`) | Linhas alternadas em #F5F6FA e seleção em azul Jurunense |
