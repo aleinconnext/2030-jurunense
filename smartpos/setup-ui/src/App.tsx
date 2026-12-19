@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react"
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import {
   ArrowLeft,
   Building2,
+  Loader2,
   Lock,
   LockOpen,
   LogIn,
@@ -107,6 +108,8 @@ export default function App() {
   const [detErro, setDetErro] = useState("")
   const [detOk, setDetOk] = useState("")
   const [salvando, setSalvando] = useState(false)
+  const [ocupado, setOcupado] = useState("")
+  const ocupadoRef = useRef(false)
   const [qrAberto, setQrAberto] = useState(false)
   const [qrCaixa, setQrCaixa] = useState<CaixaDetalhe | null>(null)
   const [confirmarDesvincular, setConfirmarDesvincular] = useState(false)
@@ -147,6 +150,18 @@ export default function App() {
     })
   }, [caixas, pesqCaixa, filtroPos, filtroDoc, filtroPosicao])
 
+  function iniciarAcao(mensagem: string) {
+    if (ocupadoRef.current) return false
+    ocupadoRef.current = true
+    setOcupado(mensagem)
+    return true
+  }
+
+  function encerrarAcao() {
+    ocupadoRef.current = false
+    setOcupado("")
+  }
+
   function sair() {
     setToken("")
     setNomeSessao("")
@@ -161,6 +176,7 @@ export default function App() {
   async function carregarFiliais(tok = token) {
     setCarregandoFiliais(true)
     setFilialErro("")
+    const mostrar = iniciarAcao("Carregando as filiais...")
     try {
       const dados = await api<{ filiais: Filial[] }>("GET", "/setup/filiais", tok)
       setFiliais(dados.filiais || [])
@@ -180,6 +196,7 @@ export default function App() {
       setVista("filiais")
     } finally {
       setCarregandoFiliais(false)
+      if (mostrar) encerrarAcao()
     }
   }
 
@@ -189,6 +206,7 @@ export default function App() {
     setVista("caixas")
     setCarregandoCaixas(true)
     setListaErro("")
+    const mostrar = iniciarAcao("Carregando os caixas da filial...")
     try {
       const dados = await api<{ caixas: CaixaLista[]; urlPublica: string }>(
         "GET",
@@ -201,12 +219,15 @@ export default function App() {
       setListaErro(e instanceof Error ? e.message : String(e))
     } finally {
       setCarregandoCaixas(false)
+      if (mostrar) encerrarAcao()
     }
   }
 
-  async function abrirCaixa(numcx: number) {
+  async function abrirCaixa(numcx: number, manterOcupado = false) {
     setDetErro("")
     setDetOk("")
+    const mostrar = !manterOcupado && iniciarAcao("Abrindo o caixa...")
+    if (!manterOcupado && !mostrar) return
     try {
       const dados = await api<CaixaDetalhe>("GET", "/setup/caixa/" + numcx, token)
       setDetalhe(dados)
@@ -216,10 +237,13 @@ export default function App() {
       setVista("caixa")
     } catch (e) {
       setListaErro(e instanceof Error ? e.message : String(e))
+    } finally {
+      if (mostrar) encerrarAcao()
     }
   }
 
   async function mostrarQr(numcx: number) {
+    if (!iniciarAcao("Gerando o QR do caixa...")) return
     try {
       const dados = await api<CaixaDetalhe>("GET", "/setup/caixa/" + numcx, token)
       setQrCaixa(dados)
@@ -228,12 +252,15 @@ export default function App() {
       const msg = e instanceof Error ? e.message : String(e)
       if (vista === "caixa") setDetErro(msg)
       else setListaErro(msg)
+    } finally {
+      encerrarAcao()
     }
   }
 
   async function entrar(ev: FormEvent) {
     ev.preventDefault()
     setLoginErro("")
+    if (!iniciarAcao("Entrando no painel...")) return
     setEntrando(true)
     try {
       const sessao = await api<Sessao>("POST", "/setup/login", "", {
@@ -250,11 +277,12 @@ export default function App() {
       setLoginErro(e instanceof Error ? e.message : String(e))
     } finally {
       setEntrando(false)
+      encerrarAcao()
     }
   }
 
   async function salvarCaixa() {
-    if (!detalhe) return
+    if (!detalhe || !iniciarAcao("Gravando o caixa no WinThor...")) return
     setSalvando(true)
     setDetErro("")
     setDetOk("")
@@ -263,36 +291,43 @@ export default function App() {
         .filter((c) => c.editavel)
         .map((c) => ({ nome: c.nome, valor: valores[c.nome] || "" }))
       await api("PUT", "/setup/caixas/" + detalhe.numcx, token, { campos })
-      await abrirCaixa(detalhe.numcx)
+      await abrirCaixa(detalhe.numcx, true)
       setDetOk("Caixa gravado no PCCAIXA.")
     } catch (e) {
       setDetErro(e instanceof Error ? e.message : String(e))
     } finally {
       setSalvando(false)
+      encerrarAcao()
     }
   }
 
   async function alternarLiberacao() {
     if (!detalhe) return
+    const mensagem = detalhe.liberado ? "Bloqueando o POS..." : "Liberando o POS..."
+    if (!iniciarAcao(mensagem)) return
     setDetErro("")
     try {
       const acao = detalhe.liberado ? "bloquear" : "liberar"
       await api("POST", "/setup/caixas/" + detalhe.numcx + "/" + acao, token)
-      await abrirCaixa(detalhe.numcx)
+      await abrirCaixa(detalhe.numcx, true)
     } catch (e) {
       setDetErro(e instanceof Error ? e.message : String(e))
+    } finally {
+      encerrarAcao()
     }
   }
 
   async function desvincular() {
-    if (!detalhe) return
+    if (!detalhe || !iniciarAcao("Desvinculando o aparelho...")) return
     setConfirmarDesvincular(false)
     setDetErro("")
     try {
       await api("POST", "/setup/caixas/" + detalhe.numcx + "/desvincular", token)
-      await abrirCaixa(detalhe.numcx)
+      await abrirCaixa(detalhe.numcx, true)
     } catch (e) {
       setDetErro(e instanceof Error ? e.message : String(e))
+    } finally {
+      encerrarAcao()
     }
   }
 
@@ -566,12 +601,12 @@ export default function App() {
                           <TableCell>{c.serialVinculado || "—"}</TableCell>
                           <TableCell>
                             <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
-                              <Button size="sm" onClick={() => void abrirCaixa(c.numcx)}>
-                                <Pencil />
+                              <Button size="sm" disabled={Boolean(ocupado)} onClick={() => void abrirCaixa(c.numcx)}>
+                                {ocupado.startsWith("Abrindo") ? <Loader2 className="animate-spin" /> : <Pencil />}
                                 Editar
                               </Button>
-                              <Button size="sm" variant="outline" onClick={() => void mostrarQr(c.numcx)}>
-                                <QrCode />
+                              <Button size="sm" variant="outline" disabled={Boolean(ocupado)} onClick={() => void mostrarQr(c.numcx)}>
+                                {ocupado.startsWith("Gerando") ? <Loader2 className="animate-spin" /> : <QrCode />}
                                 QR
                               </Button>
                             </div>
@@ -599,12 +634,12 @@ export default function App() {
                         </div>
                         <div className="text-sm text-muted-foreground">{c.serialVinculado || "Sem aparelho"}</div>
                         <div className="grid grid-cols-2 gap-2">
-                          <Button onClick={() => void abrirCaixa(c.numcx)}>
-                            <Pencil />
+                          <Button disabled={Boolean(ocupado)} onClick={() => void abrirCaixa(c.numcx)}>
+                            {ocupado.startsWith("Abrindo") ? <Loader2 className="animate-spin" /> : <Pencil />}
                             Editar
                           </Button>
-                          <Button variant="outline" onClick={() => void mostrarQr(c.numcx)}>
-                            <QrCode />
+                          <Button variant="outline" disabled={Boolean(ocupado)} onClick={() => void mostrarQr(c.numcx)}>
+                            {ocupado.startsWith("Gerando") ? <Loader2 className="animate-spin" /> : <QrCode />}
                             QR
                           </Button>
                         </div>
@@ -650,6 +685,7 @@ export default function App() {
                 <div className="flex flex-wrap gap-2">
                   <Button
                     variant="outline"
+                    disabled={Boolean(ocupado)}
                     onClick={() => {
                       setVista("caixas")
                       void escolherFilial(filial)
@@ -658,24 +694,30 @@ export default function App() {
                     <ArrowLeft />
                     Voltar
                   </Button>
-                  <Button onClick={() => void salvarCaixa()} disabled={salvando}>
-                    <Save />
+                  <Button onClick={() => void salvarCaixa()} disabled={salvando || Boolean(ocupado)}>
+                    {salvando ? <Loader2 className="animate-spin" /> : <Save />}
                     {salvando ? "Salvando..." : "Salvar"}
                   </Button>
-                  <Button variant="secondary" onClick={() => void mostrarQr(detalhe.numcx)}>
-                    <QrCode />
+                  <Button variant="secondary" disabled={Boolean(ocupado)} onClick={() => void mostrarQr(detalhe.numcx)}>
+                    {ocupado.startsWith("Gerando") ? <Loader2 className="animate-spin" /> : <QrCode />}
                     QR
                   </Button>
-                  <Button variant="outline" onClick={() => void alternarLiberacao()}>
-                    {detalhe.liberado ? <Lock /> : <LockOpen />}
+                  <Button variant="outline" disabled={Boolean(ocupado)} onClick={() => void alternarLiberacao()}>
+                    {ocupado.startsWith("Bloqueando") || ocupado.startsWith("Liberando") ? (
+                      <Loader2 className="animate-spin" />
+                    ) : detalhe.liberado ? (
+                      <Lock />
+                    ) : (
+                      <LockOpen />
+                    )}
                     {detalhe.liberado ? "Bloquear" : "Liberar"}
                   </Button>
                   <Button
                     variant="outline"
-                    disabled={!detalhe.ativo}
+                    disabled={!detalhe.ativo || Boolean(ocupado)}
                     onClick={() => setConfirmarDesvincular(true)}
                   >
-                    <Unlink />
+                    {ocupado.startsWith("Desvinculando") ? <Loader2 className="animate-spin" /> : <Unlink />}
                     Desvincular
                   </Button>
                 </div>
@@ -695,6 +737,7 @@ export default function App() {
               key={detalhe.numcx}
               campos={detalhe.campos}
               valores={valores}
+              disabled={Boolean(ocupado)}
               onChange={(nome, valor) => setValores((atual) => ({ ...atual, [nome]: valor }))}
             />
           </section>
@@ -742,6 +785,20 @@ export default function App() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {ocupado ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 px-4"
+          role="status"
+          aria-live="polite"
+          aria-busy="true"
+        >
+          <div className="flex items-center gap-3 rounded-xl bg-card px-4 py-3 text-sm font-medium shadow-md ring-1 ring-foreground/10">
+            <Loader2 className="size-5 animate-spin text-primary" aria-hidden="true" />
+            <span>{ocupado}</span>
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }

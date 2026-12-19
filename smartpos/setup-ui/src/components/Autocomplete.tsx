@@ -17,16 +17,18 @@ type Props = {
   value: string
   opcoes: OpcaoAutocomplete[]
   placeholder: string
+  disabled?: boolean
   onValueChange: (valor: string) => void
 }
 
-export function Autocomplete({ id, value, opcoes, placeholder, onValueChange }: Props) {
+export function Autocomplete({ id, value, opcoes, placeholder, disabled, onValueChange }: Props) {
   const selecionada = opcoes.find((opcao) => opcao.value === value) ?? null
 
   return (
     <Combobox
       items={opcoes}
       value={selecionada}
+      disabled={disabled}
       autoHighlight
       itemToStringLabel={(opcao) => opcao.label}
       itemToStringValue={(opcao) => opcao.label}
@@ -35,7 +37,7 @@ export function Autocomplete({ id, value, opcoes, placeholder, onValueChange }: 
         if (opcao) onValueChange(opcao.value)
       }}
     >
-      <ComboboxInput id={id} className="w-full" placeholder={placeholder} />
+      <ComboboxInput id={id} className="w-full" placeholder={placeholder} disabled={disabled} />
       <ComboboxContent>
         <ComboboxEmpty>Nenhum item encontrado.</ComboboxEmpty>
         <ComboboxList>

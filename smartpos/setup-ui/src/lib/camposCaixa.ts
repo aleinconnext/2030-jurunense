@@ -300,8 +300,71 @@ const LARGOS = new Set([
   "ROTINALANC",
 ])
 
+export const FLAGS_SN = new Set([
+  "ATUALIZACESTABASICA",
+  "ATUALIZACFO",
+  "ATUALIZACLIENTE",
+  "ATUALIZAEMPREGADO",
+  "ATUALIZAFORMAPG",
+  "ATUALIZALAYOUT",
+  "ATUALIZAPCCOMISSAOPLPAG",
+  "ATUALIZAPCCOMISSAOUSUR",
+  "ATUALIZAPCTRIBUTACAO",
+  "ATUALIZAPLANO",
+  "ATUALIZAPRECOEMBALAGEM",
+  "ATUALIZAPRECOFIMVENDA",
+  "ATUALIZAPRECOREGIAO",
+  "ATUALIZAPRODUTO",
+  "ATUALIZASETOR",
+  "ATUALIZATRIBUTACAO",
+  "CONFIRMAR_CARGA",
+  "DEGUSTACAO",
+  "GAVETAACOPLADA",
+  "MFADICIONAL",
+  "PERMITEABRIRGAVETA",
+  "POSSUIGUILHOTINA",
+  "RESPSITEFTECLADO",
+  "SALTARLINHATEF",
+  "SOLICITARCAVENDA",
+  "USAINDICEECF",
+  "USASUFIXOLEITOR",
+  "VALIDACH",
+])
+
+export const OPCOES_SN = [
+  { value: "S", label: "S - Sim" },
+  { value: "N", label: "N - Nao" },
+]
+
+export const OPCOES_POSICAO = [
+  { value: "A", label: "A - Aberto" },
+  { value: "F", label: "F - Fechado" },
+]
+
+export const OPCOES_DOCUMENTO = [
+  { value: "NFC-e", label: "NFC-e" },
+  { value: "ECF", label: "ECF" },
+]
+
 export function rotuloCampo(nome: string) {
   return ROTULOS[nome] || nome
+}
+
+export function opcoesDoCampo(nome: string, valorAtual: string) {
+  const base =
+    nome === "POSICAO"
+      ? OPCOES_POSICAO
+      : nome === "TIPODOCFISCAL"
+        ? OPCOES_DOCUMENTO
+        : FLAGS_SN.has(nome)
+          ? OPCOES_SN
+          : null
+  if (!base) return null
+  const atual = valorAtual.trim()
+  if (atual && !base.some((opcao) => opcao.value === atual)) {
+    return [...base, { value: atual, label: atual }]
+  }
+  return base
 }
 
 export function campoLargo(nome: string) {
