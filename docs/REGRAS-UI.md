@@ -16,14 +16,14 @@ a tela nova.
 
 ## O que muda (identidade Jurunense)
 
-As cores e logos seguem o design system em `docs/design_system` (pasta do projeto de engenharia reversa).
+As cores seguem o design system em `docs/design_system` (pasta do projeto de engenharia reversa). Os logos do header e do login vêm de `assets/marca`.
 
 | Elemento no 2030 | No PDV novo |
 |---|---|
 | Fundo `clHotLight` (#0066CC) das telas | Azul Jurunense #0E32C8 (`JURU_AZUL`), o tom da marca mais próximo |
-| Logo do fornecedor (canto superior direito da tela de venda) | Logo Jurunense branco e vermelho |
+| Logo do fornecedor (canto superior direito da tela de venda e do fechamento) | Ícone Jurunense `assets/marca/jota-b.png` |
 | Área do logo da loja (`imgFOTO`) | Logo Jurunense; se houver `Logo.png`, `Logo.jpg` ou `Logo.bmp` na pasta do exe, ele é usado (como o 2030 fazia com `c:\winvarejo\compilados\Logo.*`) |
-| Login: logo e degradê ciano do fornecedor | Logo Jurunense (negrito) e degradê em azul Jurunense claro |
+| Login: logo e degradê ciano do fornecedor | Logo Jurunense `assets/marca/logo-jurunense-negrito.png` e degradê em azul Jurunense claro |
 | Login: "Distribuição e Varejo (Linha WinThor)" | "Frente de Caixa (PDV 2030)" |
 | Textos em azul-marinho (#0F224E) e botões do login (#005F8C) | Navy Jurunense #131D52 (`JURU_NAVY`) |
 | Grades zebradas (`aoZebrarGrid`) | Linhas alternadas em #F5F6FA e seleção em azul Jurunense |
@@ -91,7 +91,7 @@ Também foram retirados: o botão e o menu de desenvolvedor, memos ocultos de de
 ## Como as telas são geradas
 
 Os `.dfm` de `src/ui` saem do conversor `tools/conversor-dfm/converter.py`. Ele lê os DFMs do 2030 e os
-assets do design system, troca as classes pela tabela acima, aplica as cores e embute os logos.
+assets do design system e de `assets/marca`, troca as classes pela tabela acima, aplica as cores e embute os logos.
 
 ```
 REM ORIG padrão = docs\Rotina2030_v36-main (neste repo). Só sobrescreva se precisar.
