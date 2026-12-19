@@ -232,10 +232,11 @@ begin
   QR := TDelphiZXingQRCode.Create;
   SB := TStringBuilder.Create;
   try
-    QR.Data := ATexto;
-    { ISO-8859-1: payload e ASCII (PDV2030|1|http...). UTF8BOM quebrava leitores Android/ZXing. }
+    { Encoding e QuietZone antes de Data: SetEncoding/SetQuietZone chamam Clear e apagam FData.
+      ISO-8859-1: payload ASCII (pdv2030://conectar?...). UTF8BOM quebrava leitores Android/ZXing. }
     QR.Encoding := qrISO88591;
     QR.QuietZone := 2;
+    QR.Data := ATexto;
     QR.Update;
     N := QR.Rows;
     SB.AppendFormat(

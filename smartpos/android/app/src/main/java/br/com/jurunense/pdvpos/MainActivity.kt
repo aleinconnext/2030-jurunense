@@ -1,8 +1,10 @@
 package br.com.jurunense.pdvpos
 
 import android.Manifest
+import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -20,25 +22,27 @@ import br.com.jurunense.pdvpos.ui.AppPdv
 import br.com.jurunense.pdvpos.ui.Dialogo
 import br.com.jurunense.pdvpos.ui.PdvViewModel
 import br.com.jurunense.pdvpos.ui.TemaPdv
-import com.journeyapps.barcodescanner.ScanContract
-import com.journeyapps.barcodescanner.ScanOptions
 
 class MainActivity : ComponentActivity() {
 
-    private var vmAtual: PdvViewModel? = null
+    private lateinit var fabricaVm: ViewModelProvider.Factory
 
     // Volta do app de pagamento da Getnet (deeplink) ou do getinfos.
     private val appGetnet = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        vmAtual?.resultadoActivity(r.data)
+        vm().resultadoActivity(r.data)
     }
 
-    private val scannerQr = registerForActivityResult(ScanContract()) { result ->
-        vmAtual?.resultadoScanQr(result.contents)
+    private val scannerQr = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val extra = r.data?.getStringExtra(LeitorQrActivity.EXTRA_SCAN)?.trim().orEmpty()
+        val backup = ResultadoLeituraQr.consumir()?.trim().orEmpty()
+        val texto = extra.ifBlank { backup }
+        if (texto.isBlank() && r.resultCode != Activity.RESULT_OK) return@registerForActivityResult
+        vm().resultadoScanQr(texto)
     }
 
     private val pedidoCamera = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) abrirScanner()
-        else vmAtual?.scanQrNegado()
+        else vm().scanQrNegado()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,14 +53,13 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.light(android.graphics.Color.WHITE, android.graphics.Color.BLACK),
         )
-        val fabrica = object : ViewModelProvider.Factory {
+        fabricaVm = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
                 PdvViewModel(criarPos(applicationContext), getSharedPreferences("pdv", Context.MODE_PRIVATE), applicationContext) as T
         }
         setContent {
-            val vm: PdvViewModel = viewModel(factory = fabrica)
-            vmAtual = vm
+            val vm: PdvViewModel = viewModel(factory = fabricaVm)
             LaunchedEffect(vm.intentPendente) {
                 vm.intentPendente?.let { intent ->
                     vm.intentAberto()
@@ -83,16 +86,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun vm(): PdvViewModel = ViewModelProvider(this, fabricaVm)[PdvViewModel::class.java]
+
     private fun abrirScanner() {
-        val opcoes = ScanOptions().apply {
-            setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-            setPrompt("Aponte para o QR do caixa (página /setup)")
-            setBeepEnabled(true)
-            setBarcodeImageEnabled(false)
-            setOrientationLocked(false)
-            setCameraId(0)
-            setCaptureActivity(com.journeyapps.barcodescanner.CaptureActivity::class.java)
-        }
-        scannerQr.launch(opcoes)
+        ResultadoLeituraQr.texto = null
+        scannerQr.launch(
+            Intent(this, LeitorQrActivity::class.java)
+                .putExtra(LeitorQrActivity.EXTRA_PROMPT, "Aponte para o QR do caixa (página /setup)"),
+        )
     }
 }

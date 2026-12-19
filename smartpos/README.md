@@ -144,8 +144,9 @@ Abra a pasta `smartpos/android` no Android Studio. Duas variantes:
 
 - **simuladoDebug:** emulador ou qualquer celular, sem a AAR da Getnet. Venda, carga, NFC-e, PIX e
   sincronização usam a API da loja e o SQLite `pdv2030.db`. Cartão Getnet e impressora térmica recusam
-  neste flavor. Em **Configurar → Ler QR**, a câmera (ZXing) lê o QR do `/setup`; no emulador a URL da
-  LAN vira `http://10.0.2.2:9000` na conexão. Sem câmera: **Colar texto do QR**.
+  neste flavor. Em **Configurar → Ler QR**, a câmera em retrato lê o QR do `/setup` (a connection string
+  `pdv2030://conectar?...`); no emulador a URL da LAN vira `http://10.0.2.2:9000`. Sem câmera: **Colar texto do QR**.
+  Depois de atualizar a API, abra de novo o QR no `/setup`: o desenho antigo saía vazio.
 - **getnetDebug:** POS da Getnet. Copie a `libposdigital-*.aar` do portal da Getnet para `android/app/libs/`
   (não vai para o git). Em **Configurar → Ler QR**, tenta a câmera PosDigital e, se falhar, o ZXing.
   Cartão pelo deeplink da Getnet; cupom na impressora térmica.

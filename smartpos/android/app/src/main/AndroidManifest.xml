@@ -31,6 +31,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <!-- CaptureActivity vem do zxing-android-embedded (QR do /setup). -->
+        <activity
+            android:name=".LeitorQrActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/Tema.Pdv"
+            android:windowSoftInputMode="stateAlwaysHidden" />
     </application>
 </manifest>

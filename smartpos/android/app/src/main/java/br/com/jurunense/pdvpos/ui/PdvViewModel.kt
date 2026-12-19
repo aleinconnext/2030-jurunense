@@ -193,7 +193,10 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
             try {
                 val bruto = ConfigQr.limpar(texto)
                 if (bruto.isBlank()) {
-                    dialogo = Dialogo.Mensagem("QR", "A câmera não devolveu o código. Aponte de novo para o QR do /setup.")
+                    dialogo = Dialogo.ColarQr(
+                        texto = textoClipboard().ifBlank { ultimoQrBruto },
+                        aviso = "A câmera não leu o QR. Aponte de novo ou cole o texto do /setup.",
+                    )
                     return@launch
                 }
                 ultimoQrBruto = bruto

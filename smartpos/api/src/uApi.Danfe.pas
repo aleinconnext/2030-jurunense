@@ -99,9 +99,10 @@ begin
   O.AddPair('modulos', Mods);
   QR := TDelphiZXingQRCode.Create;
   try
-    QR.Data := ATexto;
+    { Encoding/QuietZone antes de Data: senão Clear zera o conteúdo e o QR sai vazio. }
     QR.Encoding := qrUTF8BOM;
     QR.QuietZone := 2;
+    QR.Data := ATexto;
     QR.Update;
     for R := 0 to QR.Rows - 1 do
     begin
