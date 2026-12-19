@@ -158,17 +158,23 @@ begin
       if Serial = '' then
         raise EErroApi.Create(422, 'Informe o número de série do aparelho.');
       Chave := LerStr(B, 'chave');
+      NumCx := LerInt(B, 'numcx');
+      NumCxFiscal := LerInt(B, 'numcxfiscal');
+      CodFilial := Trim(LerStr(B, 'codfilial'));
+      Sig := Trim(LerStr(B, 'sig'));
+      Url := Trim(LerStr(B, 'url'));
+      { Connection string do QR: o POS pode mandar o texto lido em "conexao". }
+      if Trim(LerStr(B, 'conexao')) <> '' then
+      begin
+        if not InterpretarQr(LerStr(B, 'conexao'), Url, NumCx, NumCxFiscal, CodFilial, Chave, Sig) then
+          raise EErroApi.Create(422, 'Connection string do QR inválida. Gere de novo em /setup.');
+      end;
       if (ConfigApi.ChaveRegistro <> '') and (Chave <> ConfigApi.ChaveRegistro) then
         raise EErroApi.Create(403, 'Chave de registro inválida.');
 
-      NumCx := LerInt(B, 'numcx');
       if NumCx > 0 then
       begin
         { Provisionamento pelo QR: confere assinatura e encaixa o serial no caixa. }
-        NumCxFiscal := LerInt(B, 'numcxfiscal');
-        CodFilial := Trim(LerStr(B, 'codfilial'));
-        Sig := Trim(LerStr(B, 'sig'));
-        Url := Trim(LerStr(B, 'url'));
         if Url = '' then
           Url := ConfigApi.UrlPublica;
         if not ConfigApi.CaixaPorNum(NumCx, Slot) then

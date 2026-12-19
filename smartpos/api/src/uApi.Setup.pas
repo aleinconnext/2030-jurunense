@@ -7,8 +7,9 @@
    POST /dispositivo/registro com serial + dados do caixa. O servidor vincula o aparelho ao caixa
    (arquivo .vinculos.json) e devolve o token.
 
-   Payload (texto do QR, sem JSON para caber melhor na bobina/câmera):
-     PDV2030|1|<url>|<numcx>|<numcxfiscal>|<codfilial>|<chave>|<sig>
+   Payload (connection string no QR — o POS lê e se conecta sozinho):
+     pdv2030://conectar?url=<url>&numcx=<n>&numcxfiscal=<n>&codfilial=<f>&chave=<c>&sig=<sig>
+   Ainda aceita o formato antigo PDV2030|1|... e o JSON de /setup/caixa/:n.
    sig = 16 primeiros hex do HMAC-SHA256(Segredo, "1|url|numcx|numcxfiscal|codfilial|chave"). *)
 
 interface
@@ -71,15 +72,23 @@ begin
     AssinarQr(AConfig, Trim(AUrl), ANumCx, ANumCxFiscal, Trim(ACodFilial), Trim(AChave)));
 end;
 
+function EncQuery(const S: string): string;
+begin
+  Result := TNetEncoding.URL.Encode(S);
+end;
+
 function TextoQrCaixa(AConfig: TApiConfig; const ACaixa: TCaixaPOS): string;
+{ Connection string lida pelo POS: URL da API + caixa + assinatura HMAC. }
 var
   Url, Chave, Sig: string;
 begin
   Url := AConfig.UrlPublica;
   Chave := AConfig.ChaveRegistro;
   Sig := AssinarQr(AConfig, Url, ACaixa.NumCx, ACaixa.NumCxFiscal, ACaixa.CodFilial, Chave);
-  Result := Format('PDV2030|1|%s|%d|%d|%s|%s|%s',
-    [Url, ACaixa.NumCx, ACaixa.NumCxFiscal, ACaixa.CodFilial, Chave, Sig]);
+  Result := Format(
+    'pdv2030://conectar?url=%s&numcx=%d&numcxfiscal=%d&codfilial=%s&chave=%s&sig=%s',
+    [EncQuery(Url), ACaixa.NumCx, ACaixa.NumCxFiscal, EncQuery(ACaixa.CodFilial),
+     EncQuery(Chave), EncQuery(Sig)]);
 end;
 
 function JsonStr(O: TJSONObject; const N: string): string;
@@ -123,6 +132,60 @@ begin
   end;
 end;
 
+function QueryCampo(const AQuery, ANome: string): string;
+var
+  Resto, Item, Chave, Valor: string;
+  P: Integer;
+begin
+  Result := '';
+  Resto := AQuery;
+  while Resto <> '' do
+  begin
+    P := Pos('&', Resto);
+    if P > 0 then
+    begin
+      Item := Copy(Resto, 1, P - 1);
+      Delete(Resto, 1, P);
+    end
+    else
+    begin
+      Item := Resto;
+      Resto := '';
+    end;
+    P := Pos('=', Item);
+    if P <= 0 then
+      Continue;
+    Chave := Copy(Item, 1, P - 1);
+    Valor := Copy(Item, P + 1, MaxInt);
+    if SameText(Chave, ANome) then
+      Exit(TNetEncoding.URL.Decode(Valor));
+  end;
+end;
+
+function InterpretarQrConexao(const ATexto: string; out AUrl: string; out ANumCx, ANumCxFiscal: Integer;
+  out ACodFilial, AChave, ASig: string): Boolean;
+var
+  T, Query: string;
+  P: Integer;
+begin
+  Result := False;
+  T := Trim(ATexto);
+  P := Pos('?', T);
+  if P <= 0 then
+    Exit;
+  if not (StartsText('pdv2030://', T) or (Pos('numcx=', LowerCase(T)) > 0)) then
+    Exit;
+  Query := Copy(T, P + 1, MaxInt);
+  AUrl := Trim(QueryCampo(Query, 'url'));
+  ANumCx := StrToIntDef(Trim(QueryCampo(Query, 'numcx')), 0);
+  ANumCxFiscal := StrToIntDef(Trim(QueryCampo(Query, 'numcxfiscal')), 0);
+  ACodFilial := Trim(QueryCampo(Query, 'codfilial'));
+  AChave := Trim(QueryCampo(Query, 'chave'));
+  ASig := Trim(QueryCampo(Query, 'sig'));
+  Result := (AUrl <> '') and (ANumCx > 0) and (ANumCxFiscal > 0) and (ACodFilial <> '') and
+    (ASig <> '');
+end;
+
 function InterpretarQr(const ATexto: string; out AUrl: string; out ANumCx, ANumCxFiscal: Integer;
   out ACodFilial, AChave, ASig: string): Boolean;
 var
@@ -145,6 +208,8 @@ begin
     Result := InterpretarQrJson(T, AUrl, ANumCx, ANumCxFiscal, ACodFilial, AChave, ASig);
     Exit;
   end;
+  if InterpretarQrConexao(T, AUrl, ANumCx, ANumCxFiscal, ACodFilial, AChave, ASig) then
+    Exit(True);
   P := T.Split(['|']);
   if (Length(P) < 8) or not SameText(P[0], 'PDV2030') or (P[1] <> '1') then
     Exit;
@@ -292,7 +357,7 @@ begin
     '</tr></thead><tbody id="tb"></tbody></table></div><div class="err" id="listaErr"></div></div></div>' +
     '</main><div id="modal"><div class="box"><h3 id="mTit"></h3><div id="mSvg"></div>' +
     '<p id="mTxt" style="font-size:11px;word-break:break-all;color:#5A5F7A"></p>' +
-    '<p style="font-size:13px">No POS: Configurar - Ler QR de configuracao</p>' +
+    '<p style="font-size:13px">No POS: Configurar - Ler QR. O aparelho conecta sozinho com a assinatura.</p>' +
     '<button type="button" class="sec" id="btnFechaModal">Fechar</button> ' +
     '<button type="button" id="btnPrint">Imprimir</button></div></div>' +
     '<script>' +

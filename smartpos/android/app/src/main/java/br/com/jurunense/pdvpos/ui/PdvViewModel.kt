@@ -230,7 +230,7 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
         val bruto = ConfigQr.limpar(texto)
         ultimoQrBruto = bruto
         val qr = ConfigQr.parse(bruto)
-            ?: throw ApiErro(422, "QR inválido. Gere de novo em http://IP:9000/setup (texto PDV2030|1|…).")
+            ?: throw ApiErro(422, "QR inválido. Gere de novo em http://IP:9000/setup (connection string pdv2030://conectar?…).")
         concluirRegistro(qr.url, serial, qr.chave, qr)
     }
 

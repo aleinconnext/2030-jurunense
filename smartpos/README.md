@@ -118,7 +118,8 @@ fica opcional (vínculo fixo); com QR o vínculo vai para `PDV2030Api.vinculos.j
 
 Rode `bin\PDV2030Api.exe` e teste `GET http://localhost:9000/status`. Abra **`http://IP:9000/setup`**:
 login com usuário/senha do WinThor (permissão na **rotina 551** via rotina 530 / `PCCONTRO`), cadastre
-caixas, liberar/bloquear, desvincular aparelho e mostre o QR para o POS ativar só lendo o código.
+caixas, liberar/bloquear, desvincular aparelho e mostre o QR. O código é uma connection string
+(`pdv2030://conectar?url=...&numcx=...&sig=...`): o POS lê, valida a assinatura HMAC e se registra sozinho.
 Persistência: `PDV2030Api.caixas.json` e `PDV2030Api.vinculos.json`.
 
 ### App Android (`smartpos/android`)

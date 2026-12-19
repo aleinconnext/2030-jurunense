@@ -657,7 +657,7 @@ private fun Dialogos(vm: PdvViewModel) {
                 if (d.aviso.isNotBlank()) {
                     Text(d.aviso, color = Juru.Vermelho, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))
                 }
-                Campo(texto, { texto = it }, "PDV2030|1|http://…|caixa|…")
+                Campo(texto, { texto = it }, "pdv2030://conectar?url=…&sig=…")
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Botao("Cancelar", principal = false) { vm.dialogo = null }
                     Botao("Registrar", habilitado = texto.isNotBlank()) { vm.confirmarColarQr(texto) }
