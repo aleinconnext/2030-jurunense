@@ -46,6 +46,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Autocomplete } from "@/components/Autocomplete"
+import { FormCaixa } from "@/components/FormCaixa"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -103,7 +104,6 @@ export default function App() {
   const [carregandoCaixas, setCarregandoCaixas] = useState(false)
   const [detalhe, setDetalhe] = useState<CaixaDetalhe | null>(null)
   const [valores, setValores] = useState<Record<string, string>>({})
-  const [pesqCampo, setPesqCampo] = useState("")
   const [detErro, setDetErro] = useState("")
   const [detOk, setDetOk] = useState("")
   const [salvando, setSalvando] = useState(false)
@@ -146,15 +146,6 @@ export default function App() {
       return true
     })
   }, [caixas, pesqCaixa, filtroPos, filtroDoc, filtroPosicao])
-
-  const camposVisiveis = useMemo(() => {
-    if (!detalhe) return []
-    const q = texto(pesqCampo)
-    return detalhe.campos.filter((campo) => {
-      const blob = texto(campo.nome + " " + (valores[campo.nome] || ""))
-      return !q || blob.includes(q)
-    })
-  }, [detalhe, pesqCampo, valores])
 
   function sair() {
     setToken("")
@@ -216,7 +207,6 @@ export default function App() {
   async function abrirCaixa(numcx: number) {
     setDetErro("")
     setDetOk("")
-    setPesqCampo("")
     try {
       const dados = await api<CaixaDetalhe>("GET", "/setup/caixa/" + numcx, token)
       setDetalhe(dados)
@@ -640,76 +630,56 @@ export default function App() {
 
         {vista === "caixa" && detalhe ? (
           <section className="grid gap-4">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <h1 className="flex items-center gap-2 text-xl font-semibold">
-                <Store className="size-5" aria-hidden="true" />
-                {(detalhe.nome || "Caixa " + detalhe.numcx) + " · " + detalhe.numcx}
-              </h1>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setVista("caixas")
-                    void escolherFilial(filial)
-                  }}
-                >
-                  <ArrowLeft />
-                  Voltar
-                </Button>
-                <Button onClick={() => void salvarCaixa()} disabled={salvando}>
-                  <Save />
-                  {salvando ? "Salvando..." : "Salvar"}
-                </Button>
-                <Button onClick={() => void mostrarQr(detalhe.numcx)}>
-                  <QrCode />
-                  QR
-                </Button>
-                <Button variant="outline" onClick={() => void alternarLiberacao()}>
-                  {detalhe.liberado ? <Lock /> : <LockOpen />}
-                  {detalhe.liberado ? "Bloquear" : "Liberar"}
-                </Button>
-                <Button
-                  variant="outline"
-                  disabled={!detalhe.ativo}
-                  onClick={() => setConfirmarDesvincular(true)}
-                >
-                  <Unlink />
-                  Desvincular
-                </Button>
-              </div>
-            </div>
-            <p className="text-sm text-muted-foreground">
-              Filial {detalhe.codfilial}
-              {detalhe.filialNome ? " · " + detalhe.filialNome : ""}
-              {" · POS " + (detalhe.ativo ? "ativo" : detalhe.liberado ? "liberado" : "bloqueado")}
-              {detalhe.serialVinculado ? " · " + detalhe.serialVinculado : ""}
-              {detalhe.operador ? " · operador " + detalhe.operador : ""}
-            </p>
-            <div className="relative max-w-md">
-              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                className="pl-8"
-                placeholder="Pesquisar campo do PCCAIXA"
-                value={pesqCampo}
-                onChange={(e) => setPesqCampo(e.target.value)}
-              />
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              {camposVisiveis.map((campo) => (
-                <div key={campo.nome} className="grid gap-1.5 rounded-xl bg-card p-3 ring-1 ring-foreground/10">
-                  <Label htmlFor={"campo-" + campo.nome}>{campo.nome}</Label>
-                  <Input
-                    id={"campo-" + campo.nome}
-                    value={valores[campo.nome] || ""}
-                    readOnly={!campo.editavel}
-                    inputMode={campo.tipo === "numero" ? "decimal" : undefined}
-                    maxLength={campo.tamanho > 0 && campo.tipo === "texto" ? campo.tamanho : undefined}
-                    onChange={(e) =>
-                      setValores((atual) => ({ ...atual, [campo.nome]: e.target.value }))
-                    }
-                  />
+            <div className="sticky top-0 z-20 -mx-4 border-b border-border bg-background px-4 py-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="grid gap-2">
+                  <h1 className="flex items-center gap-2 text-xl font-semibold">
+                    <Store className="size-5" aria-hidden="true" />
+                    {(detalhe.nome || "Caixa " + detalhe.numcx) + " · " + detalhe.numcx}
+                  </h1>
+                  <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                    <BadgePos caixa={detalhe} />
+                    <span>
+                      Filial {detalhe.codfilial}
+                      {detalhe.filialNome ? " · " + detalhe.filialNome : ""}
+                    </span>
+                    {detalhe.serialVinculado ? <span>{detalhe.serialVinculado}</span> : null}
+                    {detalhe.operador ? <span>Operador {detalhe.operador}</span> : <span>Sem operador</span>}
+                  </div>
                 </div>
-              ))}
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setVista("caixas")
+                      void escolherFilial(filial)
+                    }}
+                  >
+                    <ArrowLeft />
+                    Voltar
+                  </Button>
+                  <Button onClick={() => void salvarCaixa()} disabled={salvando}>
+                    <Save />
+                    {salvando ? "Salvando..." : "Salvar"}
+                  </Button>
+                  <Button variant="secondary" onClick={() => void mostrarQr(detalhe.numcx)}>
+                    <QrCode />
+                    QR
+                  </Button>
+                  <Button variant="outline" onClick={() => void alternarLiberacao()}>
+                    {detalhe.liberado ? <Lock /> : <LockOpen />}
+                    {detalhe.liberado ? "Bloquear" : "Liberar"}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    disabled={!detalhe.ativo}
+                    onClick={() => setConfirmarDesvincular(true)}
+                  >
+                    <Unlink />
+                    Desvincular
+                  </Button>
+                </div>
+              </div>
             </div>
             {detErro ? (
               <Alert variant="destructive">
@@ -721,6 +691,12 @@ export default function App() {
                 <AlertDescription>{detOk}</AlertDescription>
               </Alert>
             ) : null}
+            <FormCaixa
+              key={detalhe.numcx}
+              campos={detalhe.campos}
+              valores={valores}
+              onChange={(nome, valor) => setValores((atual) => ({ ...atual, [nome]: valor }))}
+            />
           </section>
         ) : null}
       </main>
