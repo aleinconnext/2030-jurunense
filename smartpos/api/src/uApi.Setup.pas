@@ -337,7 +337,7 @@ begin
     '<h2 class="h4 mb-0"><i data-lucide="building" aria-hidden="true"></i>Escolha a filial</h2>' +
     '<button type="button" class="btn-outline theme-secondary" id="btnSairFilial">' +
     '<i data-lucide="log-out" aria-hidden="true"></i>Sair</button></div>' +
-    '<p class="text-secondary small">Os caixas POS sao gerenciados por filial do WinThor.</p>' +
+    '<p class="text-secondary small">Os caixas de cada filial vem do PCCAIXA do WinThor.</p>' +
     '<div id="listaFiliais" class="juru-filiais"></div>' +
     '<div class="err" id="filialErr"></div></div></div></div>' +
     '<div id="painel" class="hide juru-painel">' +
@@ -347,32 +347,29 @@ begin
     '<div class="juru-cabeca-btns d-flex gap-2">' +
     '<button type="button" class="btn-outline theme-secondary" id="btnTrocarFilial">' +
     '<i data-lucide="building" aria-hidden="true"></i>Trocar filial</button>' +
-    '<button type="button" class="btn-solid theme-primary" id="btnNovo">' +
-    '<i data-lucide="plus" aria-hidden="true"></i>Novo caixa</button>' +
     '<button type="button" class="btn-outline theme-secondary" id="btnSair">' +
     '<i data-lucide="log-out" aria-hidden="true"></i>Sair</button></div></div>' +
     '<div class="juru-filial-atual mb-3"><label class="form-label" for="selFilial">' +
     '<i data-lucide="building" aria-hidden="true"></i>Filial em trabalho</label>' +
     '<select id="selFilial" class="form-control"></select></div>' +
-    '<div id="formNovo" class="hide border-top pt-3">' +
-    '<div class="row g-3"><div class="col-12 md:col-3"><label class="form-label">NUMCAIXA</label>' +
-    '<input id="nNum" class="form-control" type="number" inputmode="numeric"/></div>' +
-    '<div class="col-12 md:col-3"><label class="form-label">Serie NFC-e</label>' +
-    '<input id="nSerie" class="form-control" type="number" inputmode="numeric"/></div>' +
-    '<div class="col-12 sm:col-6 md:col-2"><label class="form-label">Filial</label>' +
-    '<input id="nFilial" class="form-control" readonly/></div>' +
-    '<div class="col-12 sm:col-6 md:col-4"><label class="form-label">Nome</label>' +
-    '<input id="nNome" class="form-control" placeholder="Ex.: POS balcao 1"/></div></div>' +
-    '<div class="form-field mt-3"><input id="nLib" class="check" type="checkbox" checked/>' +
-    '<label for="nLib"> Liberado para ativar no POS</label></div>' +
-    '<div class="mt-3 d-flex flex-wrap gap-2 juru-form-btns"><button type="button" class="btn-solid theme-primary" id="btnSalvarNovo">' +
-    '<i data-lucide="check" aria-hidden="true"></i>Cadastrar</button>' +
-    '<button type="button" class="btn-outline theme-secondary" id="btnCancelNovo">' +
-    '<i data-lucide="x" aria-hidden="true"></i>Cancelar</button></div>' +
-    '<div class="err" id="novoErr"></div></div>' +
+    '<p class="text-secondary small">Selecione o caixa para ver o cadastro completo do WinThor.</p>' +
     '<div class="table-responsive mt-3 juru-tabela"><table class="table table-hover align-middle mb-0 lg:table-stacked"><thead><tr>' +
-    '<th>Caixa</th><th>Serie</th><th>Nome</th><th>Status</th><th>Aparelho</th><th></th>' +
+    '<th>Caixa</th><th>Nome</th><th>Serie</th><th>Documento</th><th>Posicao</th><th>Operador</th><th>POS</th><th>Aparelho</th><th></th>' +
     '</tr></thead><tbody id="tb"></tbody></table></div><div class="err" id="listaErr"></div>' +
+    '</div></div></div>' +
+    '<div id="detalhe" class="hide juru-painel"><div class="card mb-3"><div class="card-body p-3 md:p-4">' +
+    '<div class="juru-cabeca d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">' +
+    '<h2 class="h4 mb-0"><i data-lucide="store" aria-hidden="true"></i><span id="detTit">Caixa</span></h2>' +
+    '<div class="juru-cabeca-btns d-flex gap-2">' +
+    '<button type="button" class="btn-outline theme-secondary" id="btnVoltarLista">' +
+    '<i data-lucide="arrow-left" aria-hidden="true"></i>Voltar</button>' +
+    '<button type="button" class="btn-solid theme-primary" id="btnDetQr">' +
+    '<i data-lucide="qr-code" aria-hidden="true"></i>QR</button>' +
+    '<button type="button" class="btn-outline theme-secondary" id="btnDetLib"></button>' +
+    '<button type="button" class="btn-outline theme-secondary" id="btnDetDesv">' +
+    '<i data-lucide="unlink" aria-hidden="true"></i>Desvincular</button></div></div>' +
+    '<p class="text-secondary small" id="detResumo"></p>' +
+    '<div id="detCampos" class="juru-campos"></div><div class="err" id="detErr"></div>' +
     '</div></div></div>' +
     '</main><div id="modal"><div class="box"><h3 id="mTit" class="h5"></h3><div id="mSvg"></div>' +
     '<p id="mTxt"></p>' +
@@ -416,7 +413,7 @@ begin
     'function preencherSelect(){var s=$("selFilial");s.innerHTML="";' +
     'filiais.forEach(function(f){var o=document.createElement("option");o.value=f.codigo;' +
     'o.textContent=f.codigo+" - "+(f.nome||"");if(String(f.codigo)===String(filial))o.selected=true;s.appendChild(o);});}' +
-    'function mostrarFiliais(){$("loginBox").classList.add("hide");$("painel").classList.add("hide");' +
+    'function mostrarFiliais(){$("loginBox").classList.add("hide");$("painel").classList.add("hide");$("detalhe").classList.add("hide");' +
     '$("filialBox").classList.remove("hide");var box=$("listaFiliais");box.innerHTML="";$("filialErr").textContent="";' +
     'filiais.forEach(function(f){var b=document.createElement("button");b.type="button";b.className="juru-filial";' +
     'b.innerHTML=icone("building")+"<b></b><span></span><small></small>";' +
@@ -425,35 +422,46 @@ begin
     'b.querySelector("small").textContent=((f.cidade||"")+(f.uf?"/"+f.uf:""))+((f.caixas||0)?" · "+f.caixas+" caixa(s)":"");' +
     'b.onclick=function(){escolherFilial(f.codigo);};box.appendChild(b);});pintar();}' +
     'function escolherFilial(cod){filial=String(cod||"");sessionStorage.setItem("setupFilial",filial);' +
-    '$("filialBox").classList.add("hide");$("painel").classList.remove("hide");' +
-    '$("nFilial").value=filial;$("titCaixas").textContent="Caixas POS · filial "+filial+" · "+nomeFilial(filial);' +
+    '$("filialBox").classList.add("hide");$("detalhe").classList.add("hide");$("painel").classList.remove("hide");' +
+    '$("titCaixas").textContent="Caixas PCCAIXA · filial "+filial+" · "+nomeFilial(filial);' +
     'preencherSelect();return carregar();}' +
     'function carregarFiliais(){return api("GET","/setup/filiais").then(function(a){' +
     'filiais=a.filiais||[];if(filial){var ok=false,i;for(i=0;i<filiais.length;i++)if(String(filiais[i].codigo)===String(filial))ok=true;' +
     'if(ok)return escolherFilial(filial);}mostrarFiliais();});}' +
+    'var caixaAtual=0;' +
+    'function gerenciar(n){caixaAtual=n;$("detErr").textContent="";' +
+    'return api("GET","/setup/caixa/"+n).then(function(c){' +
+    '$("painel").classList.add("hide");$("detalhe").classList.remove("hide");' +
+    '$("detTit").textContent=(c.nome||("Caixa "+c.numcx))+" · "+c.numcx;' +
+    '$("detResumo").textContent="Filial "+(c.codfilial||"")+(c.filialNome?" · "+c.filialNome:"")+' +
+    '" · POS "+(c.ativo?"ativo":(c.liberado?"liberado":"bloqueado"))+(c.serialVinculado?" · "+c.serialVinculado:"")+' +
+    '(c.operador?" · operador "+c.operador:"");' +
+    'var box=$("detCampos");box.innerHTML="";' +
+    '(c.campos||[]).forEach(function(f){var d=document.createElement("div");d.className="juru-campo";' +
+    'd.innerHTML="<b></b><span></span>";d.querySelector("b").textContent=f.nome;' +
+    'd.querySelector("span").textContent=f.valor||"-";box.appendChild(d);});' +
+    'var lib=$("btnDetLib");lib.innerHTML=icone(c.liberado?"lock":"lock-open")+"<span>"+(c.liberado?"Bloquear":"Liberar")+"</span>";' +
+    'lib.onclick=function(){api("POST","/setup/caixas/"+c.numcx+(c.liberado?"/bloquear":"/liberar")).then(function(){return gerenciar(c.numcx);}).catch(function(e){$("detErr").textContent=e.message;});};' +
+    '$("btnDetQr").onclick=function(){mostrarQr(c.numcx);};' +
+    '$("btnDetDesv").disabled=!c.ativo;' +
+    '$("btnDetDesv").onclick=function(){if(!confirm("Desvincular aparelho?"))return;' +
+    'api("POST","/setup/caixas/"+c.numcx+"/desvincular").then(function(){return gerenciar(c.numcx);}).catch(function(e){$("detErr").textContent=e.message;});};' +
+    'pintar();}).catch(function(e){$("detErr").textContent=e.message;});}' +
     'function carregar(){if(!filial){mostrarFiliais();return Promise.resolve();}' +
     'return api("GET","/setup/caixas?filial="+encodeURIComponent(filial)).then(function(a){' +
     'var tb=$("tb");tb.innerHTML="";$("listaErr").textContent="";' +
-    '(a.caixas||[]).forEach(function(c){var tr=document.createElement("tr");' +
-    'cel(tr,"<b>"+c.numcx+"</b>","Caixa");cel(tr,String(c.numcxfiscal),"Serie");' +
-    'cel(tr,c.nome||"","Nome");cel(tr,badge(c),"Status");cel(tr,c.serialVinculado||"-","Aparelho");' +
+    'if(!(a.caixas||[]).length)$("listaErr").textContent="Nenhum caixa no PCCAIXA desta filial.";' +
+    '(a.caixas||[]).forEach(function(c){var tr=document.createElement("tr");tr.style.cursor="pointer";' +
+    'tr.onclick=function(ev){if(ev.target.closest("button"))return;gerenciar(c.numcx);};' +
+    'cel(tr,"<b>"+c.numcx+"</b>","Caixa");cel(tr,c.nome||"","Nome");cel(tr,String(c.numcxfiscal),"Serie");' +
+    'cel(tr,c.tipodocfiscal||"-","Documento");cel(tr,c.posicao||"-","Posicao");' +
+    'cel(tr,c.operador||"-","Operador");cel(tr,badge(c),"POS");cel(tr,c.serialVinculado||"-","Aparelho");' +
     'var td=cel(tr,"","Acoes");td.className="acoes";' +
-    'td.appendChild(btn("QR","btn-solid theme-primary btn-sm",function(){mostrarQr(c.numcx);},false,"qr-code"));' +
-    'td.appendChild(btn(c.liberado?"Bloquear":"Liberar","btn-outline theme-secondary btn-sm",function(){' +
-    'api("POST","/setup/caixas/"+c.numcx+(c.liberado?"/bloquear":"/liberar")).then(carregar).catch(function(e){alert(e.message);});},false,c.liberado?"lock":"lock-open"));' +
-    'td.appendChild(btn("Desvincular","btn-outline theme-secondary btn-sm",function(){' +
-    'if(!confirm("Desvincular aparelho?"))return;' +
-    'api("POST","/setup/caixas/"+c.numcx+"/desvincular").then(carregar).catch(function(e){alert(e.message);});},!c.ativo,"unlink"));' +
-    'td.appendChild(btn("Editar","btn-outline theme-secondary btn-sm",function(){' +
-    'var nome=prompt("Nome",c.nome||"");if(nome===null)return;' +
-    'var serie=prompt("Serie NFC-e",String(c.numcxfiscal));if(serie===null)return;' +
-    'api("PUT","/setup/caixas/"+c.numcx,{nome:nome,numcxfiscal:+serie,codfilial:c.codfilial||filial}).then(carregar).catch(function(e){alert(e.message);});},false,"pencil"));' +
-    'td.appendChild(btn("Excluir","btn-solid theme-danger btn-sm",function(){' +
-    'if(!confirm("Excluir caixa "+c.numcx+"?"))return;' +
-    'api("DELETE","/setup/caixas/"+c.numcx).then(carregar).catch(function(e){alert(e.message);});},c.ativo,"trash-2"));' +
-    'tb.appendChild(tr);});pintar();});}' +
+    'td.appendChild(btn("Gerenciar","btn-solid theme-primary btn-sm",function(){gerenciar(c.numcx);},false,"settings"));' +
+    'td.appendChild(btn("QR","btn-outline theme-secondary btn-sm",function(){mostrarQr(c.numcx);},false,"qr-code"));' +
+    'tb.appendChild(tr);});pintar();}).catch(function(e){$("listaErr").textContent=e.message||String(e);});}' +
     'function painel(on,nome){$("loginBox").classList.toggle("hide",on);' +
-    'if(!on){$("painel").classList.add("hide");$("filialBox").classList.add("hide");}' +
+    'if(!on){$("painel").classList.add("hide");$("filialBox").classList.add("hide");$("detalhe").classList.add("hide");}' +
     '$("who").innerHTML=on?(icone("user")+"<span>"+(nome||"")+"</span>"):"";pintar();}' +
     'function sair(){tok="";filial="";sessionStorage.removeItem("setupTok");sessionStorage.removeItem("setupFilial");painel(false);}' +
     'function doLogin(ev){if(ev&&ev.preventDefault)ev.preventDefault();' +
@@ -472,13 +480,7 @@ begin
     '$("btnSair").onclick=sair;$("btnSairFilial").onclick=sair;' +
     '$("btnTrocarFilial").onclick=function(){filial="";sessionStorage.removeItem("setupFilial");mostrarFiliais();};' +
     '$("selFilial").onchange=function(){escolherFilial($("selFilial").value);};' +
-    '$("btnNovo").onclick=function(){$("nFilial").value=filial;$("formNovo").classList.remove("hide");};' +
-    '$("btnCancelNovo").onclick=function(){$("formNovo").classList.add("hide");};' +
-    '$("btnSalvarNovo").onclick=function(){$("novoErr").textContent="";' +
-    'api("POST","/setup/caixas",{numcx:+$("nNum").value,numcxfiscal:+$("nSerie").value,' +
-    'codfilial:filial,nome:$("nNome").value,liberado:$("nLib").checked})' +
-    '.then(function(){$("formNovo").classList.add("hide");return carregar();})' +
-    '.catch(function(e){$("novoErr").textContent=e.message;});};' +
+    '$("btnVoltarLista").onclick=function(){$("detalhe").classList.add("hide");$("painel").classList.remove("hide");carregar();};' +
     'pintar();' +
     'if(tok){painel(true,"Sessao");carregarFiliais().catch(function(e){' +
     'if(!tok)return;mostrarFiliais();$("filialErr").textContent=e.message||String(e);});}' +

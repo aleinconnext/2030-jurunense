@@ -161,6 +161,33 @@ button svg,
   max-width: 28rem;
 }
 
+.juru-campos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 0.55rem;
+}
+
+.juru-campo {
+  background: #f8f9fd;
+  border: 1px solid rgba(19, 29, 82, 0.08);
+  border-radius: 0.75rem;
+  padding: 0.55rem 0.7rem;
+  min-width: 0;
+}
+
+.juru-campo b {
+  display: block;
+  color: #5a5f7a;
+  font-size: 0.72rem;
+  letter-spacing: 0.02em;
+  margin-bottom: 0.15rem;
+}
+
+.juru-campo span {
+  display: block;
+  word-break: break-word;
+}
+
 .juru-login .card,
 .juru-painel .card,
 #modal .box {

@@ -33,7 +33,7 @@ uses
   uPDV.Repo.PedidoVA, uPDV.Repo.Operador,
   uPDV.Servico.VendaAssistida, uPDV.Servico.PaymentHub,
   uApi.Config, uApi.Json, uApi.Seguranca, uApi.Passagem, uApi.Carga, uApi.Eventos, uApi.Contingencia,
-  uApi.Danfe, uApi.Setup, uApi.SetupAuth;
+  uApi.Danfe, uApi.Setup, uApi.SetupAuth, uApi.CaixasWinThor;
 
 type
   TAcaoCaixa = reference to function(P: TPassagem; B: TJSONObject; R: THorseRequest): TJSONValue;
@@ -177,8 +177,10 @@ begin
         { Provisionamento pelo QR: confere assinatura e encaixa o serial no caixa. }
         if Url = '' then
           Url := ConfigApi.UrlPublica;
-        if not ConfigApi.CaixaPorNum(NumCx, Slot) then
-          raise EErroApi.Create(403, Format('Caixa %d não está em [Caixas] do PDV2030Api.ini.', [NumCx]));
+        if not CaixaPCCAIXA(ConfigPDV, ConfigApi, NumCx, Slot) then
+          raise EErroApi.Create(403, Format('Caixa %d não está cadastrado no PCCAIXA do WinThor.', [NumCx]));
+        ConfigApi.GarantirCaixa(Slot);
+        ConfigApi.CaixaPorNum(NumCx, Slot);
         if NumCxFiscal <= 0 then
           NumCxFiscal := Slot.NumCxFiscal;
         if CodFilial = '' then
@@ -325,7 +327,7 @@ procedure RotaSetupFiliais(Req: THorseRequest; Res: THorseResponse; Next: TProc)
 begin
   try
     ExigirSetup(Req);
-    Responder(Res, 200, JsonFiliaisSetup(ConfigPDV, ConfigApi));
+    Responder(Res, 200, JsonFiliaisSetup(ConfigPDV));
   except
     on E: EErroApi do
       Responder(Res, E.Status, Erro(E.Message));
@@ -349,113 +351,83 @@ begin
     O := TJSONObject.Create;
     O.AddPair('urlPublica', ConfigApi.UrlPublica);
     O.AddPair('codfilial', Filial);
-    O.AddPair('caixas', JsonListaCaixas(ConfigApi, Filial));
+    O.AddPair('caixas', JsonListaCaixasWinThor(ConfigPDV, ConfigApi, Filial));
     Responder(Res, 200, O);
   except
     on E: EErroApi do
       Responder(Res, E.Status, Erro(E.Message));
     on E: Exception do
-      Responder(Res, 500, Erro(E.ClassName + ': ' + E.Message));
+      Responder(Res, 503, Erro(E.Message));
   end;
 end;
 
 procedure RotaSetupCaixaJson(Req: THorseRequest; Res: THorseResponse; Next: TProc);
 var
   NumCx: Integer;
-  Caixa: TCaixaPOS;
+  ODet: TJSONObject;
 begin
   try
     ExigirSetup(Req);
     NumCx := StrToIntDef(Req.Params['numcx'], 0);
-    if not ConfigApi.CaixaPorNum(NumCx, Caixa) then
-      raise EErroApi.Create(404, Format('Caixa %d não cadastrado.', [NumCx]));
-    Responder(Res, 200, JsonSetupCaixa(ConfigApi, Caixa));
+    ODet := JsonDetalheCaixaWinThor(ConfigPDV, ConfigApi, NumCx);
+    if ODet = nil then
+      raise EErroApi.Create(404, Format('Caixa %d não está no PCCAIXA do WinThor.', [NumCx]));
+    Responder(Res, 200, ODet);
   except
     on E: EErroApi do
       Responder(Res, E.Status, Erro(E.Message));
     on E: Exception do
-      Responder(Res, 500, Erro(E.ClassName + ': ' + E.Message));
+      Responder(Res, 503, Erro(E.Message));
   end;
 end;
 
 procedure RotaSetupCriar(Req: THorseRequest; Res: THorseResponse; Next: TProc);
-var
-  B: TJSONObject;
-  Cx: TCaixaPOS;
 begin
-  B := Corpo(Req);
   try
-    try
-      ExigirSetup(Req);
-      Cx := Default(TCaixaPOS);
-      Cx.NumCx := LerInt(B, 'numcx');
-      Cx.NumCxFiscal := LerInt(B, 'numcxfiscal');
-      if Cx.NumCxFiscal <= 0 then
-        Cx.NumCxFiscal := Cx.NumCx;
-      Cx.CodFilial := Trim(LerStr(B, 'codfilial'));
-      if Cx.CodFilial = '' then
-        raise EErroApi.Create(422, 'Informe a filial do caixa.');
-      if not FilialPermitidaSetup(ConfigPDV, ConfigApi, Cx.CodFilial) then
-        raise EErroApi.Create(422, Format('Filial %s não encontrada no WinThor.', [Cx.CodFilial]));
-      Cx.Nome := Trim(LerStr(B, 'nome'));
-      Cx.Liberado := not SameText(LerStr(B, 'liberado'), 'false');
-      if B.GetValue('liberado') is TJSONFalse then
-        Cx.Liberado := False;
-      ConfigApi.IncluirCaixa(Cx);
-      if not ConfigApi.CaixaPorNum(Cx.NumCx, Cx) then
-        raise EErroApi.Create(500, 'Caixa não gravou.');
-      Responder(Res, 201, JsonSetupCaixa(ConfigApi, Cx));
-    except
-      on E: EErroApi do
-        Responder(Res, E.Status, Erro(E.Message));
-      on E: Exception do
-        Responder(Res, 422, Erro(E.Message));
-    end;
-  finally
-    B.Free;
+    ExigirSetup(Req);
+    raise EErroApi.Create(422, 'O caixa é cadastrado no WinThor (PCCAIXA). Este painel só gerencia o POS.');
+  except
+    on E: EErroApi do
+      Responder(Res, E.Status, Erro(E.Message));
+    on E: Exception do
+      Responder(Res, 422, Erro(E.Message));
   end;
 end;
 
 procedure RotaSetupAlterar(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+begin
+  try
+    ExigirSetup(Req);
+    raise EErroApi.Create(422, 'Os dados do caixa vêm do WinThor (PCCAIXA) e não se alteram neste painel.');
+  except
+    on E: EErroApi do
+      Responder(Res, E.Status, Erro(E.Message));
+    on E: Exception do
+      Responder(Res, 422, Erro(E.Message));
+  end;
+end;
+
+procedure GarantirCaixaSetup(ANumCx: Integer);
 var
-  B: TJSONObject;
-  NumCx: Integer;
   Cx: TCaixaPOS;
 begin
-  B := Corpo(Req);
-  try
-    try
-      ExigirSetup(Req);
-      NumCx := StrToIntDef(Req.Params['numcx'], 0);
-      if Trim(LerStr(B, 'codfilial')) <> '' then
-        if not FilialPermitidaSetup(ConfigPDV, ConfigApi, LerStr(B, 'codfilial')) then
-          raise EErroApi.Create(422, Format('Filial %s não encontrada no WinThor.', [Trim(LerStr(B, 'codfilial'))]));
-      ConfigApi.AlterarCaixa(NumCx, LerStr(B, 'nome'), LerStr(B, 'codfilial'), LerInt(B, 'numcxfiscal'));
-      if not ConfigApi.CaixaPorNum(NumCx, Cx) then
-        raise EErroApi.Create(404, 'Caixa não encontrado.');
-      Responder(Res, 200, JsonSetupCaixa(ConfigApi, Cx));
-    except
-      on E: EErroApi do
-        Responder(Res, E.Status, Erro(E.Message));
-      on E: Exception do
-        Responder(Res, 422, Erro(E.Message));
-    end;
-  finally
-    B.Free;
-  end;
+  if not CaixaPCCAIXA(ConfigPDV, ConfigApi, ANumCx, Cx) then
+    raise EErroApi.Create(404, Format('Caixa %d não está no PCCAIXA do WinThor.', [ANumCx]));
+  ConfigApi.GarantirCaixa(Cx);
 end;
 
 procedure RotaSetupLiberar(Req: THorseRequest; Res: THorseResponse; Next: TProc);
 var
   NumCx: Integer;
-  Cx: TCaixaPOS;
+  ODet: TJSONObject;
 begin
   try
     ExigirSetup(Req);
     NumCx := StrToIntDef(Req.Params['numcx'], 0);
+    GarantirCaixaSetup(NumCx);
     ConfigApi.DefinirLiberado(NumCx, True);
-    ConfigApi.CaixaPorNum(NumCx, Cx);
-    Responder(Res, 200, JsonSetupCaixa(ConfigApi, Cx));
+    ODet := JsonDetalheCaixaWinThor(ConfigPDV, ConfigApi, NumCx);
+    Responder(Res, 200, ODet);
   except
     on E: EErroApi do
       Responder(Res, E.Status, Erro(E.Message));
@@ -467,14 +439,15 @@ end;
 procedure RotaSetupBloquear(Req: THorseRequest; Res: THorseResponse; Next: TProc);
 var
   NumCx: Integer;
-  Cx: TCaixaPOS;
+  ODet: TJSONObject;
 begin
   try
     ExigirSetup(Req);
     NumCx := StrToIntDef(Req.Params['numcx'], 0);
+    GarantirCaixaSetup(NumCx);
     ConfigApi.DefinirLiberado(NumCx, False);
-    ConfigApi.CaixaPorNum(NumCx, Cx);
-    Responder(Res, 200, JsonSetupCaixa(ConfigApi, Cx));
+    ODet := JsonDetalheCaixaWinThor(ConfigPDV, ConfigApi, NumCx);
+    Responder(Res, 200, ODet);
   except
     on E: EErroApi do
       Responder(Res, E.Status, Erro(E.Message));
@@ -486,14 +459,15 @@ end;
 procedure RotaSetupDesvincular(Req: THorseRequest; Res: THorseResponse; Next: TProc);
 var
   NumCx: Integer;
-  Cx: TCaixaPOS;
+  ODet: TJSONObject;
 begin
   try
     ExigirSetup(Req);
     NumCx := StrToIntDef(Req.Params['numcx'], 0);
+    GarantirCaixaSetup(NumCx);
     ConfigApi.DesvincularCaixa(NumCx);
-    ConfigApi.CaixaPorNum(NumCx, Cx);
-    Responder(Res, 200, JsonSetupCaixa(ConfigApi, Cx));
+    ODet := JsonDetalheCaixaWinThor(ConfigPDV, ConfigApi, NumCx);
+    Responder(Res, 200, ODet);
   except
     on E: EErroApi do
       Responder(Res, E.Status, Erro(E.Message));
@@ -503,18 +477,10 @@ begin
 end;
 
 procedure RotaSetupExcluir(Req: THorseRequest; Res: THorseResponse; Next: TProc);
-var
-  NumCx: Integer;
-  O: TJSONObject;
 begin
   try
     ExigirSetup(Req);
-    NumCx := StrToIntDef(Req.Params['numcx'], 0);
-    ConfigApi.RemoverCaixa(NumCx);
-    O := TJSONObject.Create;
-    O.AddPair('ok', TJSONBool.Create(True));
-    O.AddPair('numcx', TJSONNumber.Create(NumCx));
-    Responder(Res, 200, O);
+    raise EErroApi.Create(422, 'O caixa é do WinThor (PCCAIXA) e não se exclui neste painel.');
   except
     on E: EErroApi do
       Responder(Res, E.Status, Erro(E.Message));

@@ -11,7 +11,7 @@ interface
 uses
   System.SysUtils, System.Classes, System.JSON, System.Generics.Collections,
   FireDAC.Comp.Client, FireDAC.Stan.Param,
-  uPDV.Config, uPDV.Conexoes, uApi.Config, uApi.Seguranca;
+  uPDV.Config, uPDV.Conexoes, uApi.Config, uApi.Seguranca, uApi.CaixasWinThor;
 
 const
   CODROTINA_SETUP_POS = 551;
@@ -29,8 +29,8 @@ function LoginSetupWinThor(AConfigPDV: TPDVConfig; AConfigApi: TApiConfig;
 { Matrícula do token SETUP:, ou 0 se inválido/vencido. }
 function MatriculaDoTokenSetup(const AToken, ASegredo: string): Integer;
 function JsonSessaoSetup(const ASessao: TSessaoSetup): TJSONObject;
-{ Filiais do WinThor (PCFILIAL) com a quantidade de caixas POS já cadastrados. }
-function JsonFiliaisSetup(AConfigPDV: TPDVConfig; AConfigApi: TApiConfig): TJSONObject;
+{ Filiais do WinThor (PCFILIAL) com a quantidade de caixas do PCCAIXA. }
+function JsonFiliaisSetup(AConfigPDV: TPDVConfig): TJSONObject;
 function FilialExisteWinThor(AConfigPDV: TPDVConfig; const ACodFilial: string): Boolean;
 function FilialPermitidaSetup(AConfigPDV: TPDVConfig; AConfigApi: TApiConfig;
   const ACodFilial: string): Boolean;
@@ -122,88 +122,63 @@ begin
   end;
 end;
 
-function ContarCaixasFilial(AConfigApi: TApiConfig; const ACodFilial: string): Integer;
-var
-  Cx: TCaixaPOS;
-begin
-  Result := 0;
-  for Cx in AConfigApi.ListarCaixas do
-    if SameText(Cx.CodFilial, ACodFilial) then
-      Inc(Result);
-end;
-
-function JsonFiliaisSetup(AConfigPDV: TPDVConfig; AConfigApi: TApiConfig): TJSONObject;
+function JsonFiliaisSetup(AConfigPDV: TPDVConfig): TJSONObject;
 var
   C: TConexoes;
   Q: TFDQuery;
   Arr: TJSONArray;
   O: TJSONObject;
   Cod, Nome: string;
-  Cx: TCaixaPOS;
-  Achou: Boolean;
-  I: Integer;
+  Contagem: TDictionary<string, Integer>;
+  Qtd: Integer;
 begin
   Result := TJSONObject.Create;
   Arr := TJSONArray.Create;
   Result.AddPair('filiais', Arr);
-
-  C := TConexoes.Create(AConfigPDV);
+  Contagem := TDictionary<string, Integer>.Create;
   try
+    ContarCaixasPCCAIXA(AConfigPDV, Contagem);
+
+    C := TConexoes.Create(AConfigPDV);
     try
-      C.ConectarWinThor;
-    except
-      on E: Exception do
-        raise Exception.Create('WinThor indisponivel: ' + E.Message);
-    end;
-    Q := C.NovaQueryWinThor;
-    try
-      Q.SQL.Text :=
-        'SELECT CODIGO, NVL(FANTASIA, RAZAOSOCIAL) NOME, CIDADE, UF ' +
-        '  FROM PCFILIAL ' +
-        ' WHERE CODIGO <> ''99'' ' +
-        ' ORDER BY CASE WHEN REGEXP_LIKE(TRIM(CODIGO), ''^[0-9]+$'') ' +
-        ' THEN TO_NUMBER(CODIGO) ELSE 99999 END, CODIGO';
-      Q.Open;
-      while not Q.Eof do
-      begin
-        Cod := Trim(Q.FieldByName('CODIGO').AsString);
-        Nome := Trim(Q.FieldByName('NOME').AsString);
-        O := TJSONObject.Create;
-        O.AddPair('codigo', Cod);
-        O.AddPair('nome', Nome);
-        O.AddPair('cidade', Trim(Q.FieldByName('CIDADE').AsString));
-        O.AddPair('uf', Trim(Q.FieldByName('UF').AsString));
-        O.AddPair('caixas', TJSONNumber.Create(ContarCaixasFilial(AConfigApi, Cod)));
-        Arr.AddElement(O);
-        Q.Next;
+      try
+        C.ConectarWinThor;
+      except
+        on E: Exception do
+          raise Exception.Create('WinThor indisponivel: ' + E.Message);
+      end;
+      Q := C.NovaQueryWinThor;
+      try
+        Q.SQL.Text :=
+          'SELECT CODIGO, NVL(FANTASIA, RAZAOSOCIAL) NOME, CIDADE, UF ' +
+          '  FROM PCFILIAL ' +
+          ' WHERE CODIGO <> ''99'' ' +
+          ' ORDER BY CASE WHEN REGEXP_LIKE(TRIM(CODIGO), ''^[0-9]+$'') ' +
+          ' THEN TO_NUMBER(CODIGO) ELSE 99999 END, CODIGO';
+        Q.Open;
+        while not Q.Eof do
+        begin
+          Cod := Trim(Q.FieldByName('CODIGO').AsString);
+          Nome := Trim(Q.FieldByName('NOME').AsString);
+          if not Contagem.TryGetValue(Cod, Qtd) then
+            Qtd := 0;
+          O := TJSONObject.Create;
+          O.AddPair('codigo', Cod);
+          O.AddPair('nome', Nome);
+          O.AddPair('cidade', Trim(Q.FieldByName('CIDADE').AsString));
+          O.AddPair('uf', Trim(Q.FieldByName('UF').AsString));
+          O.AddPair('caixas', TJSONNumber.Create(Qtd));
+          Arr.AddElement(O);
+          Q.Next;
+        end;
+      finally
+        Q.Free;
       end;
     finally
-      Q.Free;
+      C.Free;
     end;
   finally
-    C.Free;
-  end;
-
-  { Caixa antigo com filial que saiu do PCFILIAL continua gerenciável. }
-  for Cx in AConfigApi.ListarCaixas do
-  begin
-    Achou := False;
-    for I := 0 to Arr.Count - 1 do
-      if SameText(TJSONObject(Arr.Items[I]).GetValue('codigo').Value, Cx.CodFilial) then
-      begin
-        Achou := True;
-        Break;
-      end;
-    if (not Achou) and (Trim(Cx.CodFilial) <> '') then
-    begin
-      O := TJSONObject.Create;
-      O.AddPair('codigo', Cx.CodFilial);
-      O.AddPair('nome', 'Filial ' + Cx.CodFilial);
-      O.AddPair('cidade', '');
-      O.AddPair('uf', '');
-      O.AddPair('caixas', TJSONNumber.Create(ContarCaixasFilial(AConfigApi, Cx.CodFilial)));
-      Arr.AddElement(O);
-    end;
+    Contagem.Free;
   end;
 end;
 

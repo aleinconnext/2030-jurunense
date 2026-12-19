@@ -72,6 +72,8 @@ type
     function SerialDoCaixa(ANumCx: Integer): string;
     function ListarCaixas: TArray<TCaixaPOS>;
     procedure IncluirCaixa(const ACaixa: TCaixaPOS);
+    { Garante o caixa no overlay do POS (liberado/bloqueado). Identidade vem do PCCAIXA. }
+    procedure GarantirCaixa(const ACaixa: TCaixaPOS);
     procedure AlterarCaixa(ANumCx: Integer; const ANome, ACodFilial: string; ANumCxFiscal: Integer);
     procedure DefinirLiberado(ANumCx: Integer; ALiberado: Boolean);
     procedure RemoverCaixa(ANumCx: Integer);
@@ -516,6 +518,37 @@ begin
     if (Par.Key <> ANumCx) and (Par.Value.CodFilial + '/' + IntToStr(Par.Value.NumCxFiscal) = ChaveSerie) then
       raise Exception.CreateFmt('A série %d da filial %s já está no caixa %d.',
         [ANumCxFiscal, ACodFilial, Par.Key]);
+  end;
+end;
+
+procedure TApiConfig.GarantirCaixa(const ACaixa: TCaixaPOS);
+var
+  Cx: TCaixaPOS;
+begin
+  if ACaixa.NumCx <= 0 then
+    raise Exception.Create('Caixa inválido.');
+  FLock.Enter;
+  try
+    if FCaixas.TryGetValue(ACaixa.NumCx, Cx) then
+    begin
+      Cx.NumCxFiscal := ACaixa.NumCxFiscal;
+      Cx.CodFilial := ACaixa.CodFilial;
+      if Trim(ACaixa.Nome) <> '' then
+        Cx.Nome := Trim(ACaixa.Nome);
+      FCaixas.AddOrSetValue(Cx.NumCx, Cx);
+    end
+    else
+    begin
+      Cx := ACaixa;
+      Cx.Serial := '';
+      if Trim(Cx.Nome) = '' then
+        Cx.Nome := Format('Caixa %d', [Cx.NumCx]);
+      Cx.Liberado := True;
+      FCaixas.Add(Cx.NumCx, Cx);
+    end;
+    SalvarCaixas;
+  finally
+    FLock.Leave;
   end;
 end;
 

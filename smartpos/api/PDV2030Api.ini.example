@@ -4,8 +4,8 @@
 ; Cada POS é um caixa completo, com o próprio SQLite (vendas, numeração da NFC-e, login do operador).
 ;
 ; Painel http://IP:9000/setup — login WinThor com permissão na rotina 551 (PCCONTRO / rotina 530).
-; Cadastro, liberar/bloquear, QR e desvínculo do POS. Arquivos gerados:
-;   PDV2030Api.caixas.json    cadastro dos caixas (liberado/bloqueado)
+; Os caixas vêm do PCCAIXA. Liberar/bloquear, QR e desvínculo do POS. Arquivos gerados:
+;   PDV2030Api.caixas.json    overlay do POS (liberado/bloqueado)
 ;   PDV2030Api.vinculos.json  serial do aparelho → caixa
 
 [Servidor]
