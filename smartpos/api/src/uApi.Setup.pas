@@ -319,7 +319,6 @@ begin
     '<div id="who" class="navbar-text"></div></div></nav>' +
     '<main class="container py-3 md:py-4">' +
     '<div id="loginBox" class="juru-login"><div class="card"><div class="card-body p-3 md:p-4 text-center">' +
-    '<img id="loginMarca" src="/setup/logo-cor.png" alt="Jurunense Homecenter"/>' +
     '<img id="loginLogo" src="/setup/jota.png" alt="Jurunense"/>' +
     '<h2 class="h4 mb-2">Entrar com WinThor</h2>' +
     '<p class="text-secondary small text-start">Usuario e senha do WinThor (USUARIOBD). Precisa de acesso a rotina 551 na 530.</p>' +

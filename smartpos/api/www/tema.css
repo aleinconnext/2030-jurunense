@@ -136,20 +136,12 @@ button svg,
   color: var(--juru-navy);
 }
 
-#loginMarca {
-  display: block;
-  height: 42px;
-  width: auto;
-  max-width: 86%;
-  margin: 0.15rem auto 0.7rem;
-}
-
 #loginLogo {
   display: block;
-  height: 72px;
+  height: 92px;
   width: auto;
   max-width: 70%;
-  margin: 0.15rem auto 0.85rem;
+  margin: 0.25rem auto 1rem;
   border-radius: 1rem;
 }
 
@@ -341,12 +333,8 @@ button svg,
     font-size: 1rem;
   }
 
-  #loginMarca {
-    height: 34px;
-  }
-
   #loginLogo {
-    height: 60px;
+    height: 72px;
   }
 
   #who {

@@ -271,11 +271,6 @@ begin
   EnviarPngSetup(Res, 'logo.png');
 end;
 
-procedure RotaSetupLogoCor(Req: THorseRequest; Res: THorseResponse; Next: TProc);
-begin
-  EnviarPngSetup(Res, 'logo-cor.png');
-end;
-
 procedure EnviarArquivoSetup(Res: THorseResponse; const ANome, ATipo: string);
 var
   Arq: string;
@@ -974,7 +969,6 @@ begin
   THorse.Get('/setup', RotaSetupHtml);
   THorse.Get('/setup/jota.png', RotaSetupJota);
   THorse.Get('/setup/logo.png', RotaSetupLogo);
-  THorse.Get('/setup/logo-cor.png', RotaSetupLogoCor);
   THorse.Get('/setup/bootstrap.min.css', RotaSetupBootstrap);
   THorse.Get('/setup/tema.css', RotaSetupTema);
   THorse.Get('/setup/lucide.min.js', RotaSetupLucide);

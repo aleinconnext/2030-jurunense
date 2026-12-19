@@ -10,7 +10,6 @@ if errorlevel 1 exit /b %ERRORLEVEL%
 rem Logos da tela de login e do cabecalho do /setup
 if exist "jota.png" copy /y /b "jota.png" "bin\jota.png" >nul
 if exist "logo.png" copy /y /b "logo.png" "bin\logo.png" >nul
-if exist "logo-cor.png" copy /y /b "logo-cor.png" "bin\logo-cor.png" >nul
 rem Bootstrap 6 + tema Jurunense + icones Lucide do painel /setup
 if not exist "bin\www" mkdir "bin\www"
 if exist "www\bootstrap.min.css" copy /y /b "www\bootstrap.min.css" "bin\www\bootstrap.min.css" >nul
