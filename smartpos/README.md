@@ -116,9 +116,20 @@ No `PDV2030Api.ini`: `[Servidor] ConfigPDV` e `UrlPublica` (IP da loja no QR), `
 os caixas (a lista do /setup vem do PCCAIXA), `[Cobrancas]` e `[ParametroCaixa]`. `[Terminais]`
 fica opcional (vínculo fixo); com QR o vínculo vai para `PDV2030Api.vinculos.json`.
 
+O painel `/setup` é um app React com [shadcn/ui](https://ui.shadcn.com/) em `smartpos/setup-ui`.
+O build vai para `smartpos/api/www` e a API Horse serve esses arquivos. Para gerar de novo:
+
+```bat
+cd smartpos\setup-ui
+npm install
+npm run build
+```
+
+`compilar-api.bat` também roda esse build quando o `node_modules` já existe.
+
 Rode `bin\PDV2030Api.exe` e teste `GET http://localhost:9000/status`. Abra **`http://IP:9000/setup`**
-no PC, no tablet ou no celular: o painel empilha a lista de caixas em cartões abaixo de 992 px.
-O cabeçalho usa a logo Jurunense e os ícones [Lucide](https://lucide.dev/icons/).
+no PC, no tablet ou no celular: o painel empilha a lista de caixas em cartões abaixo de 768 px.
+O cabeçalho usa a logo Jurunense e os ícones Lucide.
 Login com usuário/senha do WinThor (permissão na **rotina 551** via rotina 530 / `PCCONTRO`), escolha a
 filial e gerencie os caixas do **PCCAIXA** daquela loja. A tela tem pesquisa e filtros. Ao editar um
 caixa, o formulário traz todos os campos do PCCAIXA; **Salvar** grava no WinThor. Liberar/bloquear,

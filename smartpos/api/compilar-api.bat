@@ -10,11 +10,15 @@ if errorlevel 1 exit /b %ERRORLEVEL%
 rem Logos da tela de login e do cabecalho do /setup
 if exist "jota.png" copy /y /b "jota.png" "bin\jota.png" >nul
 if exist "logo.png" copy /y /b "logo.png" "bin\logo.png" >nul
-rem Bootstrap 6 + tema Jurunense + icones Lucide do painel /setup
-if not exist "bin\www" mkdir "bin\www"
-if exist "www\bootstrap.min.css" copy /y /b "www\bootstrap.min.css" "bin\www\bootstrap.min.css" >nul
-if exist "www\tema.css" copy /y /b "www\tema.css" "bin\www\tema.css" >nul
-if exist "www\lucide.min.js" copy /y /b "www\lucide.min.js" "bin\www\lucide.min.js" >nul
+rem Painel /setup: build React (shadcn) em www, com fallback dos arquivos antigos
+if exist "..\setup-ui\package.json" if exist "..\setup-ui\node_modules" (
+  pushd "..\setup-ui"
+  call npm run build
+  if errorlevel 1 exit /b %ERRORLEVEL%
+  popd
+)
+if exist "bin\www" rmdir /s /q "bin\www"
+if exist "www" xcopy /y /q /e /i "www" "bin\www" >nul
 rem DLLs 32-bit (Instant Client, fbclient) do bin\ do PDV, preparado por tools\preparar-bin-deploy.ps1
 if exist "..\..\bin\oci.dll" (
   xcopy /y /q "..\..\bin\*.dll" bin\ >nul

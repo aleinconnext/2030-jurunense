@@ -139,6 +139,7 @@ begin
   O.AddPair('arquitetura', 'ponte (sem banco no servidor)');
   O.AddPair('horario', DataTexto(Now));
   O.AddPair('versaoRotina', ConfigPDV.VersaoRotina);
+  O.AddPair('urlPublica', ConfigApi.UrlPublica);
   Responder(Res, 200, O);
 end;
 
@@ -234,6 +235,8 @@ begin
 end;
 
 procedure RotaSetupHtml(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+var
+  Arq: string;
 begin
   { Nunca aceitar usuario/senha na query: redireciona para /setup limpo. }
   if (Req.Query.ContainsKey('senha')) or (Req.Query.ContainsKey('password')) or
@@ -244,9 +247,15 @@ begin
     Res.Send('').Status(303);
     Exit;
   end;
-  Res.ContentType('text/html; charset=utf-8');
   Res.AddHeader('Cache-Control', 'no-store');
   Res.AddHeader('Referrer-Policy', 'no-referrer');
+  Arq := ExtractFilePath(ParamStr(0)) + 'www\index.html';
+  if FileExists(Arq) then
+  begin
+    Res.SendFile(Arq, 'text/html; charset=utf-8').Status(200);
+    Exit;
+  end;
+  Res.ContentType('text/html; charset=utf-8');
   Res.Send(HtmlPaginaSetup(ConfigApi)).Status(200);
 end;
 
@@ -300,6 +309,70 @@ end;
 procedure RotaSetupLucide(Req: THorseRequest; Res: THorseResponse; Next: TProc);
 begin
   EnviarArquivoSetup(Res, 'lucide.min.js', 'application/javascript; charset=utf-8');
+end;
+
+function NomeArquivoSetupOk(const ANome: string): Boolean;
+var
+  I: Integer;
+  C: Char;
+begin
+  Result := ANome <> '';
+  if not Result then
+    Exit;
+  for I := 1 to Length(ANome) do
+  begin
+    C := ANome[I];
+    if not CharInSet(C, ['A'..'Z', 'a'..'z', '0'..'9', '.', '_', '-']) then
+      Exit(False);
+  end;
+end;
+
+function TipoMimeSetup(const ANome: string): string;
+var
+  Ext: string;
+begin
+  Ext := LowerCase(ExtractFileExt(ANome));
+  if Ext = '.js' then
+    Result := 'application/javascript; charset=utf-8'
+  else if Ext = '.css' then
+    Result := 'text/css; charset=utf-8'
+  else if Ext = '.svg' then
+    Result := 'image/svg+xml'
+  else if Ext = '.png' then
+    Result := 'image/png'
+  else if Ext = '.woff2' then
+    Result := 'font/woff2'
+  else if Ext = '.woff' then
+    Result := 'font/woff'
+  else if Ext = '.map' then
+    Result := 'application/json'
+  else
+    Result := 'application/octet-stream';
+end;
+
+procedure RotaSetupAsset(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+var
+  Nome, Arq: string;
+begin
+  Nome := Req.Params['arquivo'];
+  if not NomeArquivoSetupOk(Nome) then
+  begin
+    Res.Send('').Status(404);
+    Exit;
+  end;
+  Arq := ExtractFilePath(ParamStr(0)) + 'www\assets\' + Nome;
+  if not FileExists(Arq) then
+  begin
+    Res.Send('').Status(404);
+    Exit;
+  end;
+  Res.AddHeader('Cache-Control', 'no-cache');
+  Res.SendFile(Arq, TipoMimeSetup(Nome)).Status(200);
+end;
+
+procedure RotaSetupFavicon(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+begin
+  EnviarArquivoSetup(Res, 'favicon.svg', 'image/svg+xml');
 end;
 
 procedure RotaSetupLogin(Req: THorseRequest; Res: THorseResponse; Next: TProc);
@@ -984,6 +1057,8 @@ begin
   THorse.Get('/setup/bootstrap.min.css', RotaSetupBootstrap);
   THorse.Get('/setup/tema.css', RotaSetupTema);
   THorse.Get('/setup/lucide.min.js', RotaSetupLucide);
+  THorse.Get('/setup/assets/:arquivo', RotaSetupAsset);
+  THorse.Get('/setup/favicon.svg', RotaSetupFavicon);
   THorse.Post('/setup/login', RotaSetupLogin);
   THorse.Get('/setup/filiais', RotaSetupFiliais);
   THorse.Get('/setup/caixas', RotaSetupListar);
