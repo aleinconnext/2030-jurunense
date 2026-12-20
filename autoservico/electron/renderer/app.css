@@ -135,6 +135,8 @@ main { position: relative; z-index: 2; flex: 1; display: flex; flex-direction: c
 .dialogo h2 { font-size: 32px; }
 .dialogo p { margin-top: 12px; font-size: 22px; color: #475067; white-space: pre-line; }
 .dialogo .coluna { display: grid; gap: 12px; margin-top: 24px; }
+.dialogo .btn { width: 100%; min-height: 64px; background: var(--azul-eletrico); color: #fff; font-size: 24px; }
+.dialogo .btn-sec { width: 100%; color: var(--azul-profundo); border-color: #c9cde0; }
 .problema { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; text-align: center; }
 .problema h1 { font-size: 42px; }
 .caixa-menu { flex: 1; display: flex; flex-direction: column; gap: 16px; max-width: 720px; margin: 0 auto; width: 100%; overflow: auto; }

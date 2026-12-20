@@ -493,7 +493,7 @@ function ligar() {
     estado.dialogo = {
       titulo: "Cancelar compra",
       texto: "Os itens voltam para a prateleira e a tela inicial aparece de novo.",
-      botoes: `<button class="btn" id="nao-cancela">Não, continuar comprando</button><button class="btn-sec" id="sim-cancela" style="color:#131d52;border-color:#c9cde0">Sim, cancelar</button>`,
+      botoes: `<button class="btn" id="nao-cancela">Não, continuar comprando</button><button class="btn-sec" id="sim-cancela">Sim, cancelar</button>`,
     };
     desenhar();
   });
@@ -695,7 +695,10 @@ function resumoCarga(r) {
   const linhas = (r && r.linhas) || {};
   const nomes = Object.keys(linhas);
   if (!nomes.length) return "Nenhuma tabela pendente.";
-  return nomes.map((n) => `${n}: ${linhas[n]}`).join("\n");
+  const total = nomes.reduce((s, n) => s + Number(linhas[n] || 0), 0);
+  const detalhe = nomes.map((n) => `${n}: ${linhas[n]}`).join("\n");
+  if (!total) return `${detalhe}\nNenhum registro novo desde a última carga.`;
+  return detalhe;
 }
 
 function oferecerGrupos(texto) {
