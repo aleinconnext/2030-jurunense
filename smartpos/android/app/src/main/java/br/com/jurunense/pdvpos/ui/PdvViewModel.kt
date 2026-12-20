@@ -88,6 +88,7 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
     private var sincronizando: Job? = null
     private var pixJob: Job? = null
     private var ultimoQrBruto = ""
+    private var finalizando = false
 
     init {
         pos.preparar()
@@ -534,6 +535,7 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
     fun pagarDinheiro(recebido: Double) = executar {
         dialogo = null
         venda = Venda.de(api.obj("POST", "/vendas/atual/pagamentos", corpo("forma" to "dinheiro", "valor" to recebido)))
+        emitirSePago()
     }
 
     fun pagarCartao(forma: FormaCartao, parcelas: Int = 1) {
@@ -572,6 +574,7 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
                 .put("serialPos", serial.take(20))
             venda = Venda.de(api.obj("POST", "/vendas/atual/pagamentos",
                 corpo("forma" to forma.api, "valor" to venda.falta, "tef" to tef)))
+            emitirSePago()
         }
     }
 
@@ -602,6 +605,7 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
                         "aprovado" -> {
                             canalHub.pararAcompanhar()
                             dialogo = null
+                            emitirSePago()
                             return@launch
                         }
                         "cancelado", "erro" -> {
@@ -625,7 +629,14 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
 
     // ---------- finalizar e imprimir ----------
 
+    /** Pagamento fechou o saldo: emite a NFC-e e imprime o cupom na bobina do POS. */
+    private fun emitirSePago() {
+        if (venda.falta <= 0.0 && venda.itens.isNotEmpty()) finalizar()
+    }
+
     fun finalizar() {
+        if (finalizando) return
+        finalizando = true
         nota = Nota(passos = listOf(
             Passo("Gravando a venda no caixa", EstadoPasso.RODANDO),
             Passo(if (offline) "Emitindo a NFC-e em contingência no POS" else "Emitindo a NFC-e na SEFAZ-PA", EstadoPasso.RODANDO),
@@ -671,6 +682,7 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
                 tela = Tela.PAGAR
                 dialogo = Dialogo.Mensagem("Não foi possível finalizar", e.message ?: e.toString())
             } finally {
+                finalizando = false
                 carregando = false
                 offline = !registrado || local.semServidor
             }

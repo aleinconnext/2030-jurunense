@@ -49,6 +49,7 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        aidl = false
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -73,6 +74,8 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Impressora interna Sunmi (P3H): o flavor simulado imprime o DANFE da NFC-e nesta bobina.
+    implementation("com.sunmi:printerlibrary:1.0.18")
     // QR Code da NFC-e em contingência, desenhado no próprio POS (puro Java).
     implementation("com.google.zxing:core:3.5.3")
     // Leitor de QR na câmera (configuração do caixa via /setup) — celular e emulador.

@@ -11,9 +11,13 @@
     <!-- Android 11+: pagamento Getnet (deeplink) e serviço PosDigital (obrigatório no P3). -->
     <queries>
         <package android:name="com.getnet.posdigital.service" />
+        <package android:name="woyou.aidlservice.jiuiv5" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="getnet" />
+        </intent>
+        <intent>
+            <action android:name="woyou.aidlservice.jiuiv5.IWoyouService" />
         </intent>
     </queries>
 

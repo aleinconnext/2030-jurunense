@@ -146,9 +146,10 @@ e `PDV2030Api.vinculos.json`.
 
 Abra a pasta `smartpos/android` no Android Studio. Duas variantes:
 
-- **simuladoDebug:** emulador ou qualquer celular, sem a AAR da Getnet. Venda, carga, NFC-e, PIX e
-  sincronização usam a API da loja e o SQLite `pdv2030.db`. Cartão Getnet e impressora térmica recusam
-  neste flavor. Em **Configurar → Ler QR**, a câmera em retrato lê o QR do `/setup` (a connection string
+- **simuladoDebug:** emulador, celular ou Sunmi sem o app Pagamento da Getnet. Venda, carga, NFC-e, PIX e
+  sincronização usam a API da loja e o SQLite `pdv2030.db`. No Sunmi (serviço `woyou.aidlservice.jiuiv5`)
+  a bobina imprime o DANFE da NFC-e depois que o pagamento é confirmado. Cartão Getnet recusa neste
+  flavor. Em **Configurar → Ler QR**, a câmera em retrato lê o QR do `/setup` (a connection string
   `pdv2030://conectar?...`); no emulador a URL da LAN vira `http://10.0.2.2:9000`. Sem câmera: **Colar texto do QR**.
   Depois de atualizar a API, abra de novo o QR no `/setup`: o desenho antigo saía vazio.
 - **getnetDebug:** POS da Getnet. Copie a AAR PosDigital (`posdigital-*.aar` ou `libposdigital-*.aar`)
@@ -157,8 +158,9 @@ Abra a pasta `smartpos/android` no Android Studio. Duas variantes:
   no Bundle, `callerId` UUID, valor com 12 dígitos). Crédito à vista não manda `creditType`; parcelado
   lojista manda `creditMerchant` e `installments`. O serial do terminal vem de `getnet://pagamento/v1/getinfos`
   (`numserie`). NSU, autorização e bandeira entram na NFC-e (grupo `card`, CNPJ Getnet) e no WinThor
-  (`PCPREST.NSUTEF` / `CODAUTORIZACAOTEF`). Depois da NFC-e o cupom fiscal é desenhado em 378 px e
-  impresso com PosDigital (`init`, `setGray(5)`, `addImageBitmap`, `print` / `printAndRemovePaper`).
+  (`PCPREST.NSUTEF` / `CODAUTORIZACAOTEF`). Com o pagamento confirmado o POS emite a NFC-e e imprime o
+  cupom: PosDigital no Getnet (`init`, `setGray(5)`, `addImageBitmap`, `print` / `printAndRemovePaper`)
+  ou a impressora Sunmi quando o PosDigital não está no aparelho.
   O app Pagamento continua imprimindo as vias do cartão (`allowPrintCurrentTransaction=false`).
   No PDV Windows o TEF continua no SiTef.
   O repositório `Getnet-Brasil/app-test-sdk-android` é o SDK da Plataforma Digital (e-commerce:

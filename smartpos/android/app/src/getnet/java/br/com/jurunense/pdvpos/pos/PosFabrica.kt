@@ -30,9 +30,11 @@ class PosGetnet(private val context: Context) : Pos {
     private val mutex = Mutex()
     private val main = Handler(Looper.getMainLooper())
     private var tentativasBind = 0
+    private val sunmi = ImpressoraSunmi(context)
 
     override fun preparar() {
         main.post { conectarSemEspera() }
+        sunmi.preparar()
     }
 
     override fun intentPagamento(forma: FormaCartao, valor: Double, parcelas: Int, pedido: String): Intent =
@@ -106,7 +108,15 @@ class PosGetnet(private val context: Context) : Pos {
     }
 
     override suspend fun imprimir(cupom: Bitmap) {
-        conectar()
+        try {
+            conectar()
+        } catch (e: Exception) {
+            if (sunmi.disponivel()) {
+                sunmi.imprimir(cupom)
+                return
+            }
+            throw e
+        }
         withContext(Dispatchers.Main) {
             suspendCancellableCoroutine { cont ->
                 try {

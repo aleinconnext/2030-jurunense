@@ -422,7 +422,7 @@ private fun ColumnScope.TelaPagar(vm: PdvViewModel) {
                 }
             }
         } else {
-            Text("Pagamento completo. Agora é só emitir a nota.", color = Juru.Texto2)
+            Text("Pagamento confirmado. Emitindo a NFC-e e imprimindo o cupom.", color = Juru.Texto2)
         }
     }
     Rodape { Botao("Emitir NFC-e", habilitado = v.falta <= 0.0 && v.itens.isNotEmpty()) { vm.finalizar() } }
@@ -557,7 +557,7 @@ private fun Bobina(cupom: android.graphics.Bitmap, vm: PdvViewModel) {
         contentAlignment = Alignment.TopCenter) {
         Column(Modifier.padding(top = 24.dp).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             Image(cupom.asImageBitmap(), "Cupom impresso", Modifier.width(300.dp).background(Color.White))
-            Text(if (vm.posSimulado) "Este aparelho não tem impressora Getnet. A prévia abaixo é só conferência. Toque para fechar."
+            Text(if (vm.posSimulado) "Este aparelho não tem impressora térmica. A prévia abaixo é só conferência. Toque para fechar."
                 else "Cupom enviado à impressora. Toque para fechar.",
                 color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
         }
