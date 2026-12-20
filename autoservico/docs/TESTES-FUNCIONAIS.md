@@ -12,8 +12,8 @@ npm test
 
 Cobrem: arredondamento, CPF, chave NFC-e, cupom da gaiola, venda Pix de catálogo local, cartão de
 catálogo local, produto inexistente, cupom de uso único, login com o mesmo hash do POS Android,
-login do caixa, parâmetros locais, cancelamento com supervisor, logout com senha e leitura da
-connection string do QR.
+login do caixa, parâmetros locais, cancelamento com supervisor, logout com senha, leitura da
+connection string do QR e os grupos da carga seletiva.
 
 ## Roteiro na tela (loja)
 
@@ -36,7 +36,7 @@ connection string do QR.
 | 14 | Hub desligado na 535 | Mensagem da rotina 535; cliente escolhe outra forma. |
 | 15 | Chamar atendente | “Atendente a caminho”. |
 | 16 | Cliente tenta cancelar item | Sem botão de exclusão. O pedido vai para o atendente. |
-| 17 | **Caixa** com matrícula e senha | Menu: carga, parâmetros, cancelar item/venda, logout. |
+| 17 | **Caixa** com matrícula e senha | Menu: carga do dia, carga seletiva, parâmetros, cancelar item/venda, logout. Sem pendência, a carga do dia pergunta se quer escolher os grupos. |
 | 18 | `CANCELARITEM`/`CANCELARVENDA` ≠ `S` | Pede matrícula e senha do supervisor. Senha errada: “Usuário/Senha não Autorizado”. |
 | 19 | Logout com venda aberta | Recusa. Sem venda, pede a senha do operador. |
 

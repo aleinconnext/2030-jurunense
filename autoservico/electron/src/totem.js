@@ -7,6 +7,7 @@ const { AvisosHub } = require("./canal-hub");
 const certificado = require("./certificado");
 const { modoLoja, caminhoBanco, salvarLocais } = require("./config");
 const { parse: parseQr, basesParaTentar } = require("./config-qr");
+const { pedidoCarga } = require("./carga-grupos");
 const { ErroTotem, regra, conflito, naoEncontrado } = require("./erro");
 const { parseCupom, codigoCupom } = require("./gaiola");
 const nfce = require("./nfce");
@@ -318,13 +319,22 @@ class Totem {
     return this.parametrosPublicos();
   }
 
-  async cargaManual(completa) {
+  async cargaManual(corpo) {
     this.exigirAtendente();
     if (this.compra.aberta && this.compra.itens.length) {
       throw conflito("Existe uma venda iniciada. Finalize ou cancele a venda antes da carga.");
     }
-    if (!modoLoja(this.cfg)) return { cargaOk: true, modo: "demo" };
-    return this.executarCarga(!!completa);
+    let pedido;
+    try {
+      pedido = pedidoCarga(corpo);
+    } catch (e) {
+      throw regra(e.message || "Grupo de carga inválido.");
+    }
+    if (pedido.seletiva && !pedido.completa && !pedido.flags.length) {
+      throw regra("Marque ao menos um grupo para atualizar.");
+    }
+    if (!modoLoja(this.cfg)) return { cargaOk: true, modo: "demo", pendente: false, linhas: {} };
+    return this.executarCarga(pedido.completa, pedido.flags);
   }
 
   iniciar() {
@@ -944,7 +954,7 @@ class Totem {
     }
     this.api = api;
     this.hub.ligar(this.cfg.urlApi, api.token);
-    const carga = await this.executarCarga(false);
+    const carga = await this.executarCarga(false, []);
     if (this.cfg.senha) {
       try {
         this.login(this.cfg.codFunc, this.cfg.senha);
@@ -970,10 +980,10 @@ class Totem {
     await this.prepararLoja();
   }
 
-  async executarCarga(completa) {
+  async executarCarga(completa, flags) {
     if (!this.api) throw regra("Registre o totem no servidor da loja antes da carga.");
     const parametro = this.banco.valoresDoPos();
-    const plano = await this.api.cargaPlano(parametro, completa);
+    const plano = await this.api.cargaPlano(parametro, completa, flags || []);
     const etapas = plano.etapas || [];
     const linhas = {};
     for (const e of etapas) {
@@ -1067,7 +1077,12 @@ class Totem {
     this.cargaOk = n > 0;
     this.servidorOk = true;
     this.avisoCarga = "";
-    return { linhas, cargaOk: this.cargaOk, pixHabilitado: ctx.caixa && ctx.caixa.pixHabilitado };
+    return {
+      linhas,
+      pendente: !!plano.pendente,
+      cargaOk: this.cargaOk,
+      pixHabilitado: ctx.caixa && ctx.caixa.pixHabilitado,
+    };
   }
 
   async sincronizar() {

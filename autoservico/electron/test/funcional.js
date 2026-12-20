@@ -179,6 +179,13 @@ test("loja: caixa, parametros, cancelamento e logout", async () => {
     assert.equal(caixaRuim.status, 422);
     const caixa = await chamar("POST", "/totem/caixa/login", { matricula: 50, senha: "abc123" });
     assert.equal(caixa.status, 200, JSON.stringify(caixa.json));
+    const semGrupo = await chamar("POST", "/totem/carga", {
+      grupos: { cliente: false, produto: false, preco: false, empregado: false, planoForma: false, fiscal: false },
+    });
+    assert.equal(semGrupo.status, 422);
+    assert.match(String(semGrupo.json.erro), /grupo/);
+    const flagRuim = await chamar("POST", "/totem/carga", { flags: ["ATUALIZA_INVENTADO"] });
+    assert.equal(flagRuim.status, 422);
     const gravou = await chamar("PUT", "/totem/parametros", { ociosoSegundos: 45, avisoSegundos: 10, pixTimeoutSegundos: 90, gaiola: 1 });
     assert.equal(gravou.status, 200, JSON.stringify(gravou.json));
     assert.equal(gravou.json.ociosoSegundos, 45);

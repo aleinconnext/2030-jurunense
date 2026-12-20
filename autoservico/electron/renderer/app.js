@@ -15,7 +15,7 @@ const estado = {
   parcelas: 1,
   login: { matricula: "", senha: "", erro: "" },
   config: { serial: "", conexao: "", erro: "", ocupado: false },
-  caixa: { matricula: "", senha: "", erro: "", vista: "login" },
+  caixa: { matricula: "", senha: "", erro: "", vista: "login", grupos: gruposPadrao() },
   supervisor: { matricula: "", senha: "", erro: "", acao: null },
 };
 
@@ -33,6 +33,14 @@ async function api(metodo, caminho, corpo) {
 
 function dinheiro(v) {
   return (v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
+
+function gruposPadrao() {
+  return { cliente: true, produto: false, preco: false, empregado: false, planoForma: false, fiscal: false, completa: false };
+}
+
+function linhaCarga(id, texto, marcado) {
+  return `<label class="linha-carga"><input type="checkbox" data-grupo="${id}" ${marcado ? "checked" : ""} /> ${texto}</label>`;
 }
 
 function esc(v) {
@@ -349,6 +357,25 @@ function telaCaixa() {
       <button class="btn-sec" id="cx-menu">Voltar ao menu</button>
     </main>`;
   }
+  if (vista === "carga") {
+    const g = estado.caixa.grupos || gruposPadrao();
+    return `<main class="caixa-menu">
+      <h1>Carga de dados</h1>
+      <p>Escolha os grupos, como no POS. Cliente entra desde a última carga; produto e preço recarregam o cadastro marcado.</p>
+      ${estado.caixa.erro ? `<p class="aviso">${estado.caixa.erro}</p>` : ""}
+      <div class="grupos-carga">
+        ${linhaCarga("cliente", "Clientes", g.cliente)}
+        ${linhaCarga("produto", "Produtos", g.produto)}
+        ${linhaCarga("preco", "Preços e estoque", g.preco)}
+        ${linhaCarga("empregado", "Empregados", g.empregado)}
+        ${linhaCarga("planoForma", "Planos e formas de pagamento", g.planoForma)}
+        ${linhaCarga("fiscal", "Fiscal (tributação, setor, CFO)", g.fiscal)}
+        ${linhaCarga("completa", "Carga completa", g.completa)}
+      </div>
+      <button class="btn" id="cx-carga-atualizar">Atualizar</button>
+      <button class="btn-sec" id="cx-menu">Voltar ao menu</button>
+    </main>`;
+  }
   if (vista === "logout") {
     return `<main class="login">
       <h1>Sair do caixa</h1>
@@ -367,7 +394,7 @@ function telaCaixa() {
     ${estado.caixa.erro ? `<p class="aviso">${estado.caixa.erro}</p>` : ""}
     <div class="coluna">
       <button class="btn" id="cx-carga">Carga do dia</button>
-      <button class="btn" id="cx-carga-completa">Carga completa</button>
+      <button class="btn" id="cx-carga-seletiva">Carga seletiva</button>
       <button class="btn" id="cx-params">Parâmetros</button>
       <button class="btn" id="cx-qr">Ler QR do caixa</button>
       <button class="btn" id="cx-item" ${itens.length ? "" : "disabled"}>Cancelar item</button>
@@ -382,7 +409,7 @@ function dialogoHtml() {
   if (!estado.dialogo) return "";
   const d = estado.dialogo;
   return `<div class="dialogo" role="dialog" aria-modal="true" aria-label="${d.titulo}">
-    <div class="caixa"><h2>${d.titulo}</h2><p>${d.texto}</p><div class="coluna">${d.botoes}</div></div>
+    <div class="caixa"><h2>${esc(d.titulo)}</h2><p>${esc(d.texto)}</p><div class="coluna">${d.botoes}</div></div>
   </div>`;
 }
 
@@ -424,7 +451,11 @@ function ligar() {
     desenhar();
   });
   $("#cx-carga")?.addEventListener("click", () => fazerCarga(false));
-  $("#cx-carga-completa")?.addEventListener("click", () => fazerCarga(true));
+  $("#cx-carga-seletiva")?.addEventListener("click", abrirCargaSeletiva);
+  $("#cx-carga-atualizar")?.addEventListener("click", atualizarCargaSeletiva);
+  document.querySelectorAll("[data-grupo]").forEach((el) => {
+    el.addEventListener("change", () => marcarGrupo(el.dataset.grupo, el.checked));
+  });
   $("#cx-params")?.addEventListener("click", () => {
     estado.caixa.vista = "params";
     estado.caixa.erro = "";
@@ -636,20 +667,83 @@ async function voltarCliente() {
   await carregar();
 }
 
-async function fazerCarga(completa) {
-  estado.caixa.erro = completa ? "Carga completa em andamento…" : "Carga do dia em andamento…";
+function abrirCargaSeletiva() {
+  estado.caixa.vista = "carga";
+  estado.caixa.erro = "";
+  estado.caixa.grupos = gruposPadrao();
+  desenhar();
+}
+
+function marcarGrupo(nome, marcado) {
+  const g = estado.caixa.grupos || gruposPadrao();
+  g[nome] = !!marcado;
+  if (nome === "completa" && marcado) {
+    g.cliente = true;
+    g.produto = true;
+    g.preco = true;
+    g.empregado = true;
+    g.planoForma = true;
+    g.fiscal = true;
+  } else if (nome !== "completa" && !marcado) {
+    g.completa = false;
+  }
+  estado.caixa.grupos = g;
+  desenhar();
+}
+
+function resumoCarga(r) {
+  const linhas = (r && r.linhas) || {};
+  const nomes = Object.keys(linhas);
+  if (!nomes.length) return "Nenhuma tabela pendente.";
+  return nomes.map((n) => `${n}: ${linhas[n]}`).join("\n");
+}
+
+function oferecerGrupos(texto) {
+  estado.dialogo = {
+    titulo: "Carga de dados",
+    texto,
+    botoes: `<button class="btn" id="dlg-grupos">Escolher grupos</button><button class="btn-sec" id="dlg-fechar">Fechar</button>`,
+  };
+  desenhar();
+  $("#dlg-grupos")?.addEventListener("click", () => {
+    estado.dialogo = null;
+    abrirCargaSeletiva();
+  });
+  $("#dlg-fechar")?.addEventListener("click", () => {
+    estado.dialogo = null;
+    desenhar();
+  });
+}
+
+async function fazerCarga(completa, grupos) {
+  estado.caixa.erro = completa ? "Carga completa em andamento…" : grupos ? "Carga seletiva em andamento…" : "Carga do dia em andamento…";
   desenhar();
   try {
-    await api("POST", "/totem/carga", { completa });
-    estado.caixa.erro = "Carga concluída.";
+    const corpo = grupos ? { completa: !!completa, grupos } : { completa: !!completa };
+    const r = await api("POST", "/totem/carga", corpo);
     await carregar();
     estado.tela = "caixa";
     estado.caixa.vista = "menu";
-    desenhar();
+    estado.caixa.erro = "";
+    if (!completa && !grupos && !r.pendente) {
+      oferecerGrupos("Não há carga pendente no WinThor. Deseja escolher o que atualizar?");
+      return;
+    }
+    oferecerGrupos(`${resumoCarga(r)}\n\nPara atualizar só alguns cadastros, escolha os grupos.`);
   } catch (e) {
     estado.caixa.erro = e.message;
     desenhar();
   }
+}
+
+async function atualizarCargaSeletiva() {
+  const g = estado.caixa.grupos || gruposPadrao();
+  if (!g.completa && !g.cliente && !g.produto && !g.preco && !g.empregado && !g.planoForma && !g.fiscal) {
+    estado.caixa.erro = "Marque ao menos um grupo para atualizar.";
+    desenhar();
+    return;
+  }
+  await fazerCarga(!!g.completa, g.completa ? null : g);
 }
 
 async function salvarParams() {

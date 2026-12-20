@@ -20,8 +20,10 @@ class ApiLoja {
     return this.chamar("GET", "/contexto", null, false);
   }
 
-  cargaPlano(parametro, completa) {
-    return this.chamar("POST", "/carga/plano", { parametro, completa }, true);
+  cargaPlano(parametro, completa, flags) {
+    const corpo = { parametro, completa: !!completa };
+    if (!completa && flags && flags.length) corpo.flags = flags;
+    return this.chamar("POST", "/carga/plano", corpo, true);
   }
 
   cargaPagina(etapa, pagina, parametro) {
