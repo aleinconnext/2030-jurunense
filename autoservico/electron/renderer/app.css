@@ -137,7 +137,6 @@ main { position: relative; z-index: 2; flex: 1; display: flex; flex-direction: c
 .dialogo .coluna { display: grid; gap: 12px; margin-top: 24px; }
 .problema { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; text-align: center; }
 .problema h1 { font-size: 42px; }
-.grande { font-size: 120% !important; }
 .caixa-menu { flex: 1; display: flex; flex-direction: column; gap: 16px; max-width: 720px; margin: 0 auto; width: 100%; }
 .caixa-menu h1 { font-size: 42px; text-align: center; }
 .caixa-menu p { font-size: 22px; text-align: center; opacity: .9; }

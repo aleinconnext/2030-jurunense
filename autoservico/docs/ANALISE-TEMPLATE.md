@@ -16,7 +16,7 @@ O cliente faz a compra sozinho:
 5. Retirar: “GAIOLA 01”, cupom vale uma vez.
 6. Encerrar: “Obrigado pela compra!”
 
-Acessibilidade: **Letra maior**. Ajuda: **Chamar atendente**. Ociosidade no carrinho e no pagamento
+Ajuda: **Chamar atendente**. Ociosidade no carrinho e no pagamento
 cancela a compra depois do aviso. Sem formas liberadas: “Este totem está sem formas de pagamento…”.
 
 O HTML sozinho é demonstração: Pix confirma sozinho, maquininha é simulada, o catálogo vinha de uma

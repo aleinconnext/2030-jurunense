@@ -34,7 +34,7 @@ connection string do QR.
 | 12 | Cupom e gaiola | Cupom `ZN-…` de uso único. |
 | 13 | Fila | `POST /totem/sync` reduz pendentes quando o WinThor aceita. |
 | 14 | Hub desligado na 535 | Mensagem da rotina 535; cliente escolhe outra forma. |
-| 15 | Letra maior / Chamar atendente | Fonte aumenta; “Atendente a caminho”. |
+| 15 | Chamar atendente | “Atendente a caminho”. |
 | 16 | Cliente tenta cancelar item | Sem botão de exclusão. O pedido vai para o atendente. |
 | 17 | **Caixa** com matrícula e senha | Menu: carga, parâmetros, cancelar item/venda, logout. |
 | 18 | `CANCELARITEM`/`CANCELARVENDA` ≠ `S` | Pede matrícula e senha do supervisor. Senha errada: “Usuário/Senha não Autorizado”. |

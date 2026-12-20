@@ -9,7 +9,6 @@ const estado = {
   cartao: null,
   cupom: null,
   problema: null,
-  letraMaior: false,
   dialogo: null,
   ocioso: null,
   poll: null,
@@ -83,7 +82,6 @@ function cabecalho() {
       <span>${d.loja.nome} · ${d.loja.filial}</span>
     </div>
     <div class="acoes">
-      <button class="btn letra" id="letra">${estado.letraMaior ? "Letra normal" : "Letra maior"}</button>
       ${d.logado ? `<button class="btn-sec letra" id="caixa">Caixa</button>` : ""}
       <button class="btn-sec letra" id="atendente">Chamar atendente</button>
     </div>
@@ -390,7 +388,6 @@ function dialogoHtml() {
 
 function desenhar() {
   const root = $("#root");
-  root.classList.toggle("grande", estado.letraMaior);
   let corpo = "";
   if (estado.tela === "configurar") corpo = telaConfigurar();
   else if (estado.tela === "login") corpo = telaLogin();
@@ -410,10 +407,6 @@ function desenhar() {
 }
 
 function ligar() {
-  $("#letra")?.addEventListener("click", () => {
-    estado.letraMaior = !estado.letraMaior;
-    desenhar();
-  });
   $("#atendente")?.addEventListener("click", chamar);
   $("#atendente2")?.addEventListener("click", chamar);
   $("#caixa")?.addEventListener("click", abrirCaixaUi);
