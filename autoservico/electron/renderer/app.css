@@ -47,6 +47,14 @@ header {
 .btn-azul { background: var(--azul-eletrico); color: #fff; }
 .letra { min-height: 48px; font-size: 18px; padding: 0 18px; }
 main { position: relative; z-index: 2; flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 0 32px 32px; }
+.login { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 16px; max-width: 640px; margin: 0 auto; width: 100%; }
+.login h1 { font-size: 48px; text-align: center; }
+.login p { font-size: 24px; text-align: center; opacity: .9; }
+.login label { font-size: 22px; }
+.login input {
+  min-height: 72px; border: 0; border-radius: 16px; padding: 0 20px;
+  font: inherit; font-size: 32px; color: var(--azul-profundo);
+}
 .inicio { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; text-align: center; }
 .inicio h1 { font-size: 80px; line-height: 1.05; font-weight: 800; }
 .inicio p { font-size: 28px; opacity: .85; max-width: 720px; }
@@ -127,14 +135,6 @@ main { position: relative; z-index: 2; flex: 1; display: flex; flex-direction: c
 .dialogo h2 { font-size: 32px; }
 .dialogo p { margin-top: 12px; font-size: 22px; color: #475067; }
 .dialogo .coluna { display: grid; gap: 12px; margin-top: 24px; }
-.sim {
-  position: absolute; left: 12px; bottom: 12px; z-index: 30; color: #fff;
-}
-.sim > button { background: rgba(0,0,0,.6); color: #fff; border: 0; border-radius: 999px; padding: 10px 16px; font: inherit; font-weight: 700; cursor: pointer; }
-.sim .painel { margin-top: 8px; width: 320px; background: rgba(0,0,0,.82); border-radius: 16px; padding: 16px; display: grid; gap: 8px; }
-.sim label { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
-.sim select, .sim input { background: rgba(255,255,255,.1); color: #fff; border: 0; border-radius: 6px; padding: 4px 8px; }
-.sim .linha { display: flex; gap: 8px; }
 .problema { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; text-align: center; }
 .problema h1 { font-size: 42px; }
 .grande { font-size: 120% !important; }

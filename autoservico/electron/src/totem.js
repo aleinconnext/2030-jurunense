@@ -25,6 +25,11 @@ const COLUNAS_DO_POS = [
   "DTFIM",
 ];
 
+function hashSenha(serial, codFunc, senha) {
+  const txt = String(serial || "").trim().toUpperCase() + "|" + Number(codFunc) + "|" + String(senha || "").trim().toUpperCase();
+  return crypto.createHash("sha256").update(txt, "utf8").digest("hex").toUpperCase();
+}
+
 function textoJson(v, chave) {
   if (!v || v[chave] == null) return "";
   return String(v[chave]);
@@ -86,6 +91,8 @@ class Totem {
     this.avisoCarga = "";
     this.cert = null;
     this.hub = new AvisosHub();
+    this.operador = null;
+    this.preparando = false;
   }
 
   jsonEstado() {
@@ -97,6 +104,9 @@ class Totem {
       servidorOk: this.servidorOk,
       cargaOk: this.cargaOk || !modoLoja(this.cfg),
       avisoCarga: this.avisoCarga,
+      logado: !modoLoja(this.cfg) || !!this.operador,
+      operador: this.operador ? { matricula: this.operador.codFunc, nome: this.operador.nome } : null,
+      hubLigado: this.hub.ligado,
       pixHabilitado: formas.some((f) => f.id === "pix" || f.id === "carteira"),
       formas,
       ociosoSegundos: this.cfg.ociosoSegundos,
@@ -127,7 +137,48 @@ class Totem {
     };
   }
 
+  exigirSessao() {
+    if (!modoLoja(this.cfg)) return;
+    if (!this.cargaOk) throw regra("O totem ainda não tem carga de dados. Faça a carga com o servidor da loja.");
+    if (!this.operador) throw regra("Faça o login do operador para abrir o caixa.");
+  }
+
+  login(matricula, senha) {
+    if (!modoLoja(this.cfg)) {
+      this.operador = { codFunc: this.cfg.codFunc, nome: "CAIXA TOTEM", senhaHash: "", codVend: 1, codSup: 1 };
+      return { token: "local", operador: { matricula: this.operador.codFunc, nome: this.operador.nome } };
+    }
+    if (!this.cargaOk) throw regra("O totem ainda não tem carga de dados. Faça a carga com o servidor da loja.");
+    const mat = Number(matricula);
+    const op = this.banco.operador(mat);
+    if (!op) throw regra("Operador não encontrado ou inativo.");
+    const hash = String(op.SENHA || "");
+    if (!hash || hash.toUpperCase() !== hashSenha(this.cfg.serial, Number(op.CODFUNC), senha)) {
+      throw regra("Senha inválida.");
+    }
+    this.operador = {
+      codFunc: Number(op.CODFUNC),
+      nome: String(op.NOME || "").trim(),
+      senhaHash: hash,
+      codVend: Number(op.CODVEND || 0),
+      codSup: Number(op.CODSUP || 0),
+    };
+    this.cfg.codFunc = this.operador.codFunc;
+    this.abrirCaixa();
+    return { token: "local", operador: { matricula: this.operador.codFunc, nome: this.operador.nome } };
+  }
+
+  sessao() {
+    this.exigirSessao();
+    return {
+      operador: { matricula: this.operador.codFunc, nome: this.operador.nome },
+      caixa: { numcx: this.cfg.numCx, filial: this.cfg.codFilial },
+      pixHabilitado: this.banco.formasLiberadas().some((f) => f.id === "pix" || f.id === "carteira"),
+    };
+  }
+
   iniciar() {
+    this.exigirSessao();
     if (modoLoja(this.cfg) && !this.cargaOk) {
       throw regra("O totem ainda não tem carga de dados. Faça a carga com o servidor da loja.");
     }
@@ -279,12 +330,12 @@ class Totem {
     if (aviso && aviso.status === "aprovado") {
       this.aplicarPixAprovado(aviso);
       this.hub.parar();
-      return aviso;
+      return { ...aviso, canal: "websocket" };
     }
     if (aviso && (aviso.status === "cancelado" || aviso.status === "recusado")) {
       this.pixTransacao = "";
       this.hub.parar();
-      return aviso;
+      return { ...aviso, canal: "websocket" };
     }
     let st;
     try {
@@ -302,11 +353,11 @@ class Totem {
       this.pixTransacao = "";
       this.hub.parar();
     }
-    return st;
+    return { ...st, canal: "http" };
   }
 
   confirmarPixDemo() {
-    if (!this.pixDemo) throw regra("O Pix desta compra é do Payment Hub. Aguarde a confirmação.");
+    if (modoLoja(this.cfg) || !this.pixDemo) throw regra("O Pix desta compra é do Payment Hub. Aguarde a confirmação.");
     this.aplicarPixAprovado({ nsu: "DEMO", processador: "DEMO", transacao: this.pixTransacao });
     return { status: "aprovado", compra: this.compraJson() };
   }
@@ -331,6 +382,9 @@ class Totem {
 
   pagarCartao(forma, parcelas, aprovado, motivo) {
     this.exigirCompra();
+    if (modoLoja(this.cfg)) {
+      throw regra("A maquininha do totem ainda não está ligada. Pague com Pix.");
+    }
     if (!aprovado) throw regra(motivo || "O pagamento não foi concluído.");
     const valor = falta(this.compra);
     const hhmmss = agoraSql().slice(11).replace(/:/g, "");
@@ -546,8 +600,8 @@ class Totem {
       dataHora: new Date().toISOString().slice(0, 19),
       horaInicio: ultima.horaInicio,
       codCli: 1,
-      codVend: 1,
-      codSup: 1,
+      codVend: this.operador && this.operador.codVend > 0 ? this.operador.codVend : 1,
+      codSup: this.operador && this.operador.codSup > 0 ? this.operador.codSup : 1,
       codPlPag: 1,
       codCob: ultima.pagamentos[0] ? ultima.pagamentos[0].codcob : "PIX",
       numRegiao: this.cfg.numRegiao,
@@ -602,6 +656,17 @@ class Totem {
       this.cargaOk = true;
       return { modo: "demo" };
     }
+    if (this.preparando) return { cargaOk: this.cargaOk, preparando: true };
+    if (this.cargaOk && this.api && this.servidorOk) return { cargaOk: true, jaPronto: true };
+    this.preparando = true;
+    try {
+      return await this.prepararLojaInterno();
+    } finally {
+      this.preparando = false;
+    }
+  }
+
+  async prepararLojaInterno() {
     const api = new ApiLoja(this.cfg.urlApi);
     try {
       await api.status();
@@ -613,13 +678,7 @@ class Totem {
     }
     const corpo = this.cfg.conexao
       ? { serial: this.cfg.serial, conexao: this.cfg.conexao, chave: this.cfg.chaveRegistro }
-      : {
-          serial: this.cfg.serial,
-          chave: this.cfg.chaveRegistro,
-          numcx: this.cfg.numCx,
-          numcxfiscal: this.cfg.numCxFiscal,
-          codfilial: this.cfg.codFilial,
-        };
+      : { serial: this.cfg.serial, chave: this.cfg.chaveRegistro };
     const reg = await api.registrar(corpo);
     this.banco.salvarConfig("token", api.token);
     if (reg.caixa) {
@@ -630,13 +689,17 @@ class Totem {
     this.api = api;
     this.hub.ligar(this.cfg.urlApi, api.token);
     const carga = await this.executarCarga(false);
-    this.abrirCaixa();
+    if (this.cfg.senha) {
+      try {
+        this.login(this.cfg.codFunc, this.cfg.senha);
+      } catch (e) {
+        this.avisoCarga = e.mensagem || e.message;
+      }
+    }
     return carga;
   }
 
   abrirCaixa() {
-    const inicio = this.banco.parametro("DTINICIO") || "";
-    if (inicio.startsWith(hoje())) return;
     this.banco.garantirColunaParametro("CODFUNC");
     this.banco.garantirColunaParametro("DTINICIO");
     this.banco.definirParametro("CODFUNC", String(this.cfg.codFunc));
@@ -647,6 +710,7 @@ class Totem {
 
   async reregistrar() {
     console.warn("Token vencido: registrando o totem de novo.");
+    this.cargaOk = false;
     await this.prepararLoja();
   }
 
@@ -789,4 +853,4 @@ class Totem {
   }
 }
 
-module.exports = { Totem };
+module.exports = { Totem, hashSenha };

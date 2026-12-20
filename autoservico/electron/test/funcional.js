@@ -4,7 +4,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { carregar } = require("../src/config");
-const { Totem } = require("../src/totem");
+const { Totem, hashSenha } = require("../src/totem");
 const { criarServidor, ouvir } = require("../src/servidor");
 
 async function subir() {
@@ -75,6 +75,51 @@ test("produto desconhecido e estoque", async () => {
     await chamar("POST", "/compra/iniciar", {});
     const err = await chamar("POST", "/compra/item", { codigo: "00000000", qtd: 1 });
     assert.equal(err.status, 404, JSON.stringify(err.json));
+  } finally {
+    srv.close();
+    totem.banco.close();
+  }
+});
+
+test("login local confere hash do POS", async () => {
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), "autosservico-login-"));
+  fs.mkdirSync(path.join(pasta, "renderer"), { recursive: true });
+  fs.mkdirSync(path.join(pasta, "dados"), { recursive: true });
+  const cfg = carregar(pasta);
+  cfg.pasta = pasta;
+  cfg.modo = "loja";
+  cfg.serial = "TOTEM-01";
+  const totem = new Totem(cfg);
+  totem.cargaOk = true;
+  totem.banco.db
+    .prepare("INSERT OR REPLACE INTO EMPREGADO (CODFUNC, NOME, SENHA, CODVEND, CODSUP, SITUACAO) VALUES (50, 'CAIXA', ?, 1, 1, 'A')")
+    .run(hashSenha("TOTEM-01", 50, "ABC123"));
+  const { app } = criarServidor(totem);
+  const srv = await ouvir(app, 0);
+  const porta = srv.address().port;
+  const chamar = async (metodo, caminho, corpo) => {
+    const r = await fetch(`http://127.0.0.1:${porta}${caminho}`, {
+      method: metodo,
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: corpo ? JSON.stringify(corpo) : undefined,
+    });
+    const texto = await r.text();
+    return { status: r.status, json: texto ? JSON.parse(texto) : {} };
+  };
+  try {
+    const semLogin = await chamar("POST", "/compra/iniciar", {});
+    assert.equal(semLogin.status, 422);
+    const ruim = await chamar("POST", "/totem/login", { matricula: 50, senha: "errada" });
+    assert.equal(ruim.status, 422);
+    const ok = await chamar("POST", "/totem/login", { matricula: 50, senha: "abc123" });
+    assert.equal(ok.status, 200, JSON.stringify(ok.json));
+    assert.equal(ok.json.operador.matricula, 50);
+    const ini = await chamar("POST", "/compra/iniciar", {});
+    assert.equal(ini.status, 200);
+    const demo = await chamar("POST", "/compra/pix/demo", {});
+    assert.equal(demo.status, 422);
+    const cartao = await chamar("POST", "/compra/cartao", { forma: "debito", aprovado: true });
+    assert.equal(cartao.status, 422);
   } finally {
     srv.close();
     totem.banco.close();

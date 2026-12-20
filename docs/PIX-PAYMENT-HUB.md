@@ -27,7 +27,7 @@ Mensagens literais do BIN:
 | Campo | Uso |
 |-------|-----|
 | `UTILIZAPAYMENTHUB` | `S` libera PIX/carteira digital |
-| `HUBBASEURL` | Base da API (ex.: `https://raas.varejo.totvs.com.br/pay-hub/transacting`) |
+| `HUBBASEURL` | Base da API (ex.: `https://raas.varejo.totvs.com.br/pay-hub/transacting`). No BDTESTE fica em `PARAMFILIAL`, não em `PCFILIAL` |
 | `HUBUSERNAME` / `HUBPASSWORD` | OAuth (password grant; senha com `DECRYPT` no Oracle) |
 | `HUBCLIENTID` / `HUBCLIENTSECRET` | OAuth client |
 | `HUBTOKEN` | Token cache ou URL auxiliar |

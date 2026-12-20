@@ -69,8 +69,13 @@ async function iniciar() {
   console.log(`Autosserviço Jurunense em ${url}  modo=${cfg.modo}`);
 
   if (modoLoja(cfg)) {
-    totem.prepararLoja().catch((e) => console.warn("Carga inicial:", e.mensagem || e.message));
+    const tentarCarga = () => {
+      if (totem.cargaOk || totem.preparando) return;
+      totem.prepararLoja().catch((e) => console.warn("Carga inicial:", e.mensagem || e.message));
+    };
+    tentarCarga();
     timerSync = setInterval(() => {
+      tentarCarga();
       totem.sincronizar().catch((e) => console.warn("Sincronização:", e.mensagem || e.message));
     }, 8000);
   }

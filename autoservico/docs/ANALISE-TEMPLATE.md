@@ -32,9 +32,9 @@ O autosserviço reusa essa ponte. Diferenças:
 
 | SmartPOS | Totem |
 |---|---|
-| Operador no caixa | Cliente sozinho |
-| Login, sangria, venda assistida | Fora da tela do cliente |
-| Cartão Getnet no Android | Maquininha do totem (simulada até o pinpad) |
+| Operador no caixa | Cliente sozinho depois do login do atendente |
+| Login, sangria, venda assistida | Login na abertura; sangria e VA ficam no POS |
+| Cartão Getnet no Android | Maquininha do totem ainda não ligada; Pix do Hub |
 | Sem gaiola | Retirada na gaiola com cupom de uso único |
 | App Kotlin | Executável Electron em tela cheia, SQLite pdv2030.db |
 
@@ -42,8 +42,7 @@ O autosserviço reusa essa ponte. Diferenças:
 
 - Serve a UI (vertical por padrão; `?layout=horizontal` para o outro template).
 - Banco SQLite do totem, no mesmo papel do SQLite do POS.
-- Catálogo de demonstração para desenvolver sem a API.
-- Modo loja: registro, carga, contexto, Hub e fila, iguais ao POS.
+- Modo loja: registro, carga, login, contexto, Hub e fila, iguais ao POS.
 - Payment Hub pelo servidor (o totem não guarda senha do Hub).
 - Janela em tela cheia na tela configurada (padrão: tela 2, vertical).
 

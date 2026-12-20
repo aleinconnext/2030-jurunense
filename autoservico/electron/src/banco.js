@@ -269,6 +269,20 @@ class Banco {
     return this.buscarProduto(String(r.barra), cfg);
   }
 
+  operador(codFunc) {
+    if (!this.existeTabela("EMPREGADO")) return null;
+    const sit = this.temColuna("EMPREGADO", "SITUACAO") ? " AND COALESCE(SITUACAO, 'A') = 'A'" : "";
+    try {
+      return (
+        this.db
+          .prepare(`SELECT CODFUNC, NOME, SENHA, CODVEND, CODSUP FROM EMPREGADO WHERE CODFUNC = ?${sit}`)
+          .get(Number(codFunc)) || null
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   cobranca(codcob) {
     return this.db.prepare("SELECT CODCOB, DESCRICAO, COALESCE(CODCOBSEFAZ,'') AS sefaz FROM COBRANCA WHERE CODCOB = ?").get(codcob) || null;
   }
@@ -321,7 +335,7 @@ class Banco {
 
   eventosPendentes(limite) {
     return this.db
-      .prepare("SELECT SEQ, ID, TIPO, PAYLOAD FROM _EVENTOS WHERE ESTADO <> 'OK' ORDER BY SEQ LIMIT ?")
+      .prepare("SELECT SEQ, ID, TIPO, PAYLOAD FROM _EVENTOS WHERE ESTADO = 'PENDENTE' ORDER BY SEQ LIMIT ?")
       .all(limite)
       .map((r) => ({ seq: r.SEQ, id: r.ID, tipo: r.TIPO, payload: JSON.parse(r.PAYLOAD || "{}") }));
   }

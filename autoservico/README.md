@@ -13,26 +13,27 @@ Totem (janela tela cheia)  →  Electron :9100  →  SQLite dados/pdv2030.db
 ```
 
 O banco local segue o POS Android: `pdv2030.db`, `_CONFIG`, `_EVENTOS`, numeração em `PARAMETRO`.
-No modo loja o totem registra, carrega o cadastro, abre o caixa, cobra Pix no Hub (HTTP e WebSocket),
-emite NFC-e com o A1 da rotina 535 e sincroniza a fila.
+No modo loja o totem registra o serial, carrega o cadastro, pede login do operador (hash de
+`serial|matrícula|SENHA`), abre o caixa, cobra Pix no Hub (HTTP e WebSocket `/ws`), emite NFC-e com o
+A1 da rotina 535 e sincroniza a fila.
 
-Sangria, suprimento, venda assistida e login de operador ficam no POS de balcão; o totem não usa.
+O cliente bipa o código de barras. Não há simulador de equipamentos. Cartão só entra quando a
+maquininha do totem estiver ligada; até lá o pagamento real é o Pix do Hub.
 
-## Como rodar (demonstração)
+## Como rodar
 
-Precisa do Node.js 22 e do npm.
+Precisa do Node.js 22, do npm e da API `PDV2030Api` no ar.
 
-```bat
-cd autoservico\electron
-npm install
-npm test
-npm run rebuild
-npm start
-```
+1. Suba a API em `smartpos/api` (`smartpos/README.md`).
+2. Cadastre o serial do totem em `[Terminais]` do `PDV2030Api.ini` (caixa próprio no PCCAIXA).
+3. Copie `electron/autosservico.ini.example` para `electron/autosservico.ini` e ajuste URL, serial e caixa.
+4. `Modo=loja`. Não use o caixa 802 se o PDV Windows estiver aberto.
+5. `cd autoservico\electron`, `npm install`, `npm run rebuild` e `npm start`.
 
-A janela abre em tela cheia na tela configurada. Use o **Simulador de equipamentos** para bipar, Pix,
-maquininha, impressora e gaiola. O leitor de código de barras (teclado) também funciona na tela de
-escaneamento.
+O totem registra, carrega e mostra a abertura do caixa. Depois do login, o cliente compra e paga o Pix
+do Hub. A compra só fecha quando o Hub confirma (`aprovado`), pelo WebSocket ou pelo GET de status.
+
+O `.ini`, o SQLite e certificados não vão para o git. O A1 fica só na memória.
 
 Layout horizontal: acrescente `?layout=horizontal` só se abrir no navegador. O executável usa o layout
 vertical do totem.
@@ -41,15 +42,6 @@ vertical do totem.
 
 `npm run rebuild` recompila o SQLite para o Electron. Rode de novo se o `npm start` reclamar do módulo nativo.
 
-## Modo loja
-
-1. Suba a API em `smartpos/api` (`smartpos/README.md`).
-2. Copie `electron/autosservico.ini.example` para `electron/autosservico.ini` e ajuste URL, serial e caixa.
-3. `Modo=loja`. Não use o caixa 802 se o PDV Windows estiver aberto.
-4. `npm start`. O totem registra, carrega, abre o caixa e cobra Pix no Hub.
-
-O `.ini`, o SQLite e certificados não vão para o git. O A1 fica só na memória.
-
 ## Testes
 
 ```bat
@@ -57,6 +49,7 @@ cd autoservico\electron
 npm test
 ```
 
-Roteiro de tela: `docs/TESTES-FUNCIONAIS.md`.  
+Os testes automáticos usam catálogo local. O roteiro de homologação (carga, login, Pix do Hub) está em
+`docs/TESTES-FUNCIONAIS.md`.  
 Análise do protótipo: `docs/ANALISE-TEMPLATE.md`.  
 Etapas: `docs/DESENVOLVIMENTO.md`.

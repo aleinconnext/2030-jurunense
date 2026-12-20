@@ -33,15 +33,15 @@ class ApiLoja {
   }
 
   criarPix(valor, codFunc, nomeCarteira) {
-    return this.chamar("POST", "/pix/cobrancas", { valor, codFunc, nomeCarteira }, false);
+    return this.chamar("POST", "/pix/cobrancas", { valor, codFunc, nomeCarteira }, "hub");
   }
 
   statusPix(transacao) {
-    return this.chamar("GET", `/pix/cobrancas/${transacao}`, null, false);
+    return this.chamar("GET", `/pix/cobrancas/${transacao}`, null, "hub");
   }
 
   autorizarNfce(xml, parametro, codFunc) {
-    return this.chamar("POST", "/nfce/autorizar", { xml, parametro, codFunc }, false);
+    return this.chamar("POST", "/nfce/autorizar", { xml, parametro, codFunc }, "hub");
   }
 
   syncEventos(eventos) {
@@ -51,7 +51,7 @@ class ApiLoja {
   async chamar(metodo, caminho, corpo, lento) {
     const url = `${this.base}${caminho}`;
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), lento ? 1800000 : 20000);
+    const timer = setTimeout(() => ctrl.abort(), lento === true ? 1800000 : lento === "hub" ? 60000 : 20000);
     const headers = { Accept: "application/json" };
     if (this.token) headers.Authorization = `Bearer ${this.token}`;
     if (corpo != null) headers["Content-Type"] = "application/json";

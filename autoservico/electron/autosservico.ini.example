@@ -1,10 +1,11 @@
-; Copie para autosservico.ini (não versionar). Sem este arquivo o totem sobe em modo demonstração.
+; Copie para autosservico.ini (não versionar). Sem este arquivo o totem sobe em modo demonstração dos testes.
+; Na loja use Modo=loja: carga, login e Pix reais pela API Delphi.
 
 [Servidor]
 ; Porta interna do totem (a janela em tela cheia abre esta porta sozinha)
 Porta=9100
-; demo = catálogo local e Pix simulado; loja = carga e Payment Hub pela API do SmartPOS
-Modo=demo
+; demo = só testes automáticos; loja = carga, login e Payment Hub pela API do SmartPOS
+Modo=loja
 
 [Api]
 ; Mesma API Delphi do smart POS (smartpos/api)
@@ -20,7 +21,7 @@ NumCxFiscal=804
 CodFilial=8
 NumRegiao=1
 CodFunc=50
-; Senha do operador de caixa (EMPREGADO). Só no .ini local.
+; Senha do operador. Se preenchida, o totem entra sozinho depois da carga. Só no .ini local.
 Senha=
 Gaiola=1
 FilialNome=Matriz

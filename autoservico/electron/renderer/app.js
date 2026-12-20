@@ -13,9 +13,8 @@ const estado = {
   dialogo: null,
   ocioso: null,
   poll: null,
-  simAberto: false,
-  sim: { maquininha: "aprovar", pix: "auto", impressora: "ok", gaiola: "ok", velocidade: "normal" },
   parcelas: 1,
+  login: { matricula: "", senha: "", erro: "" },
 };
 
 async function api(metodo, caminho, corpo) {
@@ -35,14 +34,23 @@ function dinheiro(v) {
 }
 
 function fator() {
-  return estado.sim.velocidade === "rapida" ? 0.15 : 1;
+  return 1;
+}
+
+function precisaLogin() {
+  return estado.dados && estado.dados.modo === "loja" && estado.dados.cargaOk && !estado.dados.logado;
 }
 
 async function carregar() {
+  const antes = estado.dados;
   estado.dados = await api("GET", "/totem/estado");
   estado.compra = estado.dados.compra;
-  desenhar();
-  if (estado.dados.modo === "loja" && !estado.dados.cargaOk) {
+  if (precisaLogin() && estado.tela !== "login") estado.tela = "login";
+  if (estado.dados.modo === "loja" && !estado.dados.cargaOk) estado.tela = "login";
+  if (estado.dados.logado && estado.tela === "login") estado.tela = "inicio";
+  const digitando = estado.tela === "login" && antes && antes.cargaOk && estado.dados.cargaOk && !estado.dados.logado;
+  if (!digitando) desenhar();
+  if (estado.dados.modo === "loja" && (!estado.dados.cargaOk || !estado.dados.logado)) {
     setTimeout(() => carregar().catch(() => {}), 2000);
   }
 }
@@ -69,16 +77,32 @@ function etapas(fase) {
     .join("")}</nav>`;
 }
 
+function telaLogin() {
+  const carga = estado.dados && estado.dados.cargaOk;
+  const aviso = (estado.dados && estado.dados.avisoCarga) || estado.login.erro;
+  return `<main class="login">
+    <h1>Abertura do caixa</h1>
+    <p>${carga ? "Informe a matrícula e a senha do operador." : "Carregando os dados da loja…"}</p>
+    ${aviso ? `<p class="aviso">${aviso}</p>` : ""}
+    <label for="matricula">Matrícula</label>
+    <input id="matricula" inputmode="numeric" value="${estado.login.matricula}" ${carga ? "" : "disabled"} />
+    <label for="senha">Senha</label>
+    <input id="senha" type="password" value="${estado.login.senha}" ${carga ? "" : "disabled"} />
+    <button class="btn" id="entrar" ${carga ? "" : "disabled"}>${carga ? "Entrar" : "Carregando…"}</button>
+  </main>`;
+}
+
 function telaInicio() {
   const formas = (estado.dados && estado.dados.formas) || [];
   const carga = !estado.dados || estado.dados.cargaOk;
+  const logado = !estado.dados || estado.dados.logado;
   return `<main class="inicio">
     <h1>Compre rápido,<br/>sem fila.</h1>
     <p>Escaneie os produtos, pague e retire na gaiola.</p>
     ${
       !formas.length
         ? `<p class="aviso">Este totem está sem formas de pagamento liberadas. Fale com um atendente.</p>`
-        : `<button class="btn" id="comecar" ${carga ? "" : "disabled"}>${carga ? "Toque para começar" : "Carregando…"}</button>`
+        : `<button class="btn" id="comecar" ${carga && logado ? "" : "disabled"}>${carga && logado ? "Toque para começar" : "Carregando…"}</button>`
     }
     <ol class="passos">
       <li>1  Escaneie os produtos</li>
@@ -160,7 +184,6 @@ function telaPix() {
     <h1>Pague com Pix</h1>
     <p>Abra o aplicativo do seu banco, escaneie o QR Code e confirme o valor de ${dinheiro(p.valor || estado.compra.total)}.</p>
     ${p.qrcodePngBase64 ? `<img alt="QR Code Pix" src="data:image/png;base64,${p.qrcodePngBase64}" />` : ""}
-    <p>${p.demo ? "QR de demonstração (não é um Pix real)" : "Aguardando a confirmação do pagamento…"}</p>
     <p>Aguardando a confirmação do pagamento…</p>
     <button class="btn-sec" id="outra-forma">Cancelar e escolher outra forma</button>
   </main>`;
@@ -231,30 +254,6 @@ function telaProblema() {
   </main>`;
 }
 
-function simulador() {
-  return `<div class="sim">
-    <button id="abrir-sim">Simulador de equipamentos</button>
-    ${
-      estado.simAberto
-        ? `<div class="painel" role="group" aria-label="Simulador de equipamentos">
-            <p style="font-size:12px;opacity:.7">Só na demonstração: define como os equipamentos respondem.</p>
-            <label>Maquininha <select id="sim-maq"><option value="aprovar">Aprova</option><option value="recusar">Recusa</option><option value="sem-resposta">Não responde</option></select></label>
-            <label>Pix <select id="sim-pix"><option value="auto">Confirma sozinho</option><option value="manual">Eu confirmo</option><option value="expirar">Expira</option></select></label>
-            <label>Impressora <select id="sim-imp"><option value="ok">Funcionando</option><option value="sem-papel">Sem papel</option><option value="erro">Com erro</option></select></label>
-            <label>Gaiola <select id="sim-gaiola"><option value="ok">Abre</option><option value="travada">Trava</option></select></label>
-            <label>Velocidade <select id="sim-vel"><option value="normal">Normal</option><option value="rapida">Rápida (testes)</option></select></label>
-            <button class="btn letra" id="confirma-pix">Confirmar Pix agora</button>
-            <div class="linha"><input id="ean" placeholder="789…" aria-label="Código para o leitor" /><button class="btn letra" id="passar">Passar</button></div>
-            <button class="btn letra" id="qualquer">Passar um produto qualquer</button>
-            <div class="linha"><input id="cupom-lido" placeholder="ZN-01-…" aria-label="Código do cupom" /><input id="num-gaiola" value="1" style="width:48px" aria-label="Número da gaiola" /></div>
-            <button class="btn letra" id="ler-gaiola">Ler cupom na gaiola</button>
-            <p id="gaiola-msg"></p>
-          </div>`
-        : ""
-    }
-  </div>`;
-}
-
 function dialogoHtml() {
   if (!estado.dialogo) return "";
   const d = estado.dialogo;
@@ -267,7 +266,8 @@ function desenhar() {
   const root = $("#root");
   root.classList.toggle("grande", estado.letraMaior);
   let corpo = "";
-  if (estado.tela === "inicio") corpo = telaInicio();
+  if (estado.tela === "login") corpo = telaLogin();
+  else if (estado.tela === "inicio") corpo = telaInicio();
   else if (estado.tela === "compras") corpo = telaScan();
   else if (estado.tela === "pagar") corpo = telaPagar();
   else if (estado.tela === "pix") corpo = telaPix();
@@ -276,8 +276,7 @@ function desenhar() {
   else if (estado.tela === "retirar") corpo = telaRetirar();
   else if (estado.tela === "obrigado") corpo = telaObrigado();
   else if (estado.tela === "problema") corpo = telaProblema();
-  const sim = estado.dados?.modo === "loja" ? "" : simulador();
-  root.innerHTML = `<div class="tela"><div class="faixa-azul"></div><div class="faixa-vermelha"></div>${cabecalho()}${corpo}${dialogoHtml()}${sim}</div>`;
+  root.innerHTML = `<div class="tela"><div class="faixa-azul"></div><div class="faixa-vermelha"></div>${cabecalho()}${corpo}${dialogoHtml()}</div>`;
   ligar();
   ajustar();
 }
@@ -355,37 +354,19 @@ function ligar() {
     desenhar();
   });
   $("#abrir-gaiola")?.addEventListener("click", abrirGaiola);
-  $("#abrir-sim")?.addEventListener("click", () => {
-    estado.simAberto = !estado.simAberto;
-    desenhar();
+  $("#matricula")?.addEventListener("input", (e) => {
+    estado.login.matricula = e.target.value;
   });
-  if (estado.simAberto) {
-    $("#sim-maq").value = estado.sim.maquininha;
-    $("#sim-pix").value = estado.sim.pix;
-    $("#sim-imp").value = estado.sim.impressora;
-    $("#sim-gaiola").value = estado.sim.gaiola;
-    $("#sim-vel").value = estado.sim.velocidade;
-    ["maq", "pix", "imp", "gaiola", "vel"].forEach((k) => {
-      $(`#sim-${k}`).addEventListener("change", (e) => {
-        const mapa = { maq: "maquininha", pix: "pix", imp: "impressora", gaiola: "gaiola", vel: "velocidade" };
-        estado.sim[mapa[k]] = e.target.value;
-      });
-    });
-    $("#passar")?.addEventListener("click", () => ler($("#ean").value));
-    $("#qualquer")?.addEventListener("click", async () => {
-      const p = await api("GET", "/totem/produto-qualquer");
-      await ler(p.ean);
-    });
-    $("#confirma-pix")?.addEventListener("click", confirmarPixDemo);
-    $("#ler-gaiola")?.addEventListener("click", async () => {
-      try {
-        const r = await api("POST", "/gaiola/ler", { codigo: $("#cupom-lido").value, gaiola: Number($("#num-gaiola").value) });
-        $("#gaiola-msg").textContent = r.mensagem;
-      } catch (e) {
-        $("#gaiola-msg").textContent = e.message;
-      }
-    });
-  }
+  $("#senha")?.addEventListener("input", (e) => {
+    estado.login.senha = e.target.value;
+  });
+  $("#entrar")?.addEventListener("click", entrar);
+  $("#senha")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") entrar();
+  });
+  $("#matricula")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") $("#senha")?.focus();
+  });
 }
 
 async function chamar() {
@@ -455,7 +436,7 @@ async function escolherForma(forma, tipo) {
       estado.cartao = forma;
       estado.tela = "cartao";
       desenhar();
-      setTimeout(concluirCartao, 1800 * fator());
+      await concluirCartao();
     }
   } catch (e) {
     estado.problema = { tipo: "formas", msg: e.message };
@@ -468,15 +449,11 @@ function acompanharPix() {
   pararPoll();
   const limite = Date.now() + ((estado.dados && estado.dados.pixTimeoutSegundos) || 120) * 1000 * fator();
   estado.poll = setInterval(async () => {
-    if (estado.sim.pix === "expirar" && Date.now() > limite - 110000 * fator()) {
+    if (Date.now() > limite) {
       pararPoll();
       estado.problema = { tipo: "pagamento", msg: "O Pix expirou. Tente de novo ou escolha outra forma." };
       estado.tela = "problema";
       desenhar();
-      return;
-    }
-    if (estado.dados?.modo !== "loja" && estado.sim.pix === "auto") {
-      await confirmarPixDemo();
       return;
     }
     try {
@@ -484,7 +461,7 @@ function acompanharPix() {
       if (st.status === "aprovado") {
         pararPoll();
         await concluirVenda();
-      } else if (st.status === "cancelado") {
+      } else if (st.status === "cancelado" || st.status === "recusado") {
         pararPoll();
         estado.problema = { tipo: "pagamento", msg: st.mensagem || "O pagamento não foi concluído." };
         estado.tela = "problema";
@@ -494,30 +471,16 @@ function acompanharPix() {
   }, 1500 * fator());
 }
 
-async function confirmarPixDemo() {
-  try {
-    await api("POST", "/compra/pix/demo");
-    pararPoll();
-    await concluirVenda();
-  } catch (e) {
-    estado.aviso = e.message;
-  }
-}
-
 async function concluirCartao() {
   if (estado.tela !== "cartao") return;
-  const modo = estado.sim.maquininha;
-  if (modo === "recusar" || modo === "sem-resposta") {
-    estado.problema = {
-      tipo: "pagamento",
-      msg: modo === "recusar" ? "A maquininha recusou o pagamento." : "A maquininha não respondeu.",
-    };
+  try {
+    await api("POST", "/compra/cartao", { forma: estado.cartao, parcelas: estado.parcelas, aprovado: true });
+    await concluirVenda();
+  } catch (e) {
+    estado.problema = { tipo: "pagamento", msg: e.message };
     estado.tela = "problema";
     desenhar();
-    return;
   }
-  await api("POST", "/compra/cartao", { forma: estado.cartao, parcelas: estado.parcelas, aprovado: true });
-  await concluirVenda();
 }
 
 async function concluirVenda() {
@@ -532,28 +495,27 @@ async function concluirVenda() {
 }
 
 function imprimir() {
-  if (estado.sim.impressora !== "ok") {
-    estado.problema = {
-      tipo: "impressora",
-      msg: estado.sim.impressora === "sem-papel" ? "A impressora está sem papel." : "A impressora apresentou erro.",
-    };
-    estado.tela = "problema";
-    desenhar();
-    return;
-  }
   estado.tela = "cupom";
   desenhar();
 }
 
 function abrirGaiola() {
-  if (estado.sim.gaiola !== "ok") {
-    estado.problema = { tipo: "gaiola", msg: "A porta da gaiola travou. Chame o atendente se precisar." };
-    estado.tela = "problema";
-    desenhar();
-    return;
-  }
   estado.tela = "retirar";
   desenhar();
+}
+
+async function entrar() {
+  estado.login.matricula = $("#matricula") ? $("#matricula").value : estado.login.matricula;
+  estado.login.senha = $("#senha") ? $("#senha").value : estado.login.senha;
+  try {
+    await api("POST", "/totem/login", { matricula: Number(estado.login.matricula), senha: estado.login.senha });
+    estado.login = { matricula: "", senha: "", erro: "" };
+    estado.tela = "inicio";
+    await carregar();
+  } catch (e) {
+    estado.login.erro = e.message;
+    desenhar();
+  }
 }
 
 async function voltarInicio() {
@@ -616,6 +578,7 @@ function ajustar() {
 let buffer = "";
 let ultimo = 0;
 window.addEventListener("keydown", (e) => {
+  if (estado.tela === "login") return;
   const agora = Date.now();
   if (agora - ultimo > 100) buffer = "";
   ultimo = agora;

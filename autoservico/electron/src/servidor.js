@@ -30,6 +30,9 @@ function criarServidor(totem) {
   app.post("/totem/preparar", rota(() => totem.prepararLoja()));
   app.post("/totem/carga", rota(() => totem.executarCarga(true)));
   app.post("/totem/sync", rota(() => totem.sincronizar()));
+  app.post("/totem/login", rota((req) => totem.login(req.body.matricula, req.body.senha || "")));
+  app.post("/sessao/login", rota((req) => totem.login(req.body.matricula, req.body.senha || "")));
+  app.get("/sessao", rota(() => totem.sessao()));
   app.get("/totem/produto-qualquer", rota(() => totem.produtoQualquer()));
   app.post("/totem/atendente", rota(() => {
     totem.chamados += 1;
@@ -44,7 +47,10 @@ function criarServidor(totem) {
   app.put("/compra/cpf", rota((req) => totem.cpf(req.body.cpf || "")));
   app.post("/compra/pix", rota((req) => totem.iniciarPix(req.body.forma || "pix")));
   app.get("/compra/pix", rota(() => totem.statusPix()));
-  app.post("/compra/pix/demo", rota(() => totem.confirmarPixDemo()));
+  app.post("/compra/pix/demo", rota(() => {
+    if (modoLoja(totem.cfg)) throw new ErroTotem(422, "O Pix desta compra é do Payment Hub. Aguarde a confirmação.");
+    return totem.confirmarPixDemo();
+  }));
   app.post("/compra/cartao", rota((req) =>
     totem.pagarCartao(req.body.forma, req.body.parcelas == null ? 1 : req.body.parcelas, req.body.aprovado !== false, req.body.motivo || "")
   ));
