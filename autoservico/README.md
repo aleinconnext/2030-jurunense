@@ -5,6 +5,7 @@ Delphi da loja é a ponte para o WinThor, a SEFAZ e o Payment Hub.
 
 O programa Electron em `electron/` abre em **tela cheia**. No PC de teste a tela 2 já está na vertical
 (`Tela=2` no `.ini`). O layout e o fluxo seguem `template/jurunense-autosservico-vertical.html`.
+O fundo navy preenche o monitor inteiro, na vertical e na horizontal.
 
 ```
 Totem (janela tela cheia)  →  Electron :9100  →  SQLite dados/pdv2030.db

@@ -867,10 +867,10 @@ function armarOcioso() {
 
 function ajustar() {
   const root = $("#root");
-  const w = document.body.classList.contains("horizontal") ? 1920 : 1080;
-  const h = document.body.classList.contains("horizontal") ? 1080 : 1920;
-  const s = Math.min(innerWidth / w, innerHeight / h);
-  root.style.transform = `translate(-50%, -50%) scale(${s})`;
+  if (!root) return;
+  root.style.transform = "none";
+  root.style.width = "100%";
+  root.style.height = "100%";
 }
 
 let buffer = "";

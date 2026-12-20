@@ -45,5 +45,5 @@ O autosserviço reusa essa ponte. Diferenças:
 - Modo loja: registro, carga, login, contexto, Hub e fila, iguais ao POS.
 - Payment Hub pelo servidor (o totem não guarda senha do Hub).
 - Parâmetros do WinThor na carga; menu do caixa para carga, cancelamento e logout, no padrão dos totens de autosserviço (atendente entra com senha; supervisor quando o parâmetro pede).
-- Janela em tela cheia na tela configurada (padrão: tela 2, vertical).
+- Janela em tela cheia na tela configurada (padrão: tela 2, vertical). O fundo navy e as faixas ocupam 100% da largura e da altura do monitor.
 

@@ -6,15 +6,14 @@
   --lima: #ffffff;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { height: 100%; overflow: hidden; background: #0b1236; font-family: Montserrat, Arial, sans-serif; }
-#palco { width: 100vw; height: 100vh; position: relative; overflow: hidden; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: var(--azul-profundo); font-family: Montserrat, Arial, sans-serif; }
+#palco { width: 100vw; height: 100vh; position: relative; overflow: hidden; background: var(--azul-profundo); }
 #root {
-  width: 1080px; height: 1920px;
-  position: absolute; left: 50%; top: 50%;
-  transform-origin: center center;
+  width: 100%; height: 100%;
+  position: absolute; inset: 0;
   overflow: hidden; color: #fff; background: var(--azul-profundo);
 }
-body.horizontal #root { width: 1920px; height: 1080px; }
+body.horizontal #root { width: 100%; height: 100%; }
 body.horizontal .inicio h1 { font-size: 64px; }
 body.horizontal .scan { grid-template-columns: 1fr 1fr; grid-template-rows: none; }
 body.horizontal .leitor h1 { font-size: 36px; }
@@ -58,7 +57,7 @@ main { position: relative; z-index: 2; flex: 1; display: flex; flex-direction: c
 .inicio { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; text-align: center; }
 .inicio h1 { font-size: 80px; line-height: 1.05; font-weight: 800; }
 .inicio p { font-size: 28px; opacity: .85; max-width: 720px; }
-.passos { width: 544px; display: grid; gap: 16px; text-align: left; font-size: 24px; }
+.passos { width: min(544px, 100%); display: grid; gap: 16px; text-align: left; font-size: 24px; }
 .passos li { list-style: none; background: rgba(255,255,255,.1); border-radius: 16px; padding: 22px 28px; font-weight: 600; }
 .etapas { display: flex; gap: 8px; margin-bottom: 16px; }
 .etapas span {

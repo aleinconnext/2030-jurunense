@@ -52,8 +52,10 @@ async function abrirJanela(cfg, url) {
     title: "PDV 2030 Jurunense - Autosserviço",
     webPreferences: { sandbox: true, contextIsolation: true },
   });
+  janela.setBounds({ x, y, width, height });
   if (cfg.telaCheia) {
     janela.setMenuBarVisibility(false);
+    janela.setKiosk(true);
     janela.setFullScreen(true);
   }
   await janela.loadURL(url);
