@@ -36,6 +36,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -580,6 +581,7 @@ private fun Dialogos(vm: PdvViewModel) {
             confirmButton = { TextButton(onClick = { vm.dialogo = null; d.acao() }) { Text(d.botao) } },
             dismissButton = { TextButton(onClick = { vm.dialogo = null }) { Text("Agora não") } },
         )
+        Dialogo.EscolherCarga -> EscolherCarga(vm)
         is Dialogo.Progresso -> AlertDialog(
             onDismissRequest = {},
             title = { Text(d.titulo) },
@@ -673,6 +675,64 @@ private fun Dialogos(vm: PdvViewModel) {
             }
             Row { Botao("Fechar", principal = false) { vm.dialogo = null } }
         }
+    }
+}
+
+@Composable
+private fun EscolherCarga(vm: PdvViewModel) {
+    var cliente by remember { mutableStateOf(true) }
+    var produto by remember { mutableStateOf(false) }
+    var preco by remember { mutableStateOf(false) }
+    var empregado by remember { mutableStateOf(false) }
+    var planoForma by remember { mutableStateOf(false) }
+    var fiscal by remember { mutableStateOf(false) }
+    var completa by remember { mutableStateOf(false) }
+    fun marcarCompleta(v: Boolean) {
+        completa = v
+        if (v) {
+            cliente = true; produto = true; preco = true
+            empregado = true; planoForma = true; fiscal = true
+        }
+    }
+    Folha("Carga de dados", "Escolha os grupos, como no F5 do PDV Windows. Cliente entra incremental desde a última carga; produto e preço recarregam o cadastro marcado.") {
+        LinhaCarga("Clientes", cliente) { cliente = it; if (!it) completa = false }
+        LinhaCarga("Produtos", produto) { produto = it; if (!it) completa = false }
+        LinhaCarga("Preços e estoque", preco) { preco = it; if (!it) completa = false }
+        LinhaCarga("Empregados", empregado) { empregado = it; if (!it) completa = false }
+        LinhaCarga("Planos e formas de pagamento", planoForma) { planoForma = it; if (!it) completa = false }
+        LinhaCarga("Fiscal (tributação, setor, CFO)", fiscal) { fiscal = it; if (!it) completa = false }
+        LinhaCarga("Carga completa", completa) { marcarCompleta(it) }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 8.dp)) {
+            Botao("Cancelar", principal = false) { vm.dialogo = null }
+            Botao("Atualizar") {
+                val flags = buildList {
+                    if (completa) return@buildList
+                    if (cliente) add("ATUALIZACLIENTE")
+                    if (produto) add("ATUALIZAPRODUTO")
+                    if (preco) {
+                        add("ATUALIZAPRECOREGIAO"); add("ATUALIZAPRECOEMBALAGEM"); add("ATUALIZACESTABASICA")
+                    }
+                    if (empregado) add("ATUALIZAEMPREGADO")
+                    if (planoForma) {
+                        add("ATUALIZAPLANO"); add("ATUALIZAFORMAPG")
+                        add("ATUALIZAPCCOMISSAOPLPAG"); add("ATUALIZAPCCOMISSAOUSUR")
+                    }
+                    if (fiscal) {
+                        add("ATUALIZALAYOUT"); add("ATUALIZASETOR"); add("ATUALIZATRIBUTACAO"); add("ATUALIZACFO")
+                    }
+                }
+                if (!completa && flags.isEmpty()) return@Botao
+                vm.cargaDosGrupos(completa, flags)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LinhaCarga(texto: String, marcado: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable { onChange(!marcado) }, verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = marcado, onCheckedChange = onChange)
+        Text(texto, color = Juru.Navy)
     }
 }
 

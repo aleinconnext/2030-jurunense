@@ -31,14 +31,17 @@ class Carga(private val ctx: Context, private val api: ApiPdv, private val banco
 
     data class Resumo(val linhas: Map<String, Int>, val avisos: List<String>, val pendente: Boolean)
 
-    suspend fun executar(completa: Boolean, progresso: (String) -> Unit): Resumo = withContext(Dispatchers.IO) {
+    suspend fun executar(completa: Boolean, flags: List<String> = emptyList(), progresso: (String) -> Unit): Resumo =
+        withContext(Dispatchers.IO) {
         val avisos = mutableListOf<String>()
         val linhas = linkedMapOf<String, Int>()
-        val primeira = !banco.existeTabela("PRODUTO")
 
         progresso("Perguntando ao WinThor o que mudou…")
-        val plano = api.obj("POST", "/carga/plano",
-            JSONObject().put("parametro", banco.valoresDoPos()).put("completa", completa || primeira))
+        val corpo = JSONObject().put("parametro", banco.valoresDoPos()).put("completa", completa)
+        if (flags.isNotEmpty()) corpo.put("flags", JSONArray(flags))
+        val plano = api.obj("POST", "/carga/plano", corpo)
+        val limite = plano.optInt("limiteRegistros")
+        if (limite > 0) avisos += "Teste: no máximo $limite registro(s) por tabela."
         val etapas = plano.optJSONArray("etapas") ?: JSONArray()
         for (i in 0 until etapas.length()) {
             val e = etapas.getJSONObject(i)
@@ -61,7 +64,7 @@ class Carga(private val ctx: Context, private val api: ApiPdv, private val banco
         atualizarContexto(avisos, progresso)
         banco.salvarConfig("ultimaCarga", SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.US).format(Date()))
         Resumo(linhas, avisos, plano.optBoolean("pendente"))
-    }
+        }
 
     private suspend fun copiarEtapa(e: JSONObject, progresso: (String) -> Unit): Int {
         val tabela = e.getString("tabela")

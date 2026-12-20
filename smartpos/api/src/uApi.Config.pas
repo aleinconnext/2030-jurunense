@@ -48,6 +48,7 @@ type
     FSegredo: string;
     FChaveRegistro: string;
     FConexoesOracle: Integer;
+    FLimiteRegistrosCarga: Integer;
     FTerminais: TDictionary<string, TCaixaPOS>;
     FCaixas: TDictionary<Integer, TCaixaPOS>;
     FCobrancas: TDictionary<string, string>;
@@ -87,6 +88,8 @@ type
     property Segredo: string read FSegredo;
     property ChaveRegistro: string read FChaveRegistro;
     property ConexoesOracle: Integer read FConexoesOracle;
+    { 0 = carga normal. >0 = no máximo N linhas por tabela (homologação / teste). }
+    property LimiteRegistrosCarga: Integer read FLimiteRegistrosCarga;
     property Arquivo: string read FArquivo;
     property ParametroCaixa: TStringList read FParametroCaixa;
   end;
@@ -407,6 +410,9 @@ begin
     FConexoesOracle := Ini.ReadInteger('Servidor', 'ConexoesOracle', 10);
     if FConexoesOracle < 2 then
       FConexoesOracle := 2;
+    FLimiteRegistrosCarga := Ini.ReadInteger('Carga', 'LimiteRegistros', 0);
+    if FLimiteRegistrosCarga < 0 then
+      FLimiteRegistrosCarga := 0;
     FUrlPublica := Trim(Ini.ReadString('Servidor', 'UrlPublica', ''));
     if FUrlPublica = '' then
       FUrlPublica := Format('http://127.0.0.1:%d', [FPorta]);

@@ -23,6 +23,11 @@ ChaveRegistro=
 ; Conexões Oracle no pool. Cada requisição usa uma e devolve; com todas ocupadas, espera até 60 s.
 ConexoesOracle=10
 
+[Carga]
+; 0 = carga normal (todos os registros dos flags pendentes).
+; >0 = no máximo N linhas por tabela, só para teste/homologação.
+LimiteRegistros=0
+
 [Cobrancas]
 ; CODCOB (COBRANCA / PCCOB) de cada forma de pagamento do POS
 Dinheiro=D

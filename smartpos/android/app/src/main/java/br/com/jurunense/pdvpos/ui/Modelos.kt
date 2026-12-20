@@ -135,6 +135,8 @@ data class PedidoSupervisor(val motivo: String, val continuar: (JSONObject) -> U
 sealed class Dialogo {
     data class Mensagem(val titulo: String, val texto: String) : Dialogo()
     data class Confirmar(val titulo: String, val texto: String, val botao: String, val acao: () -> Unit) : Dialogo()
+    /** Escolha dos grupos da carga, como uPDV.UI.EscolherCarga no PDV Windows. */
+    data object EscolherCarga : Dialogo()
     data class Progresso(val titulo: String, val texto: String) : Dialogo()
     data class Supervisor(val pedido: PedidoSupervisor) : Dialogo()
     data class Dinheiro(val falta: Double) : Dialogo()

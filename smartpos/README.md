@@ -77,14 +77,23 @@ menu e no bloco *Fila do servidor*.
 
 ## Carga de dados (o F5 do POS)
 
-*Carga de dados* no menu (ou a primeira carga, no login de um POS novo) chama:
+*Carga de dados* no menu (ou a primeira carga, no login de um POS novo) segue o F5 do PDV Windows: não
+recopia o cadastro inteiro só porque o POS é novo. O servidor ativa a carga do dia se
+`DATAHORAULTIMACARGA` for anterior a hoje e importa só os flags `ATUALIZA*` pendentes. No mesmo dia, se
+não houver pendência, o POS pergunta e abre a escolha de grupos (clientes, produtos, preços, empregados,
+planos/formas, fiscal ou completa), como `uPDV.UI.EscolherCarga`.
 
 1. `POST /carga/plano`: o servidor olha os flags do PCCAIXA deste caixa e as datas da última carga que o POS
-   mandou, e devolve as etapas. Os SELECTs são os mesmos do F5 (`TRepoImportacao`).
-2. `POST /carga/pagina`: páginas das tabelas (ROW_NUMBER no Oracle). Na primeira carga ou na completa, cada
-   tabela entra numa cópia e só troca no fim, então uma carga interrompida não estraga a anterior. Na
-   normal, só o que mudou (e as exclusões).
+   mandou, e devolve as etapas. Os SELECTs são os mesmos do F5 (`TRepoImportacao`). Com
+   `[Carga] LimiteRegistros` > 0 (só homologação), cada tabela devolve no máximo essa quantidade de linhas.
+   Em EMPREGADO o corte ordena primeiro o operador de caixa (CODFUNC > 0), senão o UNION devolvia só vendedor sem senha.
+2. `POST /carga/pagina`: páginas das tabelas (ROW_NUMBER no Oracle). Na carga completa de uma tabela, cada
+   uma entra numa cópia e só troca no fim, então uma carga interrompida não estraga a anterior. Na
+   incremental, só o que mudou (e as exclusões).
 3. `POST /carga/confirmar`: baixa os flags do PCCAIXA e devolve as datas novas (ULTIMAATU*).
+   Data inválida no WinThor (ano fora do `TDateTime`) vai como nula e não aborta a carga.
+   No SQLite de passagem o FireDAC lê data no formato `DateTime`: o `CURRENT_DATE` do
+   `ConfirmaAtualizacao` grava o serial (ex.: 46376) e o formato `String` estourava na confirmação.
 4. `GET /contexto`: PARAMETRO do caixa, dados do emitente, CSC, URLs da SEFAZ-PA e o certificado A1 da 535.
    O app importa o certificado no Android Keystore e apaga o .pfx e a senha logo depois.
 

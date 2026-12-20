@@ -368,7 +368,7 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
                 "Este POS ainda não tem os dados do WinThor. Toque em Configurar e leia o QR do /setup.")
             else Dialogo.Confirmar("Primeira carga",
                 "Este POS ainda não tem os dados do WinThor (produtos, preços, operadores). Fazer a carga agora? Pode levar alguns minutos.",
-                "Fazer a carga") { dialogo = null; carga(completa = true) }
+                "Fazer a carga") { dialogo = null; carga() }
             return
         }
         executar {
@@ -382,21 +382,34 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
 
     /**
      * Carga de dados (F5 do POS): o servidor roda no WinThor os mesmos SELECTs do F5 e o POS grava no SQLite.
-     * Normal: só o que mudou desde a última carga. Completa: recopia tudo.
+     * Sem flags: igual ao F5 (carga do dia se DATAHORAULTIMACARGA < hoje, senão só o que o PCCAIXA já marcou).
+     * Com flags: o operador escolheu os grupos. Completa: recopia tudo.
      */
-    fun carga(completa: Boolean = false) {
+    fun carga(completa: Boolean = false, flags: List<String> = emptyList()) {
         if (!registrado) { dialogo = Dialogo.Mensagem("Carga de dados", "Configure e registre o servidor da loja (tela Configurar, no login)."); return }
         viewModelScope.launch {
             carregando = true
             try {
-                val r = comRegistro { Carga(app, servidor, banco).executar(completa) { txt -> dialogo = Dialogo.Progresso("Carga de dados", txt) } }
+                val r = comRegistro {
+                    Carga(app, servidor, banco).executar(completa, flags) { txt ->
+                        dialogo = Dialogo.Progresso("Carga de dados", txt)
+                    }
+                }
                 ultimaCarga = banco.config("ultimaCarga") ?: ""
                 local.semServidor = false
-                val texto = r.linhas.entries.joinToString("\n") { "${it.key}: ${it.value}" } +
+                if (!completa && flags.isEmpty() && !r.pendente) {
+                    dialogo = Dialogo.Confirmar(
+                        "Carga de dados",
+                        "Não há carga pendente no WinThor. Deseja escolher o que atualizar?",
+                        "Escolher") { dialogo = Dialogo.EscolherCarga }
+                    return@launch
+                }
+                val texto = (if (r.linhas.isEmpty()) "Nenhuma tabela pendente."
+                    else r.linhas.entries.joinToString("\n") { "${it.key}: ${it.value}" }) +
                     (if (r.avisos.isEmpty()) "" else "\n\n" + r.avisos.joinToString("\n"))
-                dialogo = if (completa) Dialogo.Mensagem("Carga de dados concluída", texto)
-                else Dialogo.Confirmar("Carga de dados concluída", "$texto\n\nSe faltar algum produto, faça a carga completa (recopia tudo do WinThor).",
-                    "Carga completa") { dialogo = null; carga(completa = true) }
+                dialogo = Dialogo.Confirmar("Carga de dados concluída",
+                    "$texto\n\nPara atualizar só alguns cadastros, escolha os grupos.",
+                    "Escolher grupos") { dialogo = Dialogo.EscolherCarga }
             } catch (e: ApiErro) {
                 if (e.status == 0) local.semServidor = true
                 dialogo = Dialogo.Mensagem("Carga de dados", e.message ?: e.toString())
@@ -407,6 +420,11 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
                 offline = !registrado || local.semServidor
             }
         }
+    }
+
+    fun cargaDosGrupos(completa: Boolean, flags: List<String>) {
+        dialogo = null
+        carga(completa, flags)
     }
 
     fun sair() = executar {

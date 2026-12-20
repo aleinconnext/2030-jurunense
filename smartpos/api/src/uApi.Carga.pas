@@ -23,7 +23,7 @@ interface
 uses
   System.SysUtils, System.Classes, System.JSON, System.Generics.Collections, System.Hash, Data.DB,
   FireDAC.Stan.Param, FireDAC.Comp.Client,
-  uPDV.Tipos, uApi.Passagem;
+  uPDV.Tipos, uApi.Passagem, uApi.Config;
 
 { Hash da senha do operador que vai ao POS (login local, sem rede):
   SHA-256 hex maiúsculo de "SERIAL|matrícula|SENHA" (serial e senha em maiúsculas). }
@@ -683,6 +683,7 @@ begin
   Result := TJSONObject.Create;
   try
     Result.AddPair('pendente', TJSONBool.Create(Pendente));
+    Result.AddPair('limiteRegistros', TJSONNumber.Create(ConfigApi.LimiteRegistrosCarga));
     A := TJSONArray.Create;
     Result.AddPair('etapas', A);
     Conf := TJSONArray.Create;
@@ -782,8 +783,20 @@ begin
     raise EErroApi.Create(409, Format('A etapa %s não está pendente neste caixa. Peça o plano da carga de novo.', [Id]));
 
   Chaves := Achou.Chaves;
+  Sql := Achou.Sql;
+  { Homologação: [Carga] LimiteRegistros corta cada SELECT, para testar a carga sem copiar o cadastro inteiro.
+    EMPREGADO é UNION: sem ORDER BY o ROWNUM pegava só vendedor inativo (CODFUNC negativo, sem senha). }
+  if ConfigApi.LimiteRegistrosCarga > 0 then
+  begin
+    if SameText(Achou.Tabela, 'EMPREGADO') then
+      Sql := Format('SELECT * FROM (SELECT * FROM (%s) X_LIMITE ' +
+        'ORDER BY CASE WHEN CODFUNC > 0 THEN 0 ELSE 1 END, CODFUNC) WHERE ROWNUM <= %d',
+        [Sql, ConfigApi.LimiteRegistrosCarga])
+    else
+      Sql := Format('SELECT * FROM (%s) X_LIMITE WHERE ROWNUM <= %d', [Sql, ConfigApi.LimiteRegistrosCarga]);
+  end;
   Sql := Format('SELECT * FROM (SELECT X_Q.*, ROW_NUMBER() OVER (ORDER BY %s) X_RN FROM (%s) X_Q) ' +
-    ' WHERE X_RN > :X_DE AND X_RN <= :X_ATE ORDER BY X_RN', [Chaves, Achou.Sql]);
+    ' WHERE X_RN > :X_DE AND X_RN <= :X_ATE ORDER BY X_RN', [Chaves, Sql]);
   ColChaves := Chaves.Split([',']);
   ESenha := SameText(Achou.Tabela, 'EMPREGADO');
 

@@ -311,7 +311,9 @@ begin
   FConexoes.Local.Params.DriverID := 'SQLite';
   FConexoes.Local.Params.Database := ':memory:';
   FConexoes.Local.Params.Add('StringFormat=Unicode');
-  FConexoes.Local.Params.Add('DateTimeFormat=String');
+  { DateTime: o SQLite grava CURRENT_DATE como serial (ex.: 46376). Com String o FireDAC
+    tentava ler esse número como texto de data e estourava EConvertError na confirmação da carga. }
+  FConexoes.Local.Params.Add('DateTimeFormat=DateTime');
   FConexoes.Local.Params.Add('LockingMode=Normal');
   FConexoes.Local.TxOptions.Isolation := xiSerializible;
 end;
