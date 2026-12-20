@@ -36,6 +36,16 @@ test("carga completa nao manda flags", () => {
   assert.deepEqual(r.flags, []);
 });
 
+test("carga seletiva de um grupo manda so os flags daquele grupo", () => {
+  const r = pedidoCarga({
+    completa: false,
+    grupos: { cliente: false, produto: true, preco: false, empregado: false, planoForma: false, fiscal: false },
+  });
+  assert.equal(r.seletiva, true);
+  assert.equal(r.completa, false);
+  assert.deepEqual(r.flags, ["ATUALIZAPRODUTO"]);
+});
+
 test("carga do dia nao e seletiva", () => {
   const r = pedidoCarga({ completa: false });
   assert.equal(r.seletiva, false);

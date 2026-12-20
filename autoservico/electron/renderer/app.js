@@ -766,6 +766,25 @@ function abrirCargaSeletiva() {
   desenhar();
 }
 
+function gruposDaTela() {
+  const g = { cliente: false, produto: false, preco: false, empregado: false, planoForma: false, fiscal: false, completa: false };
+  const caixas = document.querySelectorAll("[data-grupo]");
+  if (!caixas.length) return estado.caixa.grupos || gruposPadrao();
+  caixas.forEach((el) => {
+    g[el.dataset.grupo] = !!el.checked;
+  });
+  if (g.completa) {
+    g.cliente = true;
+    g.produto = true;
+    g.preco = true;
+    g.empregado = true;
+    g.planoForma = true;
+    g.fiscal = true;
+  }
+  estado.caixa.grupos = g;
+  return g;
+}
+
 function marcarGrupo(nome, marcado) {
   const g = estado.caixa.grupos || gruposPadrao();
   g[nome] = !!marcado;
@@ -776,11 +795,16 @@ function marcarGrupo(nome, marcado) {
     g.empregado = true;
     g.planoForma = true;
     g.fiscal = true;
-  } else if (nome !== "completa" && !marcado) {
-    g.completa = false;
+    estado.caixa.grupos = g;
+    desenhar();
+    return;
   }
+  if (nome !== "completa" && !marcado) g.completa = false;
   estado.caixa.grupos = g;
-  desenhar();
+  if (nome !== "completa") {
+    const completa = document.querySelector('[data-grupo="completa"]');
+    if (completa) completa.checked = !!g.completa;
+  }
 }
 
 function nomeTabela(nome) {
@@ -805,7 +829,9 @@ function resumoCarga(r) {
   const nomes = Object.keys(linhas);
   if (!nomes.length) return "Carga concluída. Nenhuma tabela pendente.";
   const total = nomes.reduce((s, n) => s + Number(linhas[n] || 0), 0);
-  const detalhe = nomes.map((n) => `${nomeTabela(n)}: ${linhas[n]}`).join("\n");
+  const detalhe = nomes
+    .map((n) => `${n === "TABPR" ? "Preços da região (junto com produtos)" : nomeTabela(n)}: ${linhas[n]}`)
+    .join("\n");
   const limite = Number((r && r.limiteRegistros) || 0);
   const avisoLimite = limite > 0 ? `\nAtenção: a API limitou esta carga a ${limite} registros por tabela.` : "";
   if (!total) return `Carga concluída.\n${detalhe}\nNenhum registro novo desde a última carga.${avisoLimite}`;
@@ -849,7 +875,7 @@ async function fazerCarga(completa, grupos) {
 }
 
 async function atualizarCargaSeletiva() {
-  const g = estado.caixa.grupos || gruposPadrao();
+  const g = gruposDaTela();
   if (!g.completa && !g.cliente && !g.produto && !g.preco && !g.empregado && !g.planoForma && !g.fiscal) {
     estado.caixa.erro = "Marque ao menos um grupo para atualizar.";
     desenhar();
