@@ -6,7 +6,7 @@ const { ApiLoja } = require("./api-loja");
 const { AvisosHub } = require("./canal-hub");
 const certificado = require("./certificado");
 const { modoLoja, caminhoBanco, salvarLocais } = require("./config");
-const { parse: parseQr } = require("./config-qr");
+const { parse: parseQr, basesParaTentar } = require("./config-qr");
 const { ErroTotem, regra, conflito, naoEncontrado } = require("./erro");
 const { parseCupom, codigoCupom } = require("./gaiola");
 const nfce = require("./nfce");
@@ -893,20 +893,49 @@ class Totem {
     }
   }
 
+  corpoRegistro() {
+    const qr = parseQr(this.cfg.conexao);
+    if (!qr) return { serial: this.cfg.serial, chave: this.cfg.chaveRegistro };
+    return {
+      serial: this.cfg.serial,
+      chave: qr.chave,
+      numcx: qr.numCx,
+      numcxfiscal: qr.numCxFiscal,
+      codfilial: qr.codFilial,
+      url: qr.url,
+      sig: qr.sig,
+      conexao: qr.conexao,
+    };
+  }
+
+  async escolherBaseApi() {
+    const qr = parseQr(this.cfg.conexao);
+    const bases = basesParaTentar(qr ? qr.url : this.cfg.urlApi, this.cfg.urlApi);
+    let ultimo = null;
+    for (const base of bases) {
+      try {
+        const api = new ApiLoja(base);
+        await api.status(3000);
+        this.cfg.urlApi = base;
+        return api;
+      } catch (e) {
+        ultimo = e;
+      }
+    }
+    throw ultimo || new ErroTotem(503, "Sem conexão com o servidor da loja. Confira o Wi-Fi.");
+  }
+
   async prepararLojaInterno() {
-    const api = new ApiLoja(this.cfg.urlApi);
+    let api;
     try {
-      await api.status();
+      api = await this.escolherBaseApi();
       this.servidorOk = true;
     } catch (e) {
       this.servidorOk = false;
       this.avisoCarga = e.mensagem || e.message;
       throw e;
     }
-    const corpo = this.cfg.conexao
-      ? { serial: this.cfg.serial, conexao: this.cfg.conexao, chave: this.cfg.chaveRegistro }
-      : { serial: this.cfg.serial, chave: this.cfg.chaveRegistro };
-    const reg = await api.registrar(corpo);
+    const reg = await api.registrar(this.corpoRegistro());
     this.banco.salvarConfig("token", api.token);
     if (reg.caixa) {
       if (reg.caixa.numcx) this.cfg.numCx = Number(reg.caixa.numcx);

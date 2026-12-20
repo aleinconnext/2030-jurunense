@@ -34,7 +34,7 @@ Precisa do Node.js 22, do npm e da API `PDV2030Api` no ar.
 2. Copie `electron/autosservico.ini.example` para `electron/autosservico.ini`. Deixe `Conexao` vazio e informe o serial do totem.
 3. `Modo=loja`. Não use o caixa 802 se o PDV Windows estiver aberto.
 4. `cd autoservico\electron`, `npm install`, `npm run rebuild` e `npm start`.
-5. Na primeira vez o totem pede o QR do caixa. No PC da loja abra `http://IP:9000/setup`, libere o caixa e mostre o QR. Passe o QR no leitor ou cole a connection string `pdv2030://conectar?...`. O totem registra na API Delphi, grava a string no `.ini` e carrega os dados.
+5. Na primeira vez o totem pede o QR do caixa. No PC da loja abra `http://IP:9000/setup`, libere o caixa e mostre o QR. Passe o QR no leitor ou cole a connection string `pdv2030://conectar?...`. O totem registra na API Delphi com a URL assinada do QR. Se esse IP não responder neste PC, usa `127.0.0.1` na mesma porta, grava a string no `.ini` e carrega os dados.
 
 O totem registra, carrega e mostra a abertura do caixa. Depois do login, o cliente compra e paga o Pix
 do Hub. A compra só fecha quando o Hub confirma (`aprovado`), pelo WebSocket ou pelo GET de status.

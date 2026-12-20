@@ -1,6 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { parse } = require("../src/config-qr");
+const { parse, basesParaTentar } = require("../src/config-qr");
 
 test("le a connection string do QR", () => {
   const q = parse(
@@ -27,4 +27,19 @@ test("le o formato antigo e o JSON", () => {
 test("recusa texto que nao e QR de configuracao", () => {
   assert.equal(parse("codigo-de-barras-qualquer"), null);
   assert.equal(parse("PDV2030|2|http://x|1|1|8||sig"), null);
+});
+
+test("tira quebra de linha da connection string colada", () => {
+  const q = parse(
+    "pdv2030://conectar?\r\nurl=http%3A%2F%2F10.1.119.21%3A9000&numcx=801\n&numcxfiscal=801&codfilial=8&chave=&sig=abc123def4567890\n"
+  );
+  assert.ok(q);
+  assert.equal(q.conexao.includes("\n"), false);
+  assert.equal(q.sig, "abc123def4567890");
+  assert.equal(q.url, "http://10.1.119.21:9000");
+});
+
+test("tenta localhost se o IP do QR nao for o desta maquina", () => {
+  const bases = basesParaTentar("http://192.168.15.11:9000", "http://127.0.0.1:9000");
+  assert.deepEqual(bases, ["http://192.168.15.11:9000", "http://127.0.0.1:9000"]);
 });

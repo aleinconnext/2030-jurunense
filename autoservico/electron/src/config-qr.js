@@ -10,6 +10,30 @@ function limpar(texto) {
     .trim();
 }
 
+/** Tira quebra de linha e espaço da connection string colada ou lida pelo scanner. */
+function limparConexao(texto) {
+  const t = limpar(texto);
+  if (!t || t.startsWith("{")) return t;
+  return t.replace(/\s+/g, "");
+}
+
+function basesParaTentar(urlQr, urlIni) {
+  const lista = [];
+  const add = (u) => {
+    const base = String(u || "").replace(/\/+$/, "");
+    if (base && !lista.includes(base)) lista.push(base);
+  };
+  add(urlQr);
+  try {
+    const u = new URL(urlQr);
+    if (u.hostname !== "127.0.0.1" && u.hostname !== "localhost") {
+      add(`${u.protocol}//127.0.0.1${u.port ? `:${u.port}` : ""}`);
+    }
+  } catch (_) {}
+  add(urlIni);
+  return lista;
+}
+
 function queryCampo(query, nome) {
   for (const par of String(query || "").split("&")) {
     const i = par.indexOf("=");
@@ -52,7 +76,7 @@ function parseConexao(texto) {
   const filial = queryCampo(query, "codfilial");
   const sig = queryCampo(query, "sig");
   if (!url || numCx <= 0 || numCxFiscal <= 0 || !filial || !sig) return null;
-  return montar(url, numCx, numCxFiscal, filial, queryCampo(query, "chave"), sig, t);
+  return montar(url, numCx, numCxFiscal, filial, queryCampo(query, "chave"), sig, limparConexao(texto));
 }
 
 function parseJson(texto) {
@@ -77,12 +101,12 @@ function parsePipe(texto) {
 }
 
 function parse(texto) {
-  const t = limpar(texto);
+  const t = limparConexao(texto);
   if (!t) return null;
   const conexao = parseConexao(t);
   if (conexao) return conexao;
-  if (t.startsWith("{")) return parseJson(t);
+  if (t.startsWith("{")) return parseJson(limpar(texto));
   return parsePipe(t);
 }
 
-module.exports = { parse, limpar };
+module.exports = { parse, limpar, limparConexao, basesParaTentar };

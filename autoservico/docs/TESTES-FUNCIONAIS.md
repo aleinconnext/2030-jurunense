@@ -21,7 +21,7 @@ connection string do QR.
 |---|---|---|
 | 1 | `GET http://IP:9000/status` | API do SmartPOS no ar. |
 | 2 | `npm start` com `Modo=loja` e `Conexao` vazio | Tela **Configurar o caixa**. Sem painel de simulador. |
-| 2a | Ler ou colar o QR de `/setup` | Registra na API, grava a connection string e segue para a carga. |
+| 2a | Ler ou colar o QR de `/setup` | Aceita a connection string com quebra de linha, registra na API (localhost se o IP do QR não responder) e segue para a carga. |
 | 3 | Esperar a carga | Matrícula e senha habilitadas. Abertura do caixa. |
 | 4 | Login com operador da carga | Tela “Compre rápido, sem fila.” |
 | 5 | Senha errada | “Senha inválida.” |

@@ -6,8 +6,8 @@ class ApiLoja {
     this.token = "";
   }
 
-  async status() {
-    return this.chamar("GET", "/status", null, false);
+  async status(tempoMs) {
+    return this.chamar("GET", "/status", null, tempoMs || false);
   }
 
   async registrar(corpo) {
@@ -51,7 +51,7 @@ class ApiLoja {
   async chamar(metodo, caminho, corpo, lento) {
     const url = `${this.base}${caminho}`;
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), lento === true ? 1800000 : lento === "hub" ? 60000 : 20000);
+    const timer = setTimeout(() => ctrl.abort(), typeof lento === "number" ? lento : lento === true ? 1800000 : lento === "hub" ? 60000 : 20000);
     const headers = { Accept: "application/json" };
     if (this.token) headers.Authorization = `Bearer ${this.token}`;
     if (corpo != null) headers["Content-Type"] = "application/json";

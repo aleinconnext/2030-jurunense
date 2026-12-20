@@ -22,7 +22,7 @@ Pronto quando `npm test` passa nos casos de produto e estoque.
 
 1. Copiar `autosservico.ini.example` para `autosservico.ini`.
 2. `Modo=loja` e serial do totem. O caixa vem do QR; não use 802 se o PDV Windows estiver aberto.
-3. Subir `PDV2030Api`. Na primeira vez o totem lê o QR de `/setup` (connection string `pdv2030://conectar?...`) e registra com essa string, como o Android.
+3. Subir `PDV2030Api`. Na primeira vez o totem lê o QR de `/setup` (connection string `pdv2030://conectar?...`) e registra com essa string, como o Android. A URL assinada segue no corpo; se o IP do QR não responder neste PC, o totem usa `127.0.0.1` na mesma porta.
 4. Carga (`POST /totem/preparar` na subida), depois do registro pelo QR.
 5. Login: matrícula e senha do 2030, conferidas no EMPREGADO da carga (hash de `serial|codfunc|SENHA`).
 6. Pix e carteira digital chamam `POST /pix/cobrancas`; a API acompanha o Hub e avisa no WebSocket `/ws`.
