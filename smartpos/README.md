@@ -87,6 +87,7 @@ planos/formas, fiscal ou completa), como `uPDV.UI.EscolherCarga`.
    mandou, e devolve as etapas. Os SELECTs são os mesmos do F5 (`TRepoImportacao`). Com
    `[Carga] LimiteRegistros` > 0 (só homologação), cada tabela devolve no máximo essa quantidade de linhas.
    Em EMPREGADO o corte ordena primeiro o operador de caixa (CODFUNC > 0), senão o UNION devolvia só vendedor sem senha.
+   Produto, preço, estoque e embalagem ficam nos mesmos códigos vendáveis. Formas, planos e tributação vão inteiros, para o PIX e o cartão existirem no caixa.
 2. `POST /carga/pagina`: páginas das tabelas (ROW_NUMBER no Oracle). Na carga completa de uma tabela, cada
    uma entra numa cópia e só troca no fim, então uma carga interrompida não estraga a anterior. Na
    incremental, só o que mudou (e as exclusões).

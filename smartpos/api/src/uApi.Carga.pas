@@ -112,7 +112,7 @@ const
     '  FROM PCTRIBUT';
   SQL_ORA_PRODUTO =
     'SELECT PCPRODUT.CODPROD, PCPRODUT.CODEPTO, PCPRODUT.CODEPTO CODEPTO2, PCPRODUT.CODSEC CODSEC2, ' +
-    '       PCPRODUT.NBM, PCPRODUT.CODNCMEX, NVL(PCPRODUT.UNIDADETRIB, PCPRODUT.UNIDADE) UNIDADETRIB, ' +
+    '       PCPRODUT.NBM, PCPRODUT.CODCEST, PCPRODUT.CODNCMEX, NVL(PCPRODUT.UNIDADETRIB, PCPRODUT.UNIDADE) UNIDADETRIB, ' +
     '       DECODE(NVL(PCPRODUT.FATORCONVTRIB, 0), 0, 1, PCPRODUT.FATORCONVTRIB) FATORCONVTRIB, ' +
     '       NVL(PCPRODUT.PERPIS, 0) PERPIS, NVL(PCPRODUT.PERCOFINS, 0) PERCOFINS, NVL(PCPRODUT.DV, 0) DV, ' +
     '       PCPRODUT.DIRFOTOPROD, PCPRODUT.DESCRICAO, PCPRODUT.TIPOESTOQUE, PCPRODUT.TIPOMERC, ' +
@@ -785,12 +785,32 @@ begin
   Chaves := Achou.Chaves;
   Sql := Achou.Sql;
   { Homologação: [Carga] LimiteRegistros corta cada SELECT, para testar a carga sem copiar o cadastro inteiro.
-    EMPREGADO é UNION: sem ORDER BY o ROWNUM pegava só vendedor inativo (CODFUNC negativo, sem senha). }
+    EMPREGADO é UNION: sem ORDER BY o ROWNUM pegava só vendedor inativo (CODFUNC negativo, sem senha).
+    Produto, preço, estoque e embalagem usam os mesmos CODPROD vendáveis; senão o corte independente
+    deixava o caixa sem item para bipar. COBRANCA, PLANOPAGTO e TRIBUTACAO são pequenas e vão inteiras. }
   if ConfigApi.LimiteRegistrosCarga > 0 then
   begin
     if SameText(Achou.Tabela, 'EMPREGADO') then
       Sql := Format('SELECT * FROM (SELECT * FROM (%s) X_LIMITE ' +
         'ORDER BY CASE WHEN CODFUNC > 0 THEN 0 ELSE 1 END, CODFUNC) WHERE ROWNUM <= %d',
+        [Sql, ConfigApi.LimiteRegistrosCarga])
+    else if SameText(Achou.Tabela, 'CLIENTE') then
+      Sql := Format('SELECT * FROM (SELECT * FROM (%s) X_LIMITE ' +
+        'ORDER BY CASE WHEN CODCLI IN (1, 2, 3) THEN 0 ELSE 1 END, CODCLI) WHERE ROWNUM <= %d',
+        [Sql, ConfigApi.LimiteRegistrosCarga])
+    else if SameText(Achou.Tabela, 'COBRANCA') or SameText(Achou.Tabela, 'PLANOPAGTO') or
+            SameText(Achou.Tabela, 'TRIBUTACAO') then
+      { sem corte: o POS precisa das formas, dos planos e da tributação para vender }
+    else if SameText(Achou.Tabela, 'PRODUTO') or SameText(Achou.Tabela, 'TABPR') or
+            SameText(Achou.Tabela, 'ESTOQUE') or SameText(Achou.Tabela, 'EMBALAGEM') or
+            SameText(Achou.Tabela, 'PCTABTRIB') then
+      Sql := Format(
+        'SELECT * FROM (%s) X_LIMITE WHERE CODPROD IN (' +
+        'SELECT CODPROD FROM (SELECT P.CODPROD FROM PCPRODUT P, PCEST E, PCTABPR T, PCFILIAL F ' +
+        'WHERE E.CODPROD = P.CODPROD AND E.CODFILIAL = :CODFILIAL AND F.CODIGO = :CODFILIAL ' +
+        'AND T.CODPROD = P.CODPROD AND T.NUMREGIAO = F.NUMREGIAO AND T.CODST IS NOT NULL ' +
+        'AND NVL(T.PVENDA, 0) > 0 AND NVL(T.EXCLUIDO, ''N'') <> ''S'' AND P.DTEXCLUSAO IS NULL ' +
+        'AND NVL(P.CODAUXILIAR, 0) > 0 ORDER BY P.CODPROD) WHERE ROWNUM <= %d)',
         [Sql, ConfigApi.LimiteRegistrosCarga])
     else
       Sql := Format('SELECT * FROM (%s) X_LIMITE WHERE ROWNUM <= %d', [Sql, ConfigApi.LimiteRegistrosCarga]);
