@@ -2,6 +2,7 @@
 <resources>
     <style name="Tema.Pdv" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:statusBarColor">#131D52</item>
-        <item name="android:windowBackground">#F4F6FB</item>
+        <item name="android:navigationBarColor">#131D52</item>
+        <item name="android:windowBackground">#131D52</item>
     </style>
 </resources>

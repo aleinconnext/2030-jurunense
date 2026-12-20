@@ -154,7 +154,9 @@ e `PDV2030Api.vinculos.json`.
 
 ### App Android (`smartpos/android`)
 
-Abra a pasta `smartpos/android` no Android Studio. Duas variantes:
+Abra a pasta `smartpos/android` no Android Studio. O visual segue o autosserviço Electron
+(`autoservico/electron/renderer/app.css`): fundo navy, faixas azul e vermelha, fonte Montserrat,
+botão branco, cartão branco e etapas em pílula. Duas variantes:
 
 - **simuladoDebug:** emulador, celular ou Sunmi sem o app Pagamento da Getnet. Venda, carga, NFC-e, PIX e
   sincronização usam a API da loja e o SQLite `pdv2030.db`. No Sunmi (serviço `woyou.aidlservice.jiuiv5`)

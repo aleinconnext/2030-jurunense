@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
         // Ícones claros na status bar, sobre a barra azul do app.
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.light(android.graphics.Color.WHITE, android.graphics.Color.BLACK),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.parseColor("#131D52")),
         )
         fabricaVm = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
