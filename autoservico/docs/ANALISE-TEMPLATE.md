@@ -36,7 +36,7 @@ O autosserviço reusa essa ponte. Diferenças:
 | Login, sangria, venda assistida | Fora da tela do cliente |
 | Cartão Getnet no Android | Maquininha do totem (simulada até o pinpad) |
 | Sem gaiola | Retirada na gaiola com cupom de uso único |
-| App Kotlin | Hosting Rust + tela no navegador em tela cheia |
+| App Kotlin | Executável Rust em tela cheia, SQLite pdv2030.db |
 
 ## O que o hosting em Rust cobre
 

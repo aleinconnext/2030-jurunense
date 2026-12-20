@@ -24,6 +24,8 @@ pub struct ConfigTotem {
     pub ocioso_segundos: u64,
     pub aviso_segundos: u64,
     pub pix_timeout_segundos: u64,
+    pub tela: u8,
+    pub tela_cheia: bool,
     pub pasta: PathBuf,
 }
 
@@ -48,6 +50,8 @@ impl Default for ConfigTotem {
             ocioso_segundos: 60,
             aviso_segundos: 15,
             pix_timeout_segundos: 120,
+            tela: 2,
+            tela_cheia: true,
             pasta: PathBuf::from("."),
         }
     }
@@ -59,7 +63,12 @@ impl ConfigTotem {
     }
 
     pub fn caminho_banco(&self) -> PathBuf {
-        self.pasta.join("dados").join("autosservico.db")
+        let novo = self.pasta.join("dados").join("pdv2030.db");
+        let antigo = self.pasta.join("dados").join("autosservico.db");
+        if !novo.exists() && antigo.exists() {
+            let _ = std::fs::copy(&antigo, &novo);
+        }
+        novo
     }
 
     pub fn caminho_www(&self) -> PathBuf {
@@ -95,6 +104,11 @@ pub fn carregar(pasta: &Path) -> ConfigTotem {
     cfg.ocioso_segundos = ler_u64(&mapa, "Totem", "OciosoSegundos", cfg.ocioso_segundos);
     cfg.aviso_segundos = ler_u64(&mapa, "Totem", "AvisoSegundos", cfg.aviso_segundos);
     cfg.pix_timeout_segundos = ler_u64(&mapa, "Totem", "PixTimeoutSegundos", cfg.pix_timeout_segundos);
+    cfg.tela = ler_u16(&mapa, "Totem", "Tela", cfg.tela as u16) as u8;
+    cfg.tela_cheia = !matches!(
+        ler(&mapa, "Totem", "TelaCheia", "S").to_uppercase().as_str(),
+        "N" | "NAO" | "0" | "FALSE"
+    );
     cfg
 }
 

@@ -24,6 +24,13 @@ uuid = { version = "1", features = ["v4"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 thiserror = "2"
+tao = "0.30"
+wry = "0.47"
+tokio-tungstenite = { version = "0.26", features = ["rustls-tls-webpki-roots"] }
+futures-util = "0.3"
+rsa = { version = "0.9", features = ["sha1"] }
+p12 = "0.6"
+pkcs8 = "0.10"
 
 [dev-dependencies]
 http-body-util = "0.1"

@@ -83,7 +83,6 @@ impl ApiLoja {
         self.chamar("GET", &format!("/pix/cobrancas/{transacao}"), None, false).await
     }
 
-    #[allow(dead_code)]
     pub async fn autorizar_nfce(&self, xml: &str, parametro: Value, cod_func: i64) -> Resultado<Value> {
         self.chamar(
             "POST",

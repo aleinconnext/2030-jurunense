@@ -1,7 +1,7 @@
 ; Copie para autosservico.ini (não versionar). Sem este arquivo o totem sobe em modo demonstração.
 
 [Servidor]
-; Porta do hosting do totem (navegador em tela cheia: http://127.0.0.1:9100)
+; Porta interna do totem (a janela em tela cheia abre esta porta sozinha)
 Porta=9100
 ; demo = catálogo local e Pix simulado; loja = carga e Payment Hub pela API do SmartPOS
 Modo=demo
@@ -33,3 +33,7 @@ OciosoSegundos=60
 AvisoSegundos=15
 ; Tempo de validade do Pix do Hub (segundos)
 PixTimeoutSegundos=120
+; Monitor do totem (1 = primeira tela, 2 = segunda). No PC de teste a tela 2 está na vertical.
+Tela=2
+; S = janela em tela cheia, sem borda
+TelaCheia=S

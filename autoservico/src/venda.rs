@@ -22,6 +22,13 @@ pub struct Produto {
     pub proibida_venda: bool,
     pub saldo: f64,
     pub grupo: String,
+    pub ncm: String,
+    pub per_pis: f64,
+    pub per_cofins: f64,
+    pub per_icm: f64,
+    pub sit_tribut: String,
+    pub cod_fiscal: i64,
+    pub perc_tributos: f64,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

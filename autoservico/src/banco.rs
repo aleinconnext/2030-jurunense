@@ -71,6 +71,11 @@ impl Banco {
             CREATE TABLE IF NOT EXISTS CRECEBER (
                 NUMNOTA INTEGER, CODCOB TEXT, VALOR REAL, NSUTEF TEXT, NUMTRANSPAGDIGITAL TEXT, NSUPAGDIGITAL TEXT
             );
+            CREATE TABLE IF NOT EXISTS PCDETALHECUPOM (
+                CODFILIAL TEXT, NUMCAIXA INTEGER, NUMCAIXAFISCAL INTEGER, COO INTEGER, CCF INTEGER,
+                GNF INTEGER, CODCOB TEXT, VALORPAGO REAL, INDICADORESTORNO TEXT, VALORESTORNO REAL,
+                TIPO TEXT, DATA TEXT, IMPORTADO TEXT, CODBANCO INTEGER, CODFUNC INTEGER
+            );
             CREATE TABLE IF NOT EXISTS CUPOM_GAIOLA (
                 CODIGO TEXT PRIMARY KEY, NUMNOTA INTEGER, GAIOLA INTEGER, TOKEN TEXT,
                 USADO TEXT DEFAULT 'N', CRIADO TEXT
@@ -253,7 +258,43 @@ impl Banco {
                 barra,
             )?;
         }
+        if let Some(prod) = p.as_mut() {
+            self.completar_tributacao(prod, cfg)?;
+        }
         Ok(p)
+    }
+
+    fn completar_tributacao(&self, p: &mut Produto, cfg: &ConfigTotem) -> Resultado<()> {
+        if self.tem_coluna("PRODUTO", "NBM")? {
+            let _ = self.conn.query_row(
+                "SELECT NBM, PERPIS, PERCOFINS FROM PRODUTO WHERE CODPROD=?1",
+                [p.codprod],
+                |r| {
+                    p.ncm = texto_coluna(r, 0);
+                    p.per_pis = numero_coluna(r, 1);
+                    p.per_cofins = numero_coluna(r, 2);
+                    Ok(())
+                },
+            );
+        }
+        if self.existe_tabela("TABPR")? && self.existe_tabela("TRIBUTACAO")? {
+            let _ = self.conn.query_row(
+                "SELECT TRIBUTACAO.SITTRIBUT, TRIBUTACAO.ALIQICMS, TRIBUTACAO.CODFISCALEST, TRIBUTACAO.PERCTRIBUTOS
+                 FROM TABPR JOIN TRIBUTACAO ON TABPR.CODST = TRIBUTACAO.CODTRIBUT
+                 WHERE TABPR.CODPROD=?1 AND TABPR.NUMREGIAO=?2",
+                params![p.codprod, cfg.num_regiao],
+                |r| {
+                    let sit = texto_coluna(r, 0);
+                    p.sit_tribut = if sit.is_empty() { "00".into() } else { sit };
+                    p.per_icm = numero_coluna(r, 1);
+                    let cfop = numero_coluna(r, 2) as i64;
+                    p.cod_fiscal = if cfop <= 0 { 5102 } else { cfop };
+                    p.perc_tributos = numero_coluna(r, 3);
+                    Ok(())
+                },
+            );
+        }
+        Ok(())
     }
 
     fn consultar_produto(&self, sql: &str, cfg: &ConfigTotem, codigo: &str) -> Resultado<Option<Produto>> {
@@ -280,6 +321,13 @@ impl Banco {
                     proibida_venda: texto_coluna(r, 9).eq_ignore_ascii_case("S"),
                     saldo: r.get::<_, Option<f64>>(10)?.unwrap_or(0.0),
                     grupo: texto_coluna(r, 11),
+                    ncm: String::new(),
+                    per_pis: 0.0,
+                    per_cofins: 0.0,
+                    per_icm: 0.0,
+                    sit_tribut: "00".into(),
+                    cod_fiscal: 5102,
+                    perc_tributos: 0.0,
                 })
             })
             .optional()?;
@@ -408,6 +456,15 @@ impl Banco {
         Ok(self
             .conn
             .query_row("SELECT COUNT(*) FROM _EVENTOS WHERE ESTADO <> 'OK'", [], |r| r.get(0))?)
+    }
+}
+
+fn numero_coluna(r: &rusqlite::Row<'_>, i: usize) -> f64 {
+    match r.get_ref(i) {
+        Ok(rusqlite::types::ValueRef::Integer(n)) => n as f64,
+        Ok(rusqlite::types::ValueRef::Real(f)) => f,
+        Ok(rusqlite::types::ValueRef::Text(t)) => String::from_utf8_lossy(t).parse().unwrap_or(0.0),
+        _ => 0.0,
     }
 }
 

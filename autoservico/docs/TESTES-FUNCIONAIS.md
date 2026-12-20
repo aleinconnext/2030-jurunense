@@ -17,7 +17,7 @@ e cupom de uso único.
 
 | # | Ação | Resultado esperado |
 |---|---|---|
-| 1 | Abrir `http://127.0.0.1:9100` | Tela “Compre rápido, sem fila.” Logo Jurunense, Letra maior, Chamar atendente. |
+| 1 | `cargo run` (executável em tela cheia na tela 2) | Tela “Compre rápido, sem fila.” Logo Jurunense, Letra maior, Chamar atendente. Vertical. |
 | 2 | Toque para começar | Etapas Escanear → Pagar → Cupom → Retirar. Carrinho vazio. Finalizar desabilitado. |
 | 3 | Simulador → Passar um produto qualquer | Item no carrinho, “Item adicionado”, total maior que zero. |
 | 4 | Bipar EAN `789100010100` | “Água de coco Bom Dia 500 ml” entra (ou soma quantidade). |
@@ -25,7 +25,8 @@ e cupom de uso único.
 | 6 | Mais / menos / remover | Quantidade e total acompanham. Remover zera o item. |
 | 7 | Pedir além do estoque | “Só temos N unidade(s) deste produto.” |
 | 8 | Cancelar compra → Sim, cancelar | Volta ao início, carrinho limpo. |
-| 9 | Finalizar → Pix (demo, confirma sozinho) | QR na tela, depois cupom e GAIOLA. |
+| 9 | Finalizar → CPF opcional → Pix (demo, confirma sozinho) | QR na tela, depois cupom e GAIOLA. |
+| 9b | Modo loja | Sem o painel do simulador. Carga, abertura e fila no SQLite `pdv2030.db`. |
 | 10 | Simulador Pix = Eu confirmo | QR espera; **Confirmar Pix agora** fecha. |
 | 11 | Simulador Pix = Expira | “O pagamento não foi concluído.” Tentar de novo / outra forma. |
 | 12 | Cartão de débito, maquininha Aprova | “Siga as instruções da maquininha”, depois cupom. |

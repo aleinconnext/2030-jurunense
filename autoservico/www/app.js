@@ -131,10 +131,20 @@ function telaScan() {
 
 function telaPagar() {
   const formas = (estado.dados && estado.dados.formas) || [];
+  const cpf = estado.compra.cpf || "";
   return `${etapas("pagar")}<main class="pagar">
     <button class="btn-sec" id="voltar-scan" style="align-self:flex-start">Voltar</button>
     <h1>Como você quer pagar?</h1>
     <p>Total: ${dinheiro(estado.compra.total)}</p>
+    <div class="cpf-nota">
+      <label for="cpf">CPF na nota (opcional)</label>
+      <div class="linha-cpf">
+        <input id="cpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" value="${cpf}" />
+        <button class="btn-sec" id="gravar-cpf">Informar</button>
+        <button class="btn-sec" id="sem-cpf">Não informar</button>
+      </div>
+      ${estado.aviso ? `<p class="aviso">${estado.aviso}</p>` : ""}
+    </div>
     <div class="formas">
       ${formas.map((f) => `<button data-forma="${f.id}" data-tipo="${f.tipo}">${f.rotulo}</button>`).join("")}
     </div>
@@ -263,7 +273,8 @@ function desenhar() {
   else if (estado.tela === "retirar") corpo = telaRetirar();
   else if (estado.tela === "obrigado") corpo = telaObrigado();
   else if (estado.tela === "problema") corpo = telaProblema();
-  root.innerHTML = `<div class="tela"><div class="faixa-azul"></div><div class="faixa-vermelha"></div>${cabecalho()}${corpo}${dialogoHtml()}${simulador()}</div>`;
+  const sim = estado.dados?.modo === "loja" ? "" : simulador();
+  root.innerHTML = `<div class="tela"><div class="faixa-azul"></div><div class="faixa-vermelha"></div>${cabecalho()}${corpo}${dialogoHtml()}${sim}</div>`;
   ligar();
   ajustar();
 }
@@ -302,6 +313,20 @@ function ligar() {
   $("#sim-cancela")?.addEventListener("click", voltarInicio);
   $("#voltar-scan")?.addEventListener("click", () => {
     estado.tela = "compras";
+    desenhar();
+  });
+  $("#gravar-cpf")?.addEventListener("click", async () => {
+    try {
+      estado.compra = await api("PUT", "/compra/cpf", { cpf: $("#cpf").value });
+      estado.aviso = estado.compra.cpf ? "CPF informado na nota." : "";
+    } catch (e) {
+      estado.aviso = e.message;
+    }
+    desenhar();
+  });
+  $("#sem-cpf")?.addEventListener("click", async () => {
+    estado.compra = await api("PUT", "/compra/cpf", { cpf: "" });
+    estado.aviso = "";
     desenhar();
   });
   document.querySelectorAll("[data-forma]").forEach((b) => b.addEventListener("click", () => escolherForma(b.dataset.forma, b.dataset.tipo)));

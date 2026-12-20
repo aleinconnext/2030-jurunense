@@ -1,10 +1,13 @@
 use crate::api_loja::ApiLoja;
 use crate::banco::Banco;
+use crate::canal_hub::AvisosHub;
 use crate::catalogo;
+use crate::certificado::CertificadoA1;
 use crate::config::ConfigTotem;
 use crate::erro::{ErroTotem, Resultado};
 use crate::gaiola::{self, codigo_cupom};
 use crate::nfce;
+use crate::nfce_xml::{self, ConfigNfce, Emitente};
 use crate::venda::{arred, cpf_valido, Compra, Item, Pagamento};
 use base64::Engine;
 use chrono::Local;
@@ -14,6 +17,19 @@ use sha2::{Digest, Sha256};
 use std::sync::Arc;
 use tokio::sync::Mutex;
 use uuid::Uuid;
+
+const COLUNAS_DO_POS: &[&str] = &[
+    "PROXNUMAUX",
+    "PROXNUMCOO",
+    "ULTIMAATUCLI",
+    "ULTIMAATUPROD",
+    "ULTIMAATUPRECO",
+    "DATAHORAULTIMACARGA",
+    "DATAHORA_PRIMEIRODOCUMENTO_ECF",
+    "CODFUNC",
+    "DTINICIO",
+    "DTFIM",
+];
 
 pub struct Totem {
     pub cfg: ConfigTotem,
@@ -28,6 +44,9 @@ pub struct Totem {
     pub servidor_ok: bool,
     pub carga_ok: bool,
     pub aviso_carga: String,
+    pub cert: Option<CertificadoA1>,
+    pub hub: AvisosHub,
+    pub token_hub: Arc<std::sync::Mutex<String>>,
 }
 
 pub type Estado = Arc<Mutex<Totem>>;
@@ -38,9 +57,14 @@ impl Totem {
         if !cfg.modo_loja() {
             catalogo::garantir_demo(&banco, &cfg)?;
         }
+        let hub = AvisosHub::novo();
+        let token_hub = Arc::new(std::sync::Mutex::new(String::new()));
         if let Some(tok) = banco.config("token")? {
             let mut api = ApiLoja::nova(&cfg.url_api);
-            api.token = tok;
+            api.token = tok.clone();
+            if let Ok(mut t) = token_hub.lock() {
+                *t = tok;
+            }
             return Ok(Self {
                 cfg,
                 banco,
@@ -54,6 +78,9 @@ impl Totem {
                 servidor_ok: false,
                 carga_ok: false,
                 aviso_carga: String::new(),
+                cert: None,
+                hub,
+                token_hub,
             });
         }
         Ok(Self {
@@ -69,6 +96,9 @@ impl Totem {
             servidor_ok: false,
             carga_ok: false,
             aviso_carga: String::new(),
+            cert: None,
+            hub,
+            token_hub,
         })
     }
 
@@ -259,8 +289,16 @@ impl Totem {
                 .carteira_pix()?
                 .map(|c| c.1)
                 .unwrap_or_else(|| "pix".into());
-            let r = api.criar_pix(falta, self.cfg.cod_func, &carteira).await?;
+            let r = match api.criar_pix(falta, self.cfg.cod_func, &carteira).await {
+                Err(e) if e.status == 401 => {
+                    self.reregistrar().await?;
+                    let api = self.api.as_ref().ok_or_else(|| ErroTotem::regra("Servidor da loja não configurado."))?;
+                    api.criar_pix(falta, self.cfg.cod_func, &carteira).await?
+                }
+                outro => outro?,
+            };
             self.pix_transacao = r["transacao"].as_str().unwrap_or("").to_string();
+            self.hub.acompanhar(&self.pix_transacao, forma).await;
             self.pix_demo = false;
             let png = r["qrcodePngBase64"].as_str().unwrap_or("").to_string();
             return Ok(json!({
@@ -291,12 +329,33 @@ impl Totem {
         if self.pix_demo {
             return Ok(json!({ "status": "aguardando", "transacao": self.pix_transacao, "demo": true }));
         }
+        if let Some(aviso) = self.hub.aviso(&self.pix_transacao).await {
+            if aviso["status"] == "aprovado" {
+                self.aplicar_pix_aprovado(&aviso)?;
+                self.hub.parar().await;
+                return Ok(aviso);
+            }
+            if aviso["status"] == "cancelado" || aviso["status"] == "recusado" {
+                self.pix_transacao.clear();
+                self.hub.parar().await;
+                return Ok(aviso);
+            }
+        }
         let api = self.api.as_ref().ok_or_else(|| ErroTotem::regra("Servidor da loja não configurado."))?;
-        let st = api.status_pix(&self.pix_transacao).await?;
+        let st = match api.status_pix(&self.pix_transacao).await {
+            Err(e) if e.status == 401 => {
+                self.reregistrar().await?;
+                let api = self.api.as_ref().ok_or_else(|| ErroTotem::regra("Servidor da loja não configurado."))?;
+                api.status_pix(&self.pix_transacao).await?
+            }
+            outro => outro?,
+        };
         if st["status"] == "aprovado" {
             self.aplicar_pix_aprovado(&st)?;
+            self.hub.parar().await;
         } else if st["status"] == "cancelado" {
             self.pix_transacao.clear();
+            self.hub.parar().await;
         }
         Ok(st)
     }
@@ -375,32 +434,12 @@ impl Totem {
         let agora = Local::now();
         let token = Uuid::new_v4().simple().to_string()[..8].to_uppercase();
         let cupom = codigo_cupom(&self.cfg.cod_filial, numero, &token);
-        let chave = nfce::montar_chave(
-            15,
-            &agora.format("%y%m").to_string(),
-            "00000000000000",
-            self.cfg.num_cx_fiscal,
-            numero,
-            "9",
-            (numero % 99_999_998) + 1,
-        );
-        let digest = hex::encode(Sha256::digest(cupom.as_bytes()));
-        let qr_nfce = nfce::url_qr(
-            "https://www.sefa.pa.gov.br/nfce/consulta",
-            &chave,
-            "2",
-            "1",
-            "DEMO",
-            &agora.format("%d").to_string(),
-            self.compra.total(),
-            &digest,
-            15,
-        );
+        let fiscal = self.emitir_nfce(numero, agora).await?;
 
         let tx = self.banco.conn.unchecked_transaction()?;
         tx.execute(
-            "INSERT INTO NFSAID (NUMNOTA, SERIE, CODFILIAL, NUMCX, DTSAIDA, CODCLI, CODVEND, CODFUNC, CODCOB, VLTOTAL, CHAVENFCE, QRCODENFCE, SITUACAONFCE, TIPOEMISSAO)
-             VALUES (?1, ?2, ?3, ?4, ?5, 1, 1, ?6, ?7, ?8, ?9, ?10, 'CONT', '9')",
+            "INSERT INTO NFSAID (NUMNOTA, SERIE, CODFILIAL, NUMCX, DTSAIDA, CODCLI, CODVEND, CODFUNC, CODCOB, VLTOTAL, CHAVENFCE, QRCODENFCE, SITUACAONFCE, TIPOEMISSAO, PROTOCOLONFCE)
+             VALUES (?1, ?2, ?3, ?4, ?5, 1, 1, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
             rusqlite::params![
                 numero,
                 self.cfg.num_cx_fiscal.to_string(),
@@ -410,8 +449,11 @@ impl Totem {
                 self.cfg.cod_func,
                 self.compra.pagamentos.first().map(|p| p.codcob.as_str()).unwrap_or("PIX"),
                 self.compra.total(),
-                chave,
-                qr_nfce,
+                fiscal.chave,
+                fiscal.qr,
+                if fiscal.autorizada { "100" } else { "CONT" },
+                if fiscal.autorizada { "1" } else { "9" },
+                fiscal.protocolo,
             ],
         )?;
         for (i, item) in self.compra.itens.iter().enumerate() {
@@ -438,7 +480,7 @@ impl Totem {
         self.banco
             .definir_parametro("PROXNUMAUX", &(numero + 1).to_string())?;
 
-        let payload = self.payload_venda(numero, &chave, &qr_nfce)?;
+        let payload = self.payload_venda(numero, &fiscal)?;
         let id = format!(
             "venda-{}-{}-{}",
             self.cfg.cod_filial, self.cfg.num_cx_fiscal, numero
@@ -452,12 +494,13 @@ impl Totem {
             "total": self.compra.total(),
             "itens": self.compra.itens,
             "pagamentos": self.compra.pagamentos,
-            "chave": chave,
+            "chave": fiscal.chave,
             "qrcodePngBase64": qr_png_base64(&cupom)?,
-            "qrNfce": qr_nfce,
+            "qrNfce": fiscal.qr,
             "loja": self.cfg.loja_nome,
             "filial": self.cfg.filial_nome,
             "quando": agora.format("%d/%m/%Y %H:%M").to_string(),
+            "avisoNfce": fiscal.aviso,
         });
         self.ultima = Some(compra.clone());
         self.compra = Compra::default();
@@ -465,7 +508,137 @@ impl Totem {
         Ok(compra)
     }
 
-    fn payload_venda(&self, numero: i64, chave: &str, qr: &str) -> Resultado<Value> {
+    async fn emitir_nfce(&mut self, numero: i64, agora: chrono::DateTime<Local>) -> Resultado<FiscalVenda> {
+        if !self.cfg.modo_loja() {
+            let chave = nfce::montar_chave(
+                15,
+                &agora.format("%y%m").to_string(),
+                "00000000000000",
+                self.cfg.num_cx_fiscal,
+                numero,
+                "9",
+                (numero % 99_999_998) + 1,
+            );
+            let digest = hex::encode(Sha256::digest(format!("{numero}").as_bytes()));
+            let qr = nfce::url_qr(
+                "https://www.sefa.pa.gov.br/nfce/consulta",
+                &chave,
+                "2",
+                "1",
+                "DEMO",
+                &agora.format("%d").to_string(),
+                self.compra.total(),
+                &digest,
+                15,
+            );
+            return Ok(FiscalVenda {
+                chave,
+                qr,
+                xml: String::new(),
+                autorizada: false,
+                protocolo: String::new(),
+                chave_normal: String::new(),
+                aviso: String::new(),
+            });
+        }
+        if self.cert.is_none() {
+            return Err(ErroTotem::regra(
+                "O totem não tem o certificado A1 para emitir a NFC-e. Cadastre na rotina 535.",
+            ));
+        }
+        let ctx = self.contexto_salvo()?;
+        let emit = emitente_de(&ctx);
+        let cfg_nf = config_nfce_de(&ctx, self.cfg.num_cx_fiscal);
+        let cnf = (numero % 99_999_998) + 1;
+        let mut protocolo = String::new();
+        let mut chave_normal = String::new();
+        let mut aviso = String::new();
+        let mut emitida = None;
+        if let Some(api) = self.api.clone() {
+            let cert = self.cert.as_ref().unwrap();
+            let normal = nfce_xml::emitir(
+                &emit,
+                &cfg_nf,
+                &self.compra.itens,
+                &self.compra.pagamentos,
+                self.compra.cpf.as_deref(),
+                numero,
+                agora,
+                cert,
+                false,
+                cnf,
+            )?;
+            match api
+                .autorizar_nfce(&normal.xml, self.banco.valores_do_pos()?, self.cfg.cod_func)
+                .await
+            {
+                Ok(r) if r["autorizada"].as_bool().unwrap_or(false) => {
+                    protocolo = r["protocolo"].as_str().unwrap_or("").to_string();
+                    emitida = Some(normal);
+                }
+                Ok(r) if r["comunicou"].as_bool().unwrap_or(false) => {
+                    return Err(ErroTotem::regra(format!(
+                        "NFC-e rejeitada pela SEFAZ (cStat {}): {}",
+                        r["cStat"].as_i64().unwrap_or(0),
+                        r["xMotivo"].as_str().unwrap_or("")
+                    )));
+                }
+                Ok(_) => {
+                    chave_normal = normal.chave;
+                    aviso = "SEFAZ sem resposta: NFC-e em contingência.".into();
+                }
+                Err(e) if e.mensagem.starts_with("NFC-e rejeitada") => return Err(e),
+                Err(e) if e.status == 401 => {
+                    self.reregistrar().await?;
+                    chave_normal = normal.chave;
+                    aviso = "Sem resposta do servidor ou da SEFAZ: NFC-e em contingência.".into();
+                }
+                Err(_) => {
+                    chave_normal = normal.chave;
+                    aviso = "Sem resposta do servidor ou da SEFAZ: NFC-e em contingência.".into();
+                }
+            }
+        }
+        let nf = match emitida {
+            Some(n) => n,
+            None => {
+                let cert = self.cert.as_ref().ok_or_else(|| {
+                    ErroTotem::regra("O totem não tem o certificado A1 para emitir a NFC-e. Cadastre na rotina 535.")
+                })?;
+                nfce_xml::emitir(
+                    &emit,
+                    &cfg_nf,
+                    &self.compra.itens,
+                    &self.compra.pagamentos,
+                    self.compra.cpf.as_deref(),
+                    numero,
+                    agora,
+                    cert,
+                    true,
+                    cnf,
+                )?
+            }
+        };
+        Ok(FiscalVenda {
+            chave: nf.chave,
+            qr: nf.qr,
+            xml: nf.xml,
+            autorizada: !protocolo.is_empty(),
+            protocolo,
+            chave_normal,
+            aviso,
+        })
+    }
+
+    fn contexto_salvo(&self) -> Resultado<Value> {
+        let txt = self
+            .banco
+            .config("contexto")?
+            .ok_or_else(|| ErroTotem::regra("O totem ainda não tem o contexto fiscal. Faça a carga."))?;
+        serde_json::from_str(&txt).map_err(|e| ErroTotem::novo(500, e.to_string()))
+    }
+
+    fn payload_venda(&self, numero: i64, fiscal: &FiscalVenda) -> Resultado<Value> {
         let ultima = &self.compra;
         let itens: Vec<Value> = ultima
             .itens
@@ -498,18 +671,89 @@ impl Totem {
             "consumidor": ultima.cpf.as_ref().map(|c| json!({"cpf": c, "nome": "CONSUMIDOR FINAL"})),
             "itens": itens,
             "pagamentos": pags,
-            "nfce": { "chave": chave, "xml": "", "qrCode": qr, "tpEmis": "9", "autorizada": false, "protocolo": "", "chaveNormal": "" },
+            "nfce": {
+                "chave": fiscal.chave,
+                "xml": fiscal.xml,
+                "qrCode": fiscal.qr,
+                "tpEmis": if fiscal.autorizada { "1" } else { "9" },
+                "autorizada": fiscal.autorizada,
+                "protocolo": fiscal.protocolo,
+                "chaveNormal": fiscal.chave_normal
+            },
             "cadastros": self.cadastros_da_venda()?,
             "parametro": self.banco.valores_do_pos()?,
         }))
     }
 
     fn cadastros_da_venda(&self) -> Resultado<Value> {
+        let prods: Vec<i64> = self.compra.itens.iter().map(|i| i.codigo).collect();
+        let cobs: Vec<String> = self.compra.pagamentos.iter().map(|p| p.codcob.clone()).collect();
+        let in_prod = if prods.is_empty() {
+            "NULL".into()
+        } else {
+            prods.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(",")
+        };
+        let in_cob = if cobs.is_empty() {
+            "''".into()
+        } else {
+            cobs.iter()
+                .map(|c| format!("'{}'", c.replace('\'', "''")))
+                .collect::<Vec<_>>()
+                .join(",")
+        };
         let mut cad = json!({});
-        for t in ["PRODUTO", "EMBALAGEM", "ESTOQUE", "TABPR", "TRIBUTACAO", "COBRANCA", "CLIENTE", "PLANOPAGTO"] {
-            cad[t] = self.linhas_tabela(t)?;
-        }
+        cad["PRODUTO"] = self.linhas_sql("PRODUTO", &format!("SELECT * FROM PRODUTO WHERE CODPROD IN ({in_prod})"))?;
+        cad["EMBALAGEM"] = self.linhas_sql("EMBALAGEM", &format!("SELECT * FROM EMBALAGEM WHERE CODPROD IN ({in_prod})"))?;
+        cad["ESTOQUE"] = self.linhas_sql(
+            "ESTOQUE",
+            &format!(
+                "SELECT * FROM ESTOQUE WHERE CODFILIAL = '{}' AND CODPROD IN ({in_prod})",
+                self.cfg.cod_filial.replace('\'', "''")
+            ),
+        )?;
+        cad["TABPR"] = self.linhas_sql(
+            "TABPR",
+            &format!(
+                "SELECT * FROM TABPR WHERE NUMREGIAO = {} AND CODPROD IN ({in_prod})",
+                self.cfg.num_regiao
+            ),
+        )?;
+        cad["TRIBUTACAO"] = self.linhas_sql(
+            "TRIBUTACAO",
+            &format!("SELECT * FROM TRIBUTACAO WHERE CODTRIBUT IN (SELECT CODST FROM TABPR WHERE NUMREGIAO = {} AND CODPROD IN ({in_prod}))", self.cfg.num_regiao),
+        )?;
+        cad["COBRANCA"] = self.linhas_sql("COBRANCA", &format!("SELECT * FROM COBRANCA WHERE CODCOB IN ({in_cob})"))?;
+        cad["CLIENTE"] = self.linhas_sql("CLIENTE", "SELECT * FROM CLIENTE WHERE CODCLI = 1")?;
+        cad["PLANOPAGTO"] = self.linhas_sql("PLANOPAGTO", "SELECT * FROM PLANOPAGTO WHERE CODPLPAG = 1")?;
         Ok(cad)
+    }
+
+    fn linhas_sql(&self, tabela: &str, sql: &str) -> Resultado<Value> {
+        if !self.banco.existe_tabela(tabela)? {
+            return Ok(json!([]));
+        }
+        let mut stmt = match self.banco.conn.prepare(sql) {
+            Ok(s) => s,
+            Err(_) => return self.linhas_tabela(tabela),
+        };
+        let cols: Vec<String> = stmt.column_names().iter().map(|s| s.to_uppercase()).collect();
+        let mut linhas = Vec::new();
+        let mut rows = stmt.query([])?;
+        while let Some(r) = rows.next()? {
+            let mut o = json!({});
+            for (i, c) in cols.iter().enumerate() {
+                let v: rusqlite::types::Value = r.get(i)?;
+                o[c] = match v {
+                    rusqlite::types::Value::Null => Value::Null,
+                    rusqlite::types::Value::Integer(n) => json!(n),
+                    rusqlite::types::Value::Real(f) => json!(f),
+                    rusqlite::types::Value::Text(s) => json!(s),
+                    rusqlite::types::Value::Blob(_) => Value::Null,
+                };
+            }
+            linhas.push(o);
+        }
+        Ok(json!(linhas))
     }
 
     fn linhas_tabela(&self, tabela: &str) -> Resultado<Value> {
@@ -608,8 +852,36 @@ impl Totem {
                 self.cfg.cod_filial = f.to_string();
             }
         }
+        if let Ok(mut t) = self.token_hub.lock() {
+            *t = api.token.clone();
+        }
         self.api = Some(api);
-        self.executar_carga(false).await
+        let carga = self.executar_carga(false).await?;
+        self.abrir_caixa()?;
+        Ok(carga)
+    }
+
+    fn abrir_caixa(&mut self) -> Resultado<()> {
+        let hoje = Local::now().format("%Y-%m-%d").to_string();
+        let inicio = self.banco.parametro("DTINICIO")?.unwrap_or_default();
+        if inicio.starts_with(&hoje) {
+            return Ok(());
+        }
+        let agora = Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        self.banco.garantir_coluna_parametro("CODFUNC")?;
+        self.banco.garantir_coluna_parametro("DTINICIO")?;
+        self.banco.definir_parametro("CODFUNC", &self.cfg.cod_func.to_string())?;
+        self.banco.definir_parametro("DTINICIO", &agora)?;
+        let id = format!("abertura-{}", Uuid::new_v4());
+        self.banco
+            .enfileirar("abertura", &id, &json!({ "codFunc": self.cfg.cod_func }))?;
+        Ok(())
+    }
+
+    async fn reregistrar(&mut self) -> Resultado<()> {
+        tracing::warn!("Token vencido: registrando o totem de novo.");
+        self.preparar_loja().await?;
+        Ok(())
     }
 
     pub async fn executar_carga(&mut self, completa: bool) -> Resultado<Value> {
@@ -668,8 +940,20 @@ impl Totem {
             }
         }
         let ctx = api.contexto().await?;
+        if let Some(estrutura) = ctx.get("estrutura").and_then(|v| v.as_array()) {
+            for t in estrutura {
+                let tabela = t.get("tabela").and_then(|v| v.as_str()).unwrap_or("");
+                let colunas = t.get("colunas").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+                if !tabela.is_empty() {
+                    self.banco.garantir_colunas(tabela, &colunas)?;
+                }
+            }
+        }
         if let Some(par) = ctx.get("parametro").and_then(|v| v.as_object()) {
             for (k, v) in par {
+                if COLUNAS_DO_POS.iter().any(|c| c.eq_ignore_ascii_case(k)) {
+                    continue;
+                }
                 self.banco.garantir_coluna_parametro(k)?;
                 let txt = match v {
                     Value::Null => continue,
@@ -677,6 +961,21 @@ impl Totem {
                     other => other.to_string(),
                 };
                 let _ = self.banco.definir_parametro(k, &txt);
+            }
+        }
+        if let Some(nf) = ctx.get("nfce") {
+            let pfx = nf.get("pfxBase64").and_then(|v| v.as_str()).unwrap_or("");
+            let senha = nf.get("senhaPfx").and_then(|v| v.as_str()).unwrap_or("");
+            if !pfx.is_empty() && pfx != "null" {
+                match CertificadoA1::abrir(pfx, senha) {
+                    Ok(c) => self.cert = Some(c),
+                    Err(e) => {
+                        self.aviso_carga = e.mensagem;
+                        tracing::warn!("Certificado A1: {}", self.aviso_carga);
+                    }
+                }
+            } else {
+                tracing::warn!("A rotina 535 não tem certificado A1: o totem não consegue emitir NFC-e.");
             }
         }
         if let Some(n) = ctx.pointer("/caixa/numregiao").and_then(|v| v.as_i64()) {
@@ -745,13 +1044,26 @@ impl Totem {
                 break;
             }
             let eventos: Vec<Value> = lote.iter().map(|e| e.3.clone()).collect();
-            let r = api.sync_eventos(json!(eventos)).await?;
+            let r = match api.sync_eventos(json!(eventos)).await {
+                Err(e) if e.status == 401 => {
+                    self.reregistrar().await?;
+                    let api = self
+                        .api
+                        .clone()
+                        .ok_or_else(|| ErroTotem::regra("Servidor da loja não configurado."))?;
+                    api.sync_eventos(json!(eventos)).await?
+                }
+                outro => outro?,
+            };
             let res = r["resultados"].as_array().cloned().unwrap_or_default();
             let mut parou = false;
             for (i, x) in res.iter().enumerate() {
                 let Some(ev) = lote.get(i) else { break };
                 if x["ok"].as_bool().unwrap_or(false) {
                     self.banco.marcar_evento(ev.0, "OK", x["mensagem"].as_str().unwrap_or(""), x)?;
+                    if ev.2 == "venda" {
+                        let _ = self.marcar_nota(&ev.3, x);
+                    }
                     enviados += 1;
                 } else {
                     let estado = if x["tentarDepois"].as_bool().unwrap_or(false) { "PENDENTE" } else { "ERRO" };
@@ -767,12 +1079,96 @@ impl Totem {
         Ok(json!({ "enviados": enviados, "pendentes": self.banco.qtde_pendentes()? }))
     }
 
+    fn marcar_nota(&self, payload: &Value, resposta: &Value) -> Resultado<()> {
+        let num = payload.get("numNota").and_then(|v| v.as_i64()).unwrap_or(0);
+        if num <= 0 {
+            return Ok(());
+        }
+        let _ = self.banco.conn.execute(
+            "UPDATE NFSAID SET SITUACAONFCE = CASE WHEN ?1 = 1 THEN '100' ELSE SITUACAONFCE END,
+                    PROTOCOLONFCE = CASE WHEN ?2 <> '' THEN ?2 ELSE PROTOCOLONFCE END
+             WHERE NUMNOTA = ?3",
+            rusqlite::params![
+                if resposta.pointer("/nfce/autorizada").and_then(|v| v.as_bool()).unwrap_or(false) {
+                    1
+                } else {
+                    0
+                },
+                resposta.pointer("/nfce/protocolo").and_then(|v| v.as_str()).unwrap_or(""),
+                num
+            ],
+        );
+        Ok(())
+    }
+
     fn exigir_compra(&self) -> Resultado<()> {
         if !self.compra.aberta {
             Err(ErroTotem::conflito("Não há venda em andamento. Abra uma venda primeiro."))
         } else {
             Ok(())
         }
+    }
+}
+
+struct FiscalVenda {
+    chave: String,
+    qr: String,
+    xml: String,
+    autorizada: bool,
+    protocolo: String,
+    chave_normal: String,
+    aviso: String,
+}
+
+fn texto_json(v: &Value, chave: &str) -> String {
+    match v.get(chave) {
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Number(n)) => n.to_string(),
+        _ => String::new(),
+    }
+}
+
+fn emitente_de(ctx: &Value) -> Emitente {
+    let e = ctx.get("emitente").cloned().unwrap_or(json!({}));
+    Emitente {
+        cnpj: texto_json(&e, "cnpj"),
+        ie: texto_json(&e, "ie"),
+        nome: texto_json(&e, "nome"),
+        endereco: texto_json(&e, "endereco"),
+        numero: texto_json(&e, "numero"),
+        bairro: texto_json(&e, "bairro"),
+        cidade: texto_json(&e, "cidade"),
+        cod_ibge: e.get("codIbge").and_then(|v| v.as_i64()).unwrap_or(0),
+        uf: {
+            let u = texto_json(&e, "uf");
+            if u.is_empty() { "PA".into() } else { u }
+        },
+        cuf: e.get("cUF").and_then(|v| v.as_u64()).unwrap_or(15) as u8,
+        cep: texto_json(&e, "cep"),
+        fone: texto_json(&e, "fone"),
+        crt: {
+            let c = texto_json(&e, "crt");
+            if c.is_empty() { "3".into() } else { c }
+        },
+    }
+}
+
+fn config_nfce_de(ctx: &Value, serie_padrao: i64) -> ConfigNfce {
+    let n = ctx.get("nfce").cloned().unwrap_or(json!({}));
+    ConfigNfce {
+        tp_amb: {
+            let t = texto_json(&n, "tpAmb");
+            if t.is_empty() { "2".into() } else { t }
+        },
+        serie: n.get("serie").and_then(|v| v.as_i64()).unwrap_or(serie_padrao),
+        ver_proc: {
+            let v = texto_json(&n, "verProc");
+            if v.is_empty() { "PDV2030-JURUNENSE".into() } else { v }
+        },
+        id_csc: texto_json(&n, "idCSC"),
+        csc: texto_json(&n, "csc"),
+        url_qr: texto_json(&n, "urlQrCode"),
+        url_chave: texto_json(&n, "urlChave"),
     }
 }
 
