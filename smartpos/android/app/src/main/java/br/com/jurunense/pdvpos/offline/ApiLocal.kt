@@ -623,7 +623,22 @@ class ApiLocal(private val ctx: Context, val banco: BancoLocal, private val serv
                 ))
             }
             v.pagamentos.forEach {
-                banco.inserir(db, "CRECEBER", mapOf("NUMNOTA" to numero, "CODCOB" to it.codCob, "VALOR" to it.valor, "VLAUX" to it.valorEntregue))
+                val tefCartao = it.tef["nsu"].orEmpty().isNotBlank() && it.tef["rede"].equals("GETNET", true)
+                val parcelas = it.tef["parcelas"]?.toIntOrNull() ?: 1
+                banco.inserir(db, "CRECEBER", mapOf(
+                    "NUMNOTA" to numero, "CODCOB" to it.codCob, "VALOR" to it.valor, "VLAUX" to it.valorEntregue,
+                    "TEF" to if (tefCartao) "S" else "N",
+                    "POS" to if (tefCartao) "S" else "N",
+                    "NSUTEF" to it.tef["nsu"],
+                    "CODAUTORIZACAOTEF" to it.tef["autorizacao"],
+                    "TIPOOPERACAOTEF" to it.tef["tipo"],
+                    "CODBANDEIRATEF" to (it.tef["codigoBandeira"] ?: it.tef["bandeira"])?.take(5),
+                    "QTPARCELAS" to parcelas,
+                    "PARCELAMENTOTEF" to if (parcelas > 1) "S" else "N",
+                    "NSUHOST" to it.tef["nsuHost"],
+                    "SERIALPOS" to it.tef["serialPos"],
+                    "NSUPAGDIGITAL" to it.tef["pix.nsu"],
+                ))
             }
             banco.definirParametro(db, "PROXNUMAUX", numero + 1)
             banco.definirParametro(db, "NUMNOTAULT", numero)

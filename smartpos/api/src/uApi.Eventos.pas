@@ -298,6 +298,31 @@ begin
         if Pag.CodCobSefaz = '' then
           Pag.CodCobSefaz := '17';
       end;
+      { Cartão Getnet do POS: NSU/autorização/bandeira no CRECEBER, como o 2030 no TEF. }
+      Tef := LerObj(Pg, 'tef');
+      if (Tef <> nil) and (Trim(LerStr(Tef, 'nsu')) <> '') then
+      begin
+        Pag.Tef := 'S';
+        Pag.PosTef := 'S';
+        Pag.NsuTef := LerStr(Tef, 'nsu');
+        Pag.CodAutorizacaoTef := LerStr(Tef, 'autorizacao');
+        Pag.CodBandeiraTef := LerStr(Tef, 'codigoBandeira', LerStr(Tef, 'bandeira'));
+        Pag.TipoOperacaoTef := LerStr(Tef, 'tipo');
+        { Getnet manda 11/12/13 no crédito; o 2030 grava 01 crédito e 02 débito. }
+        if (Pag.TipoOperacaoTef = '11') or (Pag.TipoOperacaoTef = '12') or
+          (Pag.TipoOperacaoTef = '13') then
+          Pag.TipoOperacaoTef := '01';
+        Pag.NsuHost := LerStr(Tef, 'nsuHost', Pag.NsuTef);
+        Pag.SerialPos := LerStr(Tef, 'serialPos');
+        Pag.QtParcelas := Integer(LerInt(Tef, 'parcelas', 1));
+        if Pag.QtParcelas < 1 then
+          Pag.QtParcelas := 1;
+        if Pag.QtParcelas > 1 then
+          Pag.ParcelamentoTef := 'S'
+        else
+          Pag.ParcelamentoTef := 'N';
+        Pag.PrestTef := 1;
+      end;
       Result.Pagamentos := Result.Pagamentos + [Pag];
     end;
   finally

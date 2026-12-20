@@ -1,7 +1,7 @@
 # PDV 2030 Jurunense no smart POS Getnet
 
-Projeto à parte do PDV Windows. Nada em `src/` foi alterado: a API só **usa** as units de lá (domínio,
-repositórios e serviços), então a gravação no WinThor e a NFC-e seguem o mesmo código do caixa Windows.
+Projeto à parte do PDV Windows. A API **usa** as units de `src/` (domínio, repositórios e serviços).
+O cartão Getnet grava NSU/autorização nesses repositórios; no caixa Windows o TEF continua no SiTef.
 
 ```
 smartpos/
@@ -156,9 +156,11 @@ Abra a pasta `smartpos/android` no Android Studio. Duas variantes:
   se falhar, o ZXing. Cartão de crédito/débito pelo deeplink `getnet://pagamento/v3/payment` (parâmetros
   no Bundle, `callerId` UUID, valor com 12 dígitos). Crédito à vista não manda `creditType`; parcelado
   lojista manda `creditMerchant` e `installments`. O serial do terminal vem de `getnet://pagamento/v1/getinfos`
-  (`numserie`). Depois da NFC-e o cupom fiscal é desenhado em 378 px e impresso com PosDigital
-  (`init`, `setGray(5)`, `addImageBitmap`, `print` / `printAndRemovePaper`). O app Pagamento continua
-  imprimindo as vias do cartão (`allowPrintCurrentTransaction=false`).
+  (`numserie`). NSU, autorização e bandeira entram na NFC-e (grupo `card`, CNPJ Getnet) e no WinThor
+  (`PCPREST.NSUTEF` / `CODAUTORIZACAOTEF`). Depois da NFC-e o cupom fiscal é desenhado em 378 px e
+  impresso com PosDigital (`init`, `setGray(5)`, `addImageBitmap`, `print` / `printAndRemovePaper`).
+  O app Pagamento continua imprimindo as vias do cartão (`allowPrintCurrentTransaction=false`).
+  No PDV Windows o TEF continua no SiTef.
   O repositório `Getnet-Brasil/app-test-sdk-android` é o SDK da Plataforma Digital (e-commerce:
   `getnetpd.aar`) e não entra no POS.
 
@@ -185,7 +187,7 @@ branch e publica em [smartpos-apk](https://github.com/aleinconnext/2030-jurunens
 - **Cancelamento de venda já no WinThor** não existe no POS (fica no caixa Windows).
 - **Chave normal x contingência:** se a SEFAZ autorizou a nota normal e não respondeu, o servidor cancela a
   chave normal antes de mandar a contingência. Conferir esse caminho em homologação.
-- **TEF:** NSU, autorização e bandeira da Getnet vão no evento, mas ainda não no grupo de cartão da NFC-e.
+- **TEF:** no POS Getnet o cartão passa pelo app Pagamento; NSU, autorização e bandeira entram na NFC-e e no PCPREST. No PDV Windows o TEF continua no SiTef.
 - **Venda assistida e PIX** precisam do servidor no ar. Retirada imediata a conferir (V) e lote (T)
   continuam no caixa Windows.
 - **Rede:** a API está em http na rede da loja. Para produção, use https.

@@ -563,8 +563,13 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
             return
         }
         executar {
-            val tef = JSONObject().put("nsu", r.nsu).put("autorizacao", r.autorizacao).put("bandeira", r.bandeira)
+            val tef = JSONObject().put("nsu", r.nsu.take(15)).put("autorizacao", r.autorizacao.take(15))
+                .put("bandeira", r.bandeira)
+                .put("codigoBandeira", GetnetDeeplink.codigoBandeira(r.bandeira))
                 .put("final", r.finalCartao).put("parcelas", r.parcelas).put("rede", "GETNET")
+                .put("tipo", GetnetDeeplink.tipoOperacaoWinThor(r.tipo, forma))
+                .put("callerId", r.callerId).put("nsuHost", r.nsuHost.take(15))
+                .put("serialPos", serial.take(20))
             venda = Venda.de(api.obj("POST", "/vendas/atual/pagamentos",
                 corpo("forma" to forma.api, "valor" to venda.falta, "tef" to tef)))
         }

@@ -21,6 +21,9 @@ data class ResultadoCartao(
     val bandeira: String = "",
     val finalCartao: String = "",
     val parcelas: Int = 1,
+    val tipo: String = "",
+    val callerId: String = "",
+    val nsuHost: String = "",
 )
 
 /**
@@ -120,11 +123,40 @@ object GetnetDeeplink {
             bandeira = extra(data, "brand"),
             finalCartao = extra(data, "cardLastDigits"),
             parcelas = extra(data, "installments").toIntOrNull() ?: parcelasPedidas,
+            tipo = extra(data, "type"),
+            callerId = extra(data, "callerId"),
+            nsuHost = extra(data, "nsuLocal").ifBlank { extra(data, "nsu") },
         )
     }
 
     fun serial(resultCode: Int, data: Intent?): String {
         if (resultCode != Activity.RESULT_OK) return ""
         return extra(data, "numserie")
+    }
+
+    /**
+     * Tipo Getnet → CRECEBER.TIPOOPERACAOTEF do 2030: 01 crédito, 02 débito.
+     * Getnet: 02 débito, 11 crédito à vista, 12 parcelado lojista, 13 parcelado emissor, 03 voucher.
+     */
+    fun tipoOperacaoWinThor(tipoGetnet: String, forma: FormaCartao): String = when (tipoGetnet.trim()) {
+        "02" -> "02"
+        "11", "12", "13" -> "01"
+        "03" -> "03"
+        else -> if (forma == FormaCartao.DEBITO) "02" else "01"
+    }
+
+    /**
+     * Bandeira Getnet → CRECEBER.CODBANDEIRATEF (VARCHAR 5). No caixa os valores já gravados são
+     * numéricos do SiTef (1 Visa, 2 Mastercard). Nome que não cabe em 5 fica nos 5 primeiros.
+     */
+    fun codigoBandeira(brand: String): String {
+        val b = brand.trim().uppercase()
+        if (b.isEmpty()) return ""
+        if (b.all { it.isDigit() }) return b.take(5)
+        return when {
+            "VISA" in b -> "1"
+            "MASTER" in b -> "2"
+            else -> b.take(5)
+        }
     }
 }

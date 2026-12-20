@@ -86,6 +86,18 @@ type
     NumTransPagDigital: string;
     ProcessadorTransPagDigital: string;
     NomeCarteiraDigital: string;
+    { TEF do cartão (2030: CRECEBER.NSUTEF / CODAUTORIZACAOTEF). Vazio = TEF N, como o dinheiro. }
+    Tef: string;
+    PosTef: string;
+    NsuTef: string;
+    CodAutorizacaoTef: string;
+    TipoOperacaoTef: string;
+    CodBandeiraTef: string;
+    QtParcelas: Integer;
+    ParcelamentoTef: string;
+    PrestTef: Integer;
+    NsuHost: string;
+    SerialPos: string;
   end;
   TPagamentosVenda = TArray<TPagamentoVenda>;
 

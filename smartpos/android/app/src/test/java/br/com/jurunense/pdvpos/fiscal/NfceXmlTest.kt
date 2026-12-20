@@ -100,6 +100,25 @@ class NfceXmlTest {
     }
 
     @Test
+    fun cartaoGetnetVaiNoGrupoCard() {
+        val vendaCartao = VendaFiscal(
+            itens = listOf(ItemFiscal(produto(101, "00", 19.0), 1.0, 39.9)),
+            pagamentos = listOf(
+                PagamentoFiscal(
+                    "credito", "CAR", "CARTAO CREDITO", "03", 39.9, 39.9, 0.0,
+                    tef = mapOf("rede" to "GETNET", "autorizacao" to "123456", "bandeira" to "VISA", "nsu" to "998877"),
+                ),
+            ),
+        )
+        val nf = NfceXml.emitir(emit, cfg, vendaCartao, 1236, Date(1797600000000L), assinador, cnf = 87654321)
+        assertTrue(nf.xml.contains("<tpIntegra>1</tpIntegra>"))
+        assertTrue(nf.xml.contains("<CNPJ>10440482000154</CNPJ>"))
+        assertTrue(nf.xml.contains("<tBand>01</tBand>"))
+        assertTrue(nf.xml.contains("<cAut>123456</cAut>"))
+        assertEquals("02", NfceXml.tBand("MASTERCARD"))
+    }
+
+    @Test
     fun base64IgualAoDaJvm() {
         for (n in 0..40) {
             val b = ByteArray(n) { (it * 37 + n).toByte() }

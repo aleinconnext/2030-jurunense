@@ -64,6 +64,9 @@ class MainActivity : ComponentActivity() {
                 vm.intentPendente?.let { intent ->
                     vm.intentAberto()
                     try {
+                        if (intent.resolveActivity(packageManager) == null) {
+                            throw ActivityNotFoundException()
+                        }
                         appGetnet.launch(intent)
                     } catch (e: ActivityNotFoundException) {
                         vm.intentFalhou()
