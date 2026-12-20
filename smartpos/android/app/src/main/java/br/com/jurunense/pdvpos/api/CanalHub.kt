@@ -11,6 +11,7 @@ import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Canal com a API: o servidor consulta o Payment Hub do WinThor e avisa aqui quando o PIX,
@@ -27,8 +28,11 @@ class CanalHub(private val api: ApiPdv) {
     @Volatile private var socket: WebSocket? = null
     @Volatile var ligado: Boolean = false
         private set
+    @Volatile private var tokenUsado = ""
     private val querLigado = AtomicBoolean(false)
     private val reconectando = AtomicBoolean(false)
+    private val abrindo = AtomicBoolean(false)
+    private val geracao = AtomicInteger(0)
     private val esperas = ConcurrentHashMap<String, CompletableDeferred<JSONObject>>()
     private val recentes = ConcurrentHashMap<String, JSONObject>()
     @Volatile private var acompanharTx = ""
@@ -36,16 +40,25 @@ class CanalHub(private val api: ApiPdv) {
 
     fun ligar() {
         querLigado.set(true)
-        abrir()
+        synchronized(this) {
+            val mesmoToken = tokenUsado == api.token && api.token.isNotBlank()
+            if (mesmoToken && (ligado || abrindo.get())) return
+            abrir()
+        }
     }
 
     fun desligar() {
         querLigado.set(false)
-        ligado = false
-        acompanharTx = ""
-        acompanharForma = ""
-        socket?.close(1000, "saiu")
-        socket = null
+        synchronized(this) {
+            geracao.incrementAndGet()
+            abrindo.set(false)
+            ligado = false
+            tokenUsado = ""
+            acompanharTx = ""
+            acompanharForma = ""
+            socket?.close(1000, "saiu")
+            socket = null
+        }
     }
 
     /** Pede ao servidor para acompanhar a cobrança (PIX, cartão Hub ou outra carteira). */
@@ -85,21 +98,41 @@ class CanalHub(private val api: ApiPdv) {
 
     private fun abrir() {
         if (!querLigado.get() || api.token.isBlank() || api.baseUrl.isBlank()) return
-        socket?.cancel()
+        val minha = geracao.incrementAndGet()
+        val anterior = socket
+        socket = null
+        ligado = false
+        abrindo.set(true)
+        anterior?.cancel()
         val url = api.baseUrl.trimEnd('/')
             .replaceFirst("https://", "wss://")
             .replaceFirst("http://", "ws://") + "/ws"
+        val token = api.token
+        tokenUsado = token
         val req = Request.Builder()
             .url(url)
-            .header("Authorization", "Bearer ${api.token}")
+            .header("Authorization", "Bearer $token")
             .build()
         socket = http.newWebSocket(req, object : WebSocketListener() {
+            private fun atual(webSocket: WebSocket): Boolean {
+                if (geracao.get() != minha) return false
+                val atual = socket
+                return atual == null || atual === webSocket
+            }
+
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                if (!atual(webSocket)) {
+                    webSocket.cancel()
+                    return
+                }
+                socket = webSocket
                 ligado = true
+                abrindo.set(false)
                 enviarAcompanhar()
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
+                if (!atual(webSocket)) return
                 val o = runCatching { JSONObject(text) }.getOrNull() ?: return
                 if (o.optString("tipo") != "pagamento") return
                 val tx = o.optString("transacao")
@@ -113,12 +146,16 @@ class CanalHub(private val api: ApiPdv) {
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                if (!atual(webSocket)) return
                 ligado = false
+                abrindo.set(false)
                 reagendar()
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                if (!atual(webSocket)) return
                 ligado = false
+                abrindo.set(false)
                 reagendar()
             }
         })
@@ -127,6 +164,7 @@ class CanalHub(private val api: ApiPdv) {
     private fun reagendar() {
         if (!querLigado.get()) return
         if (!reconectando.compareAndSet(false, true)) return
+        val minha = geracao.get()
         Thread {
             try {
                 Thread.sleep(3000)
@@ -135,7 +173,11 @@ class CanalHub(private val api: ApiPdv) {
                 return@Thread
             }
             reconectando.set(false)
-            if (querLigado.get() && !ligado) abrir()
+            if (querLigado.get() && !ligado && geracao.get() == minha) {
+                synchronized(this@CanalHub) {
+                    if (querLigado.get() && !ligado && !abrindo.get() && geracao.get() == minha) abrir()
+                }
+            }
         }.start()
     }
 }

@@ -100,6 +100,11 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
         if (registrado) canalHub.ligar()
     }
 
+    override fun onCleared() {
+        canalHub.desligar()
+        super.onCleared()
+    }
+
     private fun textoClipboard(): String {
         val cm = app.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return ""
         val clip = cm.primaryClip ?: return ""

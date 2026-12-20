@@ -106,7 +106,7 @@ planos/formas, fiscal ou completa), como `uPDV.UI.EscolherCarga`.
 | NFC-e | `POST /nfce/autorizar`, `/nfce/consultar`, `/nfce/cancelar` |
 | Fila | `POST /sync/eventos` |
 | PIX / Hub | `POST /pix/cobrancas`, `GET /pix/cobrancas/{id}`, WebSocket `/ws` |
-| WebSocket | `GET /ws` com `Authorization: Bearer <token>` (ou `?token=`). Avisa `tipo=pagamento` quando o Hub confirma PIX, cartão ou outra carteira. |
+| WebSocket | `GET /ws` com `Authorization: Bearer <token>` (ou `?token=`). Avisa `tipo=pagamento` quando o Hub confirma PIX, cartão ou outra carteira. O POS mantém um canal só: retorno de um socket já cancelado não abre outro, senão o caixa conectava e desconectava a cada 3 segundos. |
 | Venda assistida | `GET /va/pedidos?codfunc=`, `GET /va/pedidos/{n}`, `POST /va/pedidos/{n}/faturar` |
 
 Todas, menos as duas primeiras e o handshake do `/ws` (o token vai no cabeçalho ou na query), com `Authorization: Bearer <token>`. Erros: 401 token vencido (o app
