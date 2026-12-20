@@ -453,6 +453,40 @@ function ligar() {
   $("#cx-carga")?.addEventListener("click", () => fazerCarga(false));
   $("#cx-carga-seletiva")?.addEventListener("click", abrirCargaSeletiva);
   $("#cx-carga-atualizar")?.addEventListener("click", atualizarCargaSeletiva);
+  $("#dlg-grupos")?.addEventListener("click", () => {
+    estado.dialogo = null;
+    abrirCargaSeletiva();
+  });
+  $("#dlg-fechar")?.addEventListener("click", () => {
+    estado.dialogo = null;
+    desenhar();
+  });
+  $("#ok-espera")?.addEventListener("click", () => {
+    estado.dialogo = null;
+    desenhar();
+  });
+  $("#sup-ok")?.addEventListener("click", () => {
+    const acao = estado.supervisor && estado.supervisor.acao;
+    if (!acao) return;
+    executarCancelamento(acao.tipo, acao.codigo, { matricula: Number($("#sup-mat").value), senha: $("#sup-senha").value });
+  });
+  $("#sup-nao")?.addEventListener("click", () => {
+    estado.dialogo = null;
+    desenhar();
+  });
+  document.querySelectorAll("[data-parc]").forEach((b) =>
+    b.addEventListener("click", () => {
+      estado.parcelas = Number(b.dataset.parc);
+      estado.dialogo = null;
+      escolherForma("credito", "cartao");
+    })
+  );
+  $("#continuar")?.addEventListener("click", () => {
+    estado.dialogo = null;
+    desenhar();
+    armarOcioso();
+  });
+  $("#chamar-ocioso")?.addEventListener("click", chamar);
   document.querySelectorAll("[data-grupo]").forEach((el) => {
     el.addEventListener("change", () => marcarGrupo(el.dataset.grupo, el.checked));
   });
@@ -598,10 +632,6 @@ async function chamar() {
   await api("POST", "/totem/atendente");
   estado.dialogo = { titulo: "Atendente a caminho", texto: "Ok, vou esperar.", botoes: `<button class="btn" id="ok-espera">Ok, vou esperar</button>` };
   desenhar();
-  $("#ok-espera")?.addEventListener("click", () => {
-    estado.dialogo = null;
-    desenhar();
-  });
 }
 
 async function ler(codigo) {
@@ -708,14 +738,6 @@ function oferecerGrupos(texto) {
     botoes: `<button class="btn" id="dlg-grupos">Escolher grupos</button><button class="btn-sec" id="dlg-fechar">Fechar</button>`,
   };
   desenhar();
-  $("#dlg-grupos")?.addEventListener("click", () => {
-    estado.dialogo = null;
-    abrirCargaSeletiva();
-  });
-  $("#dlg-fechar")?.addEventListener("click", () => {
-    estado.dialogo = null;
-    desenhar();
-  });
 }
 
 async function fazerCarga(completa, grupos) {
@@ -778,13 +800,6 @@ function pedirCancelamento(tipo, codigo) {
     botoes: `<label class="esq">Matrícula</label><input id="sup-mat" inputmode="numeric" /><label class="esq">Senha</label><input id="sup-senha" type="password" /><button class="btn" id="sup-ok">Liberar</button><button class="btn-sec" id="sup-nao">Voltar</button>`,
   };
   desenhar();
-  $("#sup-ok")?.addEventListener("click", () => {
-    executarCancelamento(tipo, codigo, { matricula: Number($("#sup-mat").value), senha: $("#sup-senha").value });
-  });
-  $("#sup-nao")?.addEventListener("click", () => {
-    estado.dialogo = null;
-    desenhar();
-  });
 }
 
 async function executarCancelamento(tipo, codigo, supervisor) {
@@ -813,13 +828,6 @@ async function executarCancelamento(tipo, codigo, supervisor) {
     if (estado.dialogo) {
       estado.dialogo.texto = e.message;
       desenhar();
-      $("#sup-ok")?.addEventListener("click", () => {
-        executarCancelamento(tipo, codigo, { matricula: Number($("#sup-mat").value), senha: $("#sup-senha").value });
-      });
-      $("#sup-nao")?.addEventListener("click", () => {
-        estado.dialogo = null;
-        desenhar();
-      });
     } else desenhar();
   }
 }
@@ -855,13 +863,6 @@ async function escolherForma(forma, tipo) {
           .join(""),
       };
       desenhar();
-      document.querySelectorAll("[data-parc]").forEach((b) =>
-        b.addEventListener("click", () => {
-          estado.parcelas = Number(b.dataset.parc);
-          estado.dialogo = null;
-          escolherForma("credito", "cartao");
-        })
-      );
     } else {
       estado.cartao = forma;
       estado.tela = "cartao";
@@ -990,11 +991,6 @@ function armarOcioso() {
       botoes: `<button class="btn" id="continuar">Continuar comprando</button>`,
     };
     desenhar();
-    $("#continuar")?.addEventListener("click", () => {
-      estado.dialogo = null;
-      desenhar();
-      armarOcioso();
-    });
     const t = setInterval(() => {
       resta -= 1;
       if (resta <= 0) {
@@ -1006,12 +1002,6 @@ function armarOcioso() {
             botoes: `<button class="btn" id="continuar">Continuar comprando</button><button class="btn-sec" id="chamar-ocioso">Chamar atendente</button>`,
           };
           desenhar();
-          $("#continuar")?.addEventListener("click", () => {
-            estado.dialogo = null;
-            desenhar();
-            armarOcioso();
-          });
-          $("#chamar-ocioso")?.addEventListener("click", chamar);
         } else voltarInicio();
       } else if (estado.dialogo) {
         const lojaAgora = estado.dados && estado.dados.modo === "loja";
