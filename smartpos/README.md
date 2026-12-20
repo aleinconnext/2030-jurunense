@@ -161,7 +161,8 @@ botão branco, cartão branco e etapas em pílula. Duas variantes:
 - **simuladoDebug:** emulador, celular ou Sunmi sem o app Pagamento da Getnet. Venda, carga, NFC-e, PIX e
   sincronização usam a API da loja e o SQLite `pdv2030.db`. No Sunmi (serviço `woyou.aidlservice.jiuiv5`)
   a bobina imprime o DANFE da NFC-e depois que o pagamento é confirmado. Cartão Getnet recusa neste
-  flavor. Em **Configurar → Ler QR**, a câmera em retrato lê o QR do `/setup` (a connection string
+  flavor. O botão **Câmera** da venda abre a câmera traseira e lê código de barras ou QR do produto.
+  Na abertura, o app pede as permissões que ainda faltam. Em **Configurar → Ler QR**, a câmera em retrato lê o QR do `/setup` (a connection string
   `pdv2030://conectar?...`); no emulador a URL da LAN vira `http://10.0.2.2:9000`. Sem câmera: **Colar texto do QR**.
   Depois de atualizar a API, abra de novo o QR no `/setup`: o desenho antigo saía vazio.
 - **getnetDebug:** POS da Getnet. Copie a AAR PosDigital (`posdigital-*.aar` ou `libposdigital-*.aar`)
