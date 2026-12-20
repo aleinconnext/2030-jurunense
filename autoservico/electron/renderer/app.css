@@ -4,6 +4,7 @@
   --vermelho: #fe3b1f;
   --off-white: #f4f2ea;
   --lima: #ffffff;
+  --raio: 16px;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { width: 100%; height: 100%; overflow: hidden; background: var(--azul-profundo); font-family: Montserrat, Arial, sans-serif; }
@@ -35,12 +36,12 @@ header {
   border: 0; cursor: pointer; font: inherit;
 }
 .btn {
-  min-height: 72px; padding: 0 36px; border-radius: 999px; background: #fff; color: var(--azul-profundo);
+  min-height: 72px; padding: 0 36px; border-radius: var(--raio); background: #fff; color: var(--azul-profundo);
   font-weight: 800; font-size: 28px; display: inline-flex; align-items: center; justify-content: center; gap: 12px;
 }
 .btn:disabled { opacity: .45; cursor: default; }
 .btn-sec {
-  min-height: 56px; padding: 0 24px; border-radius: 999px; background: transparent; color: #fff;
+  min-height: 56px; padding: 0 24px; border-radius: var(--raio); background: transparent; color: #fff;
   border: 2px solid rgba(255,255,255,.35); font-weight: 700; font-size: 22px;
 }
 .btn-azul { background: var(--azul-eletrico); color: #fff; }
@@ -51,7 +52,7 @@ main { position: relative; z-index: 2; flex: 1; display: flex; flex-direction: c
 .login p { font-size: 24px; text-align: center; opacity: .9; }
 .login label { font-size: 22px; }
 .login input {
-  min-height: 72px; border: 0; border-radius: 16px; padding: 0 20px;
+  min-height: 72px; border: 0; border-radius: var(--raio); padding: 0 20px;
   font: inherit; font-size: 32px; color: var(--azul-profundo);
 }
 .inicio { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; text-align: center; }
@@ -99,7 +100,7 @@ main { position: relative; z-index: 2; flex: 1; display: flex; flex-direction: c
 .item-topo button { background: transparent; color: #b42318; font-size: 22px; }
 .qtd { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
 .qtd div { display: flex; align-items: center; gap: 12px; }
-.qtd button { width: 56px; height: 56px; border-radius: 50%; background: #e3e5ee; font-size: 28px; }
+.qtd button { width: 56px; height: 56px; border-radius: var(--raio); background: #e3e5ee; font-size: 28px; }
 .qtd span { width: 40px; text-align: center; font-size: 28px; font-weight: 800; }
 .total { display: flex; justify-content: space-between; align-items: baseline; border-top: 2px solid #e3e5ee; padding-top: 12px; }
 .total b { font-size: 40px; }
@@ -110,13 +111,13 @@ main { position: relative; z-index: 2; flex: 1; display: flex; flex-direction: c
 .cpf-nota label { font-size: 22px; opacity: .9; }
 .linha-cpf { display: flex; gap: 12px; align-items: center; }
 .linha-cpf input {
-  flex: 1; min-height: 64px; border: 0; border-radius: 16px; padding: 0 20px;
+  flex: 1; min-height: 64px; border: 0; border-radius: var(--raio); padding: 0 20px;
   font: inherit; font-size: 28px; color: var(--azul-profundo);
 }
 .linha-cpf .btn-sec { min-height: 64px; font-size: 20px; }
 .formas { display: grid; gap: 20px; }
 .formas button {
-  min-height: 160px; border: 0; border-radius: 24px; background: #fff; color: var(--azul-profundo);
+  min-height: 160px; border: 0; border-radius: var(--raio); background: #fff; color: var(--azul-profundo);
   display: flex; align-items: center; gap: 24px; padding: 0 48px; font-size: 36px; font-weight: 800; cursor: pointer;
 }
 .pix { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; text-align: center; }
@@ -142,7 +143,7 @@ main { position: relative; z-index: 2; flex: 1; display: flex; flex-direction: c
 .caixa-menu p { font-size: 22px; text-align: center; opacity: .9; }
 .caixa-menu label { font-size: 20px; }
 .caixa-menu input {
-  min-height: 64px; border: 0; border-radius: 16px; padding: 0 20px;
+  min-height: 64px; border: 0; border-radius: var(--raio); padding: 0 20px;
   font: inherit; font-size: 28px; color: var(--azul-profundo);
 }
 .caixa-menu .coluna { display: grid; gap: 12px; }
@@ -154,6 +155,6 @@ main { position: relative; z-index: 2; flex: 1; display: flex; flex-direction: c
 .lista.clara { background: #fff; color: var(--azul-profundo); border-radius: 16px; padding: 8px 16px; }
 .dialogo label.esq { display: block; text-align: left; margin-top: 8px; font-weight: 700; }
 .dialogo input {
-  width: 100%; min-height: 56px; border: 2px solid #c9cde0; border-radius: 12px; padding: 0 12px;
+  width: 100%; min-height: 56px; border: 2px solid #c9cde0; border-radius: var(--raio); padding: 0 12px;
   font: inherit; font-size: 24px; color: var(--azul-profundo);
 }
