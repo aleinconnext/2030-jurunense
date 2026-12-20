@@ -472,18 +472,15 @@ $barra.Visible = $false
 $p6.Controls.Add($barra)
 
 $paginas = @($p1, $p2, $p3, $p4, $p5, $p6)
-$passo = 0
-$instalado = $false
+$script:passo = 0
+$script:instalado = $false
 
 function MostrarPasso {
-  for ($i = 0; $i -lt $paginas.Count; $i++) { $paginas[$i].Visible = ($i -eq $passo) }
-  $lblPasso.Text = "Passo $($passo + 1) de $($paginas.Count)"
-  $btnVoltar.Enabled = ($passo -gt 0 -and -not $instalado)
-  if ($passo -eq 4 -and $rbRemoto.Checked) {
-    # WinThor so e pedido quando a API fica neste PC; o botao Continuar pula depois.
-  }
-  if ($passo -eq $paginas.Count - 1) {
-    if ($instalado) {
+  for ($i = 0; $i -lt $paginas.Count; $i++) { $paginas[$i].Visible = ($i -eq $script:passo) }
+  $lblPasso.Text = "Passo $($script:passo + 1) de $($paginas.Count)"
+  $btnVoltar.Enabled = ($script:passo -gt 0 -and -not $script:instalado)
+  if ($script:passo -eq $paginas.Count - 1) {
+    if ($script:instalado) {
       $btnProx.Text = "Abrir o totem"
     } else {
       $btnProx.Text = "Instalar"
@@ -494,19 +491,19 @@ function MostrarPasso {
 }
 
 function ValidarPasso {
-  if ($passo -eq 1 -and [string]::IsNullOrWhiteSpace($txtDestino.Text)) {
+  if ($script:passo -eq 1 -and [string]::IsNullOrWhiteSpace($txtDestino.Text)) {
     [System.Windows.Forms.MessageBox]::Show("Escolha a pasta de instalacao.", "Instalar Totem Jurunense") | Out-Null
     return $false
   }
-  if ($passo -eq 2 -and [string]::IsNullOrWhiteSpace($txtSerial.Text)) {
+  if ($script:passo -eq 2 -and [string]::IsNullOrWhiteSpace($txtSerial.Text)) {
     [System.Windows.Forms.MessageBox]::Show("Informe o serial do totem.", "Instalar Totem Jurunense") | Out-Null
     return $false
   }
-  if ($passo -eq 3 -and $rbRemoto.Checked -and [string]::IsNullOrWhiteSpace($txtUrl.Text)) {
+  if ($script:passo -eq 3 -and $rbRemoto.Checked -and [string]::IsNullOrWhiteSpace($txtUrl.Text)) {
     [System.Windows.Forms.MessageBox]::Show("Informe o endereco do servidor da loja.", "Instalar Totem Jurunense") | Out-Null
     return $false
   }
-  if ($passo -eq 4 -and $rbLocal.Checked) {
+  if ($script:passo -eq 4 -and $rbLocal.Checked) {
     if ([string]::IsNullOrWhiteSpace($txtOra.Text) -or [string]::IsNullOrWhiteSpace($txtUser.Text) -or [string]::IsNullOrWhiteSpace($txtPass.Text)) {
       [System.Windows.Forms.MessageBox]::Show("Informe o servidor, o usuario e a senha do WinThor.", "Instalar Totem Jurunense") | Out-Null
       return $false
@@ -516,20 +513,25 @@ function ValidarPasso {
 }
 
 $btnVoltar.Add_Click({
-  if ($passo -eq 5 -and $rbRemoto.Checked) { $passo = 3 }
-  elseif ($passo -gt 0) { $passo-- }
-  MostrarPasso
+  try {
+    if ($script:passo -eq 5 -and $rbRemoto.Checked) { $script:passo = 3 }
+    elseif ($script:passo -gt 0) { $script:passo-- }
+    MostrarPasso
+  } catch {
+    [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, "Instalar Totem Jurunense", "OK", "Error") | Out-Null
+  }
 })
 
 $btnProx.Add_Click({
-  if ($instalado) {
+  try {
+  if ($script:instalado) {
     Start-Process -FilePath "powershell.exe" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$($txtDestino.Text)\Iniciar-Totem.ps1`""
     $form.Close()
     return
   }
   if (-not (ValidarPasso)) { return }
-  if ($passo -eq 3 -and $rbRemoto.Checked) { $passo = 5; MostrarPasso; return }
-  if ($passo -lt 5) { $passo++; MostrarPasso; return }
+  if ($script:passo -eq 3 -and $rbRemoto.Checked) { $script:passo = 5; MostrarPasso; return }
+  if ($script:passo -lt 5) { $script:passo++; MostrarPasso; return }
 
   $btnProx.Enabled = $false
   $btnVoltar.Enabled = $false
@@ -552,7 +554,7 @@ $btnProx.Add_Click({
       LimiteCarga = $limite
       IniciarComWindows = $chkInicio.Checked
     }
-    $instalado = $true
+    $script:instalado = $true
     $barra.Visible = $false
     $ip = IpDaLoja
     $txt = "Instalacao concluida.`r`n`r`n1. Abra o totem.`r`n2. No painel da loja, libere o caixa e mostre o QR."
@@ -572,8 +574,12 @@ $btnProx.Add_Click({
     $btnVoltar.Enabled = $true
     [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, "Nao foi possivel instalar", "OK", "Error") | Out-Null
   }
+  } catch {
+    [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, "Instalar Totem Jurunense", "OK", "Error") | Out-Null
+  }
 })
 
 $form.Controls.AddRange(@($corpo, $cab, $rodape))
+$form.AcceptButton = $btnProx
 MostrarPasso
 [void]$form.ShowDialog()

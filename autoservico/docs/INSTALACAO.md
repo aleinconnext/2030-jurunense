@@ -22,13 +22,14 @@ O gerador **não** copia `PDV2030.ini`, `PDV2030Api.ini`, certificado, senha nem
 
 1. Copie a pasta `Totem-Jurunense` (ou descompacte o zip).
 2. Dê dois cliques em `INSTALAR.bat`.
-3. Siga o assistente:
+3. Clique em **Continuar**. O assistente passa da tela de boas-vindas para a pasta e segue até o fim.
+4. Siga o assistente:
    - pasta (o padrão fica em `%LOCALAPPDATA%\Jurunense\Autosservico`);
    - serial do totem (`TOTEM-01`, `TOTEM-02`… cada totem com o seu);
    - tela do monitor;
    - servidor neste PC ou em outro computador;
    - se o servidor ficar neste PC: host, usuário e senha do WinThor.
-4. No fim, clique em **Abrir o totem**.
+5. No fim, clique em **Abrir o totem**.
 
 ## Primeira venda
 
