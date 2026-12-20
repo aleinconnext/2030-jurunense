@@ -21,9 +21,9 @@ Pronto quando `npm test` passa nos casos de produto e estoque.
 ## Etapa 3 — Carga, login e Payment Hub
 
 1. Copiar `autosservico.ini.example` para `autosservico.ini`.
-2. `Modo=loja`, URL da API, serial do totem e caixa no PCCAIXA (não use 802 se o PDV Windows estiver aberto).
-3. Subir `PDV2030Api` e cadastrar o serial em `[Terminais]` (ou registrar pelo QR de `/setup`).
-4. Carga (`POST /totem/preparar` na subida). O registro manda só o serial, como o Android.
+2. `Modo=loja` e serial do totem. O caixa vem do QR; não use 802 se o PDV Windows estiver aberto.
+3. Subir `PDV2030Api`. Na primeira vez o totem lê o QR de `/setup` (connection string `pdv2030://conectar?...`) e registra com essa string, como o Android.
+4. Carga (`POST /totem/preparar` na subida), depois do registro pelo QR.
 5. Login: matrícula e senha do 2030, conferidas no EMPREGADO da carga (hash de `serial|codfunc|SENHA`).
 6. Pix e carteira digital chamam `POST /pix/cobrancas`; a API acompanha o Hub e avisa no WebSocket `/ws`.
    O totem também consulta `GET /pix/cobrancas/{id}` se o canal cair.

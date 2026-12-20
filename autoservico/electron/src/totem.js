@@ -6,6 +6,7 @@ const { ApiLoja } = require("./api-loja");
 const { AvisosHub } = require("./canal-hub");
 const certificado = require("./certificado");
 const { modoLoja, caminhoBanco, salvarLocais } = require("./config");
+const { parse: parseQr } = require("./config-qr");
 const { ErroTotem, regra, conflito, naoEncontrado } = require("./erro");
 const { parseCupom, codigoCupom } = require("./gaiola");
 const nfce = require("./nfce");
@@ -105,6 +106,7 @@ class Totem {
       servidorOk: this.servidorOk,
       cargaOk: this.cargaOk || !modoLoja(this.cfg),
       avisoCarga: this.avisoCarga,
+      precisaConfigurar: this.precisaConfigurar(),
       logado: !modoLoja(this.cfg) || !!this.operador,
       operador: this.operador ? { matricula: this.operador.codFunc, nome: this.operador.nome } : null,
       atendente: this.atendente ? { matricula: this.atendente.codFunc, nome: this.atendente.nome } : null,
@@ -215,8 +217,15 @@ class Totem {
     };
   }
 
+  precisaConfigurar() {
+    return modoLoja(this.cfg) && !String(this.cfg.conexao || "").trim();
+  }
+
   exigirSessao() {
     if (!modoLoja(this.cfg)) return;
+    if (this.precisaConfigurar()) {
+      throw regra("Leia o QR do caixa gerado em /setup da API da loja.");
+    }
     if (!this.cargaOk) throw regra("O totem ainda não tem carga de dados. Faça a carga com o servidor da loja.");
     if (!this.operador) throw regra("Faça o login do operador para abrir o caixa.");
   }
@@ -225,6 +234,9 @@ class Totem {
     if (!modoLoja(this.cfg)) {
       this.operador = { codFunc: this.cfg.codFunc, nome: "CAIXA TOTEM", senhaHash: "", codVend: 1, codSup: 1 };
       return { token: "local", operador: { matricula: this.operador.codFunc, nome: this.operador.nome } };
+    }
+    if (this.precisaConfigurar()) {
+      throw regra("Leia o QR do caixa gerado em /setup da API da loja.");
     }
     if (!this.cargaOk) throw regra("O totem ainda não tem carga de dados. Faça a carga com o servidor da loja.");
     const mat = Number(matricula);
@@ -804,10 +816,72 @@ class Totem {
     return { ok: true, gaiola: Number(row.GAIOLA), mensagem: "Cupom válido: gaiola abre." };
   }
 
+  snapshotConfig() {
+    return {
+      urlApi: this.cfg.urlApi,
+      serial: this.cfg.serial,
+      chaveRegistro: this.cfg.chaveRegistro,
+      conexao: this.cfg.conexao,
+      numCx: this.cfg.numCx,
+      numCxFiscal: this.cfg.numCxFiscal,
+      codFilial: this.cfg.codFilial,
+    };
+  }
+
+  restaurarConfig(snap) {
+    Object.assign(this.cfg, snap);
+  }
+
+  aplicarQr(qr, serial) {
+    if (serial) this.cfg.serial = String(serial).trim().toUpperCase();
+    if (!String(this.cfg.serial || "").trim()) throw regra("Informe o serial do totem.");
+    this.cfg.urlApi = qr.url;
+    this.cfg.conexao = qr.conexao;
+    this.cfg.chaveRegistro = qr.chave;
+    this.cfg.numCx = qr.numCx;
+    this.cfg.numCxFiscal = qr.numCxFiscal;
+    this.cfg.codFilial = qr.codFilial;
+  }
+
+  async aplicarConexao(texto, serial) {
+    if (!modoLoja(this.cfg)) throw regra("A configuração pelo QR vale no modo loja.");
+    if (this.compra.aberta && (this.compra.itens || []).length) {
+      throw conflito("Existe uma venda iniciada. Finalize ou cancele a venda antes de ler o QR.");
+    }
+    if (!this.precisaConfigurar()) this.exigirAtendente();
+    const qr = parseQr(texto);
+    if (!qr || !qr.conexao) {
+      throw regra("QR inválido. Gere de novo em http://IP:9000/setup (connection string pdv2030://conectar?…).");
+    }
+    const antes = this.snapshotConfig();
+    this.aplicarQr(qr, serial);
+    this.cargaOk = false;
+    this.api = null;
+    try {
+      const carga = await this.prepararLoja();
+      salvarLocais(this.cfg);
+      return {
+        ok: true,
+        caixa: { numcx: this.cfg.numCx, numcxfiscal: this.cfg.numCxFiscal, codfilial: this.cfg.codFilial, serial: this.cfg.serial },
+        cargaOk: !!this.cargaOk,
+        carga,
+      };
+    } catch (e) {
+      if (this.api) salvarLocais(this.cfg);
+      else this.restaurarConfig(antes);
+      this.avisoCarga = e.mensagem || e.message;
+      throw e;
+    }
+  }
+
   async prepararLoja() {
     if (!modoLoja(this.cfg)) {
       this.cargaOk = true;
       return { modo: "demo" };
+    }
+    if (this.precisaConfigurar()) {
+      this.avisoCarga = "Leia o QR do caixa gerado em /setup da API da loja.";
+      return { cargaOk: false, precisaConfigurar: true };
     }
     if (this.preparando) return { cargaOk: this.cargaOk, preparando: true };
     if (this.cargaOk && this.api && this.servidorOk) return { cargaOk: true, jaPronto: true };

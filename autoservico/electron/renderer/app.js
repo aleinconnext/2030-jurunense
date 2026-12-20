@@ -15,6 +15,7 @@ const estado = {
   poll: null,
   parcelas: 1,
   login: { matricula: "", senha: "", erro: "" },
+  config: { serial: "", conexao: "", erro: "", ocupado: false },
   caixa: { matricula: "", senha: "", erro: "", vista: "login" },
   supervisor: { matricula: "", senha: "", erro: "", acao: null },
 };
@@ -35,6 +36,13 @@ function dinheiro(v) {
   return (v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
+function esc(v) {
+  return String(v || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/"/g, "&quot;");
+}
+
 function fator() {
   return 1;
 }
@@ -47,13 +55,22 @@ async function carregar() {
   const antes = estado.dados;
   estado.dados = await api("GET", "/totem/estado");
   estado.compra = estado.dados.compra;
-  if (precisaLogin() && estado.tela !== "login" && estado.tela !== "caixa") estado.tela = "login";
-  if (estado.dados.modo === "loja" && !estado.dados.cargaOk) estado.tela = "login";
-  if (estado.dados.logado && estado.tela === "login") estado.tela = "inicio";
-  if (!estado.dados.logado && (estado.tela === "caixa")) estado.tela = "login";
-  const digitando = estado.tela === "login" && antes && antes.cargaOk && estado.dados.cargaOk && !estado.dados.logado;
+  if (estado.dados.precisaConfigurar) estado.tela = "configurar";
+  else if (precisaLogin() && estado.tela !== "login" && estado.tela !== "caixa") estado.tela = "login";
+  else if (estado.dados.modo === "loja" && !estado.dados.cargaOk && estado.tela !== "configurar") estado.tela = "login";
+  if (estado.dados.logado && (estado.tela === "login" || estado.tela === "configurar")) estado.tela = "inicio";
+  if (!estado.dados.logado && estado.tela === "caixa") estado.tela = "login";
+  if (!estado.dados.precisaConfigurar && estado.tela === "configurar" && estado.dados.cargaOk) {
+    estado.tela = estado.dados.logado ? "inicio" : "login";
+  }
+  const digitando =
+    (estado.tela === "login" || estado.tela === "configurar") &&
+    antes &&
+    antes.cargaOk === estado.dados.cargaOk &&
+    antes.precisaConfigurar === estado.dados.precisaConfigurar &&
+    !estado.dados.logado;
   if (!digitando) desenhar();
-  if (estado.dados.modo === "loja" && (!estado.dados.cargaOk || !estado.dados.logado)) {
+  if (estado.dados.modo === "loja" && (estado.dados.precisaConfigurar || !estado.dados.cargaOk || !estado.dados.logado)) {
     setTimeout(() => carregar().catch(() => {}), 2000);
   }
 }
@@ -93,6 +110,21 @@ function telaLogin() {
     <label for="senha">Senha</label>
     <input id="senha" type="password" value="${estado.login.senha}" ${carga ? "" : "disabled"} />
     <button class="btn" id="entrar" ${carga ? "" : "disabled"}>${carga ? "Entrar" : "Carregando…"}</button>
+  </main>`;
+}
+
+function telaConfigurar() {
+  const serial = estado.config.serial || (estado.dados && estado.dados.caixa && estado.dados.caixa.serial) || "";
+  const aviso = estado.config.erro || (estado.dados && estado.dados.avisoCarga) || "";
+  return `<main class="login">
+    <h1>Configurar o caixa</h1>
+    <p>Na primeira vez, leia o QR do caixa gerado pela API da loja em <b>/setup</b>. A connection string começa com <b>pdv2030://conectar</b>.</p>
+    ${aviso ? `<p class="aviso">${esc(aviso)}</p>` : ""}
+    <label for="cfg-serial">Serial do totem</label>
+    <input id="cfg-serial" value="${esc(serial)}" ${estado.config.ocupado ? "disabled" : ""} />
+    <label for="cfg-conexao">Connection string do QR</label>
+    <textarea id="cfg-conexao" spellcheck="false" placeholder="pdv2030://conectar?url=…&amp;sig=…" ${estado.config.ocupado ? "disabled" : ""}>${esc(estado.config.conexao)}</textarea>
+    <button class="btn" id="cfg-registrar" ${estado.config.ocupado ? "disabled" : ""}>${estado.config.ocupado ? "Registrando…" : "Registrar"}</button>
   </main>`;
 }
 
@@ -339,6 +371,7 @@ function telaCaixa() {
       <button class="btn" id="cx-carga">Carga do dia</button>
       <button class="btn" id="cx-carga-completa">Carga completa</button>
       <button class="btn" id="cx-params">Parâmetros</button>
+      <button class="btn" id="cx-qr">Ler QR do caixa</button>
       <button class="btn" id="cx-item" ${itens.length ? "" : "disabled"}>Cancelar item</button>
       <button class="btn" id="cx-venda" ${itens.length ? "" : "disabled"}>Cancelar venda</button>
       <button class="btn-sec" id="cx-sair">Sair (logout)</button>
@@ -359,7 +392,8 @@ function desenhar() {
   const root = $("#root");
   root.classList.toggle("grande", estado.letraMaior);
   let corpo = "";
-  if (estado.tela === "login") corpo = telaLogin();
+  if (estado.tela === "configurar") corpo = telaConfigurar();
+  else if (estado.tela === "login") corpo = telaLogin();
   else if (estado.tela === "inicio") corpo = telaInicio();
   else if (estado.tela === "compras") corpo = telaScan();
   else if (estado.tela === "pagar") corpo = telaPagar();
@@ -498,6 +532,42 @@ function ligar() {
   $("#matricula")?.addEventListener("keydown", (e) => {
     if (e.key === "Enter") $("#senha")?.focus();
   });
+  $("#cfg-serial")?.addEventListener("input", (e) => {
+    estado.config.serial = e.target.value;
+  });
+  $("#cfg-conexao")?.addEventListener("input", (e) => {
+    estado.config.conexao = e.target.value;
+  });
+  $("#cfg-conexao")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      registrarQr();
+    }
+  });
+  $("#cfg-registrar")?.addEventListener("click", registrarQr);
+  $("#cx-qr")?.addEventListener("click", () => {
+    estado.config = { serial: (estado.dados && estado.dados.caixa && estado.dados.caixa.serial) || "", conexao: "", erro: "", ocupado: false };
+    estado.tela = "configurar";
+    desenhar();
+  });
+}
+
+async function registrarQr() {
+  estado.config.serial = $("#cfg-serial") ? $("#cfg-serial").value : estado.config.serial;
+  estado.config.conexao = $("#cfg-conexao") ? $("#cfg-conexao").value : estado.config.conexao;
+  estado.config.ocupado = true;
+  estado.config.erro = "";
+  desenhar();
+  try {
+    await api("POST", "/totem/configurar", { conexao: estado.config.conexao, serial: estado.config.serial });
+    estado.config = { serial: "", conexao: "", erro: "", ocupado: false };
+    await carregar();
+  } catch (e) {
+    estado.config.ocupado = false;
+    estado.config.erro = e.message;
+    estado.tela = "configurar";
+    desenhar();
+  }
 }
 
 async function chamar() {
@@ -877,6 +947,22 @@ let buffer = "";
 let ultimo = 0;
 window.addEventListener("keydown", (e) => {
   if (estado.tela === "login" || estado.tela === "caixa" || estado.dialogo) return;
+  if (estado.tela === "configurar") {
+    if (e.target && (e.target.id === "cfg-serial" || e.target.id === "cfg-conexao")) return;
+    const agoraCfg = Date.now();
+    if (agoraCfg - ultimo > 100) buffer = "";
+    ultimo = agoraCfg;
+    if (e.key === "Enter") {
+      if (buffer.length >= 20) {
+        estado.config.conexao = buffer;
+        registrarQr();
+      }
+      buffer = "";
+      return;
+    }
+    if (e.key.length === 1) buffer += e.key;
+    return;
+  }
   const agora = Date.now();
   if (agora - ultimo > 100) buffer = "";
   ultimo = agora;

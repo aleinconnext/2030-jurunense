@@ -89,6 +89,7 @@ test("login local confere hash do POS", async () => {
   cfg.pasta = pasta;
   cfg.modo = "loja";
   cfg.serial = "TOTEM-01";
+  cfg.conexao = "pdv2030://conectar?url=http://127.0.0.1:9000&numcx=804&numcxfiscal=804&codfilial=8&chave=&sig=teste";
   const totem = new Totem(cfg);
   totem.cargaOk = true;
   totem.banco.db
@@ -134,6 +135,7 @@ test("loja: caixa, parametros, cancelamento e logout", async () => {
   cfg.pasta = pasta;
   cfg.modo = "loja";
   cfg.serial = "TOTEM-01";
+  cfg.conexao = "pdv2030://conectar?url=http://127.0.0.1:9000&numcx=804&numcxfiscal=804&codfilial=8&chave=&sig=teste";
   const totem = new Totem(cfg);
   totem.cargaOk = true;
   totem.banco.db
@@ -213,6 +215,46 @@ test("loja: caixa, parametros, cancelamento e logout", async () => {
     assert.equal(logout.status, 200, JSON.stringify(logout.json));
     const estado = await chamar("GET", "/totem/estado");
     assert.equal(estado.json.logado, false);
+  } finally {
+    srv.close();
+    totem.banco.close();
+  }
+});
+
+test("loja sem QR pede a connection string", async () => {
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), "autosservico-qr-"));
+  fs.mkdirSync(path.join(pasta, "renderer"), { recursive: true });
+  fs.mkdirSync(path.join(pasta, "dados"), { recursive: true });
+  const cfg = carregar(pasta);
+  cfg.pasta = pasta;
+  cfg.modo = "loja";
+  cfg.serial = "TOTEM-01";
+  cfg.conexao = "";
+  const totem = new Totem(cfg);
+  const { app } = criarServidor(totem);
+  const srv = await ouvir(app, 0);
+  const porta = srv.address().port;
+  const chamar = async (metodo, caminho, corpo) => {
+    const r = await fetch(`http://127.0.0.1:${porta}${caminho}`, {
+      method: metodo,
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: corpo ? JSON.stringify(corpo) : undefined,
+    });
+    const texto = await r.text();
+    return { status: r.status, json: texto ? JSON.parse(texto) : {} };
+  };
+  try {
+    const estado = await chamar("GET", "/totem/estado");
+    assert.equal(estado.json.precisaConfigurar, true);
+    const login = await chamar("POST", "/totem/login", { matricula: 50, senha: "abc123" });
+    assert.equal(login.status, 422);
+    assert.match(String(login.json.erro), /QR/);
+    const ruim = await chamar("POST", "/totem/configurar", { conexao: "codigo-qualquer", serial: "TOTEM-01" });
+    assert.equal(ruim.status, 422);
+    assert.match(String(ruim.json.erro), /QR inválido/);
+    const preparar = await chamar("POST", "/totem/preparar", {});
+    assert.equal(preparar.status, 200);
+    assert.equal(preparar.json.precisaConfigurar, true);
   } finally {
     srv.close();
     totem.banco.close();

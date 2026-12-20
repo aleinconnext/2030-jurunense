@@ -28,6 +28,7 @@ function criarServidor(totem) {
   });
   app.get("/totem/estado", rota(() => totem.jsonEstado()));
   app.post("/totem/preparar", rota(() => totem.prepararLoja()));
+  app.post("/totem/configurar", rota((req) => totem.aplicarConexao(req.body.conexao || req.body.texto || "", req.body.serial)));
   app.post("/totem/carga", rota((req) => totem.cargaManual(req.body.completa !== false)));
   app.post("/totem/sync", rota(() => totem.sincronizar()));
   app.post("/totem/login", rota((req) => totem.login(req.body.matricula, req.body.senha || "")));

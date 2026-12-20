@@ -72,7 +72,7 @@ async function iniciar() {
 
   if (modoLoja(cfg)) {
     const tentarCarga = () => {
-      if (totem.cargaOk || totem.preparando) return;
+      if (totem.precisaConfigurar() || totem.cargaOk || totem.preparando) return;
       totem.prepararLoja().catch((e) => console.warn("Carga inicial:", e.mensagem || e.message));
     };
     tentarCarga();

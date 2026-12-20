@@ -1,5 +1,7 @@
 ; Copie para autosservico.ini (não versionar). Sem este arquivo o totem sobe em modo demonstração dos testes.
 ; Na loja use Modo=loja: carga, login e Pix reais pela API Delphi.
+; Na primeira vez o totem pede o QR do caixa em http://IP:9000/setup. A connection string
+; pdv2030://conectar?... fica em Conexao e aponta URL, caixa e assinatura.
 
 [Servidor]
 ; Porta interna do totem (a janela em tela cheia abre esta porta sozinha)
@@ -8,11 +10,11 @@ Porta=9100
 Modo=loja
 
 [Api]
-; Mesma API Delphi do smart POS (smartpos/api)
+; Mesma API Delphi do smart POS (smartpos/api). A URL definitiva vem do QR.
 Url=http://127.0.0.1:9000
 Serial=TOTEM-01
 ChaveRegistro=
-; Connection string do QR de /setup (pdv2030://conectar?...). Se preenchida, o registro usa o QR.
+; Vazio na primeira instalação. Depois de ler o QR de /setup o totem grava a connection string aqui.
 Conexao=
 
 [Caixa]

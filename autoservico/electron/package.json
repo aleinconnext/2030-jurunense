@@ -6,7 +6,7 @@
   "author": "Jurunense",
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/funcional.js test/nfce.js",
+    "test": "node --test test/funcional.js test/nfce.js test/config-qr.js",
     "rebuild": "electron-rebuild -f -w better-sqlite3"
   },
   "dependencies": {

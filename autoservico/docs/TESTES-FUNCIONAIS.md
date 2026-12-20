@@ -12,15 +12,17 @@ npm test
 
 Cobrem: arredondamento, CPF, chave NFC-e, cupom da gaiola, venda Pix de catálogo local, cartão de
 catálogo local, produto inexistente, cupom de uso único, login com o mesmo hash do POS Android,
-login do caixa, parâmetros locais, cancelamento com supervisor e logout com senha.
+login do caixa, parâmetros locais, cancelamento com supervisor, logout com senha e leitura da
+connection string do QR.
 
 ## Roteiro na tela (loja)
 
 | # | Ação | Resultado esperado |
 |---|---|---|
 | 1 | `GET http://IP:9000/status` | API do SmartPOS no ar. |
-| 2 | `npm start` com `Modo=loja` | Tela de abertura do caixa. Sem painel de simulador. |
-| 3 | Esperar a carga | Matrícula e senha habilitadas. |
+| 2 | `npm start` com `Modo=loja` e `Conexao` vazio | Tela **Configurar o caixa**. Sem painel de simulador. |
+| 2a | Ler ou colar o QR de `/setup` | Registra na API, grava a connection string e segue para a carga. |
+| 3 | Esperar a carga | Matrícula e senha habilitadas. Abertura do caixa. |
 | 4 | Login com operador da carga | Tela “Compre rápido, sem fila.” |
 | 5 | Senha errada | “Senha inválida.” |
 | 6 | Toque para começar | Carrinho vazio. Finalizar desabilitado. |
