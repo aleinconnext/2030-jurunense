@@ -39,6 +39,7 @@ connection string do QR e os grupos da carga seletiva.
 | 17 | **Caixa** com matrícula e senha | Menu: carga do dia, carga seletiva, parâmetros, cancelar item/venda, logout. **Escolher grupos** abre a lista e o botão **Atualizar** fica visível. No teste local a API usa `[Carga] LimiteRegistros=100`. Na produção o limite fica em `0`. |
 | 18 | `CANCELARITEM`/`CANCELARVENDA` ≠ `S` | Pede matrícula e senha do supervisor. Senha errada: “Usuário/Senha não Autorizado”. |
 | 19 | Logout com venda aberta | Recusa. Sem venda, pede a senha do operador. |
+| 20 | Totem reiniciado com a tela do caixa ainda aberta | Volta para o login do operador. A carga não fica no aviso “Faça o login do operador” com o botão Escolher grupos. |
 
 ## O que não entra neste roteiro
 

@@ -58,19 +58,53 @@ function precisaLogin() {
   return estado.dados && estado.dados.modo === "loja" && estado.dados.cargaOk && !estado.dados.logado;
 }
 
+function sessaoDoOperadorPerdida(mensagem) {
+  const t = String(mensagem || "");
+  return t.includes("login do operador") || t.includes("Não há operador logado");
+}
+
+function sessaoDoAtendentePerdida(mensagem) {
+  return String(mensagem || "").includes("Chame o atendente");
+}
+
+async function recuperarSessao(mensagem) {
+  if (!sessaoDoOperadorPerdida(mensagem) && !sessaoDoAtendentePerdida(mensagem)) return false;
+  estado.dialogo = null;
+  try {
+    await carregar();
+  } catch (_) {}
+  if (!estado.dados || !estado.dados.logado || sessaoDoOperadorPerdida(mensagem)) {
+    estado.tela = "login";
+    estado.login.erro = "Faça o login do operador para abrir o caixa.";
+    estado.caixa = { matricula: "", senha: "", erro: "", vista: "login", grupos: gruposPadrao() };
+  } else {
+    estado.tela = "caixa";
+    estado.caixa.vista = "login";
+    estado.caixa.erro = "Entre no caixa com a matrícula e a senha do atendente.";
+  }
+  desenhar();
+  return true;
+}
+
 async function carregar() {
   const antes = estado.dados;
+  const telaAntes = estado.tela;
   estado.dados = await api("GET", "/totem/estado");
   estado.compra = estado.dados.compra;
   if (estado.dados.precisaConfigurar) estado.tela = "configurar";
   else if (precisaLogin() && estado.tela !== "login" && estado.tela !== "caixa") estado.tela = "login";
   else if (estado.dados.modo === "loja" && !estado.dados.cargaOk && estado.tela !== "configurar") estado.tela = "login";
   if (estado.dados.logado && (estado.tela === "login" || estado.tela === "configurar")) estado.tela = "inicio";
-  if (!estado.dados.logado && estado.tela === "caixa") estado.tela = "login";
+  if (!estado.dados.logado && estado.tela === "caixa") {
+    estado.tela = "login";
+    estado.dialogo = null;
+    estado.caixa.vista = "login";
+  }
   if (!estado.dados.precisaConfigurar && estado.tela === "configurar" && estado.dados.cargaOk) {
     estado.tela = estado.dados.logado ? "inicio" : "login";
   }
   const digitando =
+    (telaAntes === "login" || telaAntes === "configurar") &&
     (estado.tela === "login" || estado.tela === "configurar") &&
     antes &&
     antes.cargaOk === estado.dados.cargaOk &&
@@ -80,6 +114,31 @@ async function carregar() {
   if (estado.dados.modo === "loja" && (estado.dados.precisaConfigurar || !estado.dados.cargaOk || !estado.dados.logado)) {
     setTimeout(() => carregar().catch(() => {}), 2000);
   }
+}
+
+async function vigiarCaixa() {
+  try {
+    if (estado.tela === "caixa" || (estado.dados && estado.dados.logado)) {
+      const atual = await api("GET", "/totem/estado");
+      const perdeuOperador = !atual.logado && ((estado.dados && estado.dados.logado) || estado.tela === "caixa");
+      const perdeuAtendente = estado.tela === "caixa" && estado.dados && estado.dados.atendente && !atual.atendente;
+      estado.dados = atual;
+      estado.compra = atual.compra;
+      if (perdeuOperador) {
+        estado.dialogo = null;
+        estado.tela = "login";
+        estado.login.erro = "A sessão do operador foi encerrada. Entre de novo.";
+        estado.caixa = { matricula: "", senha: "", erro: "", vista: "login", grupos: gruposPadrao() };
+        desenhar();
+      } else if (perdeuAtendente) {
+        estado.dialogo = null;
+        estado.caixa.vista = "login";
+        estado.caixa.erro = "Entre no caixa com a matrícula e a senha do atendente.";
+        desenhar();
+      }
+    }
+  } catch (_) {}
+  setTimeout(() => vigiarCaixa().catch(() => {}), 3000);
 }
 
 function cabecalho() {
@@ -685,6 +744,7 @@ async function entrarCaixa() {
     estado.tela = "caixa";
     desenhar();
   } catch (e) {
+    if (await recuperarSessao(e.message)) return;
     estado.caixa.erro = e.message;
     desenhar();
   }
@@ -777,6 +837,7 @@ async function fazerCarga(completa, grupos) {
     }
     oferecerGrupos(`${resumoCarga(r)}\n\nPara atualizar só alguns cadastros, escolha os grupos.`);
   } catch (e) {
+    if (await recuperarSessao(e.message)) return;
     estado.dialogo = {
       titulo: "Carga de dados",
       texto: e.message || "A carga não foi concluída.",
@@ -866,6 +927,7 @@ async function sairOperador() {
     estado.tela = "login";
     await carregar();
   } catch (e) {
+    if (await recuperarSessao(e.message)) return;
     estado.caixa.erro = e.message;
     desenhar();
   }
@@ -1087,3 +1149,4 @@ if (new URLSearchParams(location.search).get("layout") === "horizontal") documen
 carregar().catch((e) => {
   $("#root").innerHTML = `<main class="inicio"><h1>Totem indisponível</h1><p>${e.message}</p></main>`;
 });
+vigiarCaixa().catch(() => {});
