@@ -36,6 +36,10 @@ uses
   uApi.Danfe in 'src\uApi.Danfe.pas',
   uApi.Contingencia in 'src\uApi.Contingencia.pas',
   uApi.Eventos in 'src\uApi.Eventos.pas',
+  uApi.Setup in 'src\uApi.Setup.pas',
+  uApi.SetupAuth in 'src\uApi.SetupAuth.pas',
+  uApi.CaixasWinThor in 'src\uApi.CaixasWinThor.pas',
+  uApi.WebSocket in 'src\uApi.WebSocket.pas',
   uApi.Rotas in 'src\uApi.Rotas.pas';
 
 { O servidor não tem banco nem sessão: cada smart POS é um caixa com o próprio SQLite. Aqui ficam só o
@@ -46,7 +50,7 @@ var
   CfgApi: TApiConfig;
 
 begin
-  ReportMemoryLeaksOnShutdown := DebugHook <> 0;
+  ReportMemoryLeaksOnShutdown := False;
   { Como no PDV (fix/oracle-vendorlib-deploy): oci.dll e o Instant Client ficam na pasta do
     PDV2030Api.exe. O compilar-api.bat copia do bin\ do PDV. }
   PrepararPastaDllsDoExe;

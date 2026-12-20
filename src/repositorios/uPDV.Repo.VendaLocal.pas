@@ -119,18 +119,20 @@ const
   SQL_ZERA_NFBASE =
     'UPDATE NFBASE SET VLBASE = 0, VLICM = 0 WHERE NUMNOTA = :NUMNOTA AND ((PERICM = 0) OR (PERICM IS NULL))';
 
-  { Colunas do upCRECEBER do 2030 + Payment Hub (NSUPAGDIGITAL / NUMTRANSPAGDIGITAL). }
+  { Colunas do upCRECEBER do 2030 + Payment Hub (NSUPAGDIGITAL / NUMTRANSPAGDIGITAL) + TEF do cartão. }
   SQL_INS_CRECEBER =
     'INSERT INTO CRECEBER (NUMNOTA, PREST, CODCLI, CODFILIAL, NUMCX, CODFUNC, DTEMISSAO, DTVENC, VALOR, ' +
     '  CODCOB, VLAUX, CODVEND, VLTXBOLETO, PERCOM, VLLIQCOM, CODSUP, TEF, POS, QTPARCELAS, PARCELAMENTOTEF, ' +
     '  PRESTTEF, FORMAPGTONOECF, VALORPAGORI, VALORCREDITO, CODCLICC, PERCOM2, PERCOM3, PERCOM4, ' +
     '  CODUSUR2, CODUSUR3, CODUSUR4, ISENTOTXBOLETO, CODCOBSEFAZ, VLTROCO, VLRTOTDESPESASEJUROS, TXPERM, ' +
-    '  NSUPAGDIGITAL, NUMTRANSPAGDIGITAL, PROCESSADORTRANSPAGDIGITAL) ' +
+    '  NSUPAGDIGITAL, NUMTRANSPAGDIGITAL, PROCESSADORTRANSPAGDIGITAL, ' +
+    '  NSUTEF, CODAUTORIZACAOTEF, TIPOOPERACAOTEF, CODBANDEIRATEF, NSUHOST, SERIALPOS) ' +
     'VALUES (:NUMNOTA, :PREST, :CODCLI, :CODFILIAL, :NUMCX, :CODFUNC, :DTEMISSAO, :DTVENC, :VALOR, ' +
-    '  :CODCOB, :VLAUX, :CODVEND, 0, :PERCOM, :VALOR, :CODSUP, ''N'', ''N'', 0, ''N'', ' +
-    '  0, :FORMAPGTONOECF, :VALOR, 0, 0, 0, 0, 0, ' +
+    '  :CODCOB, :VLAUX, :CODVEND, 0, :PERCOM, :VALOR, :CODSUP, :TEF, :POS, :QTPARCELAS, :PARCELAMENTOTEF, ' +
+    '  :PRESTTEF, :FORMAPGTONOECF, :VALOR, 0, 0, 0, 0, 0, ' +
     '  0, 0, 0, ''N'', :CODCOBSEFAZ, :VLTROCO, 0, 0, ' +
-    '  :NSUPAGDIGITAL, :NUMTRANSPAGDIGITAL, :PROCESSADORTRANSPAGDIGITAL)';
+    '  :NSUPAGDIGITAL, :NUMTRANSPAGDIGITAL, :PROCESSADORTRANSPAGDIGITAL, ' +
+    '  :NSUTEF, :CODAUTORIZACAOTEF, :TIPOOPERACAOTEF, :CODBANDEIRATEF, :NSUHOST, :SERIALPOS)';
 
   SQL_PAG_DIGITAL_NOTA =
     'SELECT PREST, CODCOB, NSUPAGDIGITAL, NUMTRANSPAGDIGITAL, PROCESSADORTRANSPAGDIGITAL, VALOR ' +
@@ -461,6 +463,23 @@ begin
       Q.ParamByName('CODVEND').AsInteger := AVenda.CodVend;
       Q.ParamByName('PERCOM').AsFloat := PerCom;
       Q.ParamByName('CODSUP').AsInteger := AVenda.CodSup;
+      if SameText(Trim(Pg.Tef), 'S') then
+        Q.ParamByName('TEF').AsString := 'S'
+      else
+        Q.ParamByName('TEF').AsString := 'N';
+      if SameText(Trim(Pg.PosTef), 'S') then
+        Q.ParamByName('POS').AsString := 'S'
+      else
+        Q.ParamByName('POS').AsString := 'N';
+      if Pg.QtParcelas > 0 then
+        Q.ParamByName('QTPARCELAS').AsInteger := Pg.QtParcelas
+      else
+        Q.ParamByName('QTPARCELAS').AsInteger := 0;
+      if SameText(Trim(Pg.ParcelamentoTef), 'S') then
+        Q.ParamByName('PARCELAMENTOTEF').AsString := 'S'
+      else
+        Q.ParamByName('PARCELAMENTOTEF').AsString := 'N';
+      Q.ParamByName('PRESTTEF').AsInteger := Pg.PrestTef;
       Q.ParamByName('FORMAPGTONOECF').AsString := Copy(UpperCase(Pg.Descricao), 1, 16);
       if Pg.CodCobSefaz <> '' then
         Q.ParamByName('CODCOBSEFAZ').AsString := Pg.CodCobSefaz
@@ -491,6 +510,48 @@ begin
       begin
         Q.ParamByName('PROCESSADORTRANSPAGDIGITAL').DataType := ftString;
         Q.ParamByName('PROCESSADORTRANSPAGDIGITAL').Clear;
+      end;
+      if Trim(Pg.NsuTef) <> '' then
+        Q.ParamByName('NSUTEF').AsString := Copy(Pg.NsuTef, 1, 15)
+      else
+      begin
+        Q.ParamByName('NSUTEF').DataType := ftString;
+        Q.ParamByName('NSUTEF').Clear;
+      end;
+      if Trim(Pg.CodAutorizacaoTef) <> '' then
+        Q.ParamByName('CODAUTORIZACAOTEF').AsString := Copy(Pg.CodAutorizacaoTef, 1, 15)
+      else
+      begin
+        Q.ParamByName('CODAUTORIZACAOTEF').DataType := ftString;
+        Q.ParamByName('CODAUTORIZACAOTEF').Clear;
+      end;
+      if Trim(Pg.TipoOperacaoTef) <> '' then
+        Q.ParamByName('TIPOOPERACAOTEF').AsString := Copy(Pg.TipoOperacaoTef, 1, 4)
+      else
+      begin
+        Q.ParamByName('TIPOOPERACAOTEF').DataType := ftString;
+        Q.ParamByName('TIPOOPERACAOTEF').Clear;
+      end;
+      if Trim(Pg.CodBandeiraTef) <> '' then
+        Q.ParamByName('CODBANDEIRATEF').AsString := Copy(Pg.CodBandeiraTef, 1, 5)
+      else
+      begin
+        Q.ParamByName('CODBANDEIRATEF').DataType := ftString;
+        Q.ParamByName('CODBANDEIRATEF').Clear;
+      end;
+      if Trim(Pg.NsuHost) <> '' then
+        Q.ParamByName('NSUHOST').AsString := Copy(Pg.NsuHost, 1, 15)
+      else
+      begin
+        Q.ParamByName('NSUHOST').DataType := ftString;
+        Q.ParamByName('NSUHOST').Clear;
+      end;
+      if Trim(Pg.SerialPos) <> '' then
+        Q.ParamByName('SERIALPOS').AsString := Copy(Pg.SerialPos, 1, 20)
+      else
+      begin
+        Q.ParamByName('SERIALPOS').DataType := ftString;
+        Q.ParamByName('SERIALPOS').Clear;
       end;
       Q.ExecSQL;
 

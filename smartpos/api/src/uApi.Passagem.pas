@@ -63,8 +63,8 @@ procedure EncerrarPassagem;
 procedure UsarPassagem(const ACaixa: TCaixaPOS; const AProc: TProc<TPassagem>);
 { Esquece o PARAMETRO guardado de um caixa (próxima requisição relê o WinThor). }
 procedure EsquecerParametro(ANumCx: Integer);
-{ Estrutura das tabelas de movimento, para o POS criar as mesmas no SQLite dele:
-  [{"tabela": "NFSAID", "colunas": [{"nome": "NUMNOTA", "tipo": "INTEGER"}, ...]}, ...] }
+(* Estrutura das tabelas de movimento, para o POS criar as mesmas no SQLite dele
+   (JSON: tabela + lista de colunas nome/tipo). *)
 function EstruturaPassagem: TJSONArray;
 function TipoColuna(const ATabela, AColuna: string): string;
 { .ini do PDV (Oracle, NFC-e, VersaoRotina) e da API, carregados uma vez no início. }
@@ -149,6 +149,8 @@ const
       'PARCELAMENTOTEF VARCHAR(200), PERCOM DOUBLE, PERCOM2 DOUBLE, PERCOM3 DOUBLE, ' +
       'PERCOM4 DOUBLE, POS VARCHAR(200), PREST INTEGER, PRESTTEF INTEGER, ' +
       'PROCESSADORTRANSPAGDIGITAL VARCHAR(200), QTPARCELAS DOUBLE, TEF VARCHAR(200), ' +
+      'NSUTEF VARCHAR(200), CODAUTORIZACAOTEF VARCHAR(200), TIPOOPERACAOTEF VARCHAR(200), ' +
+      'CODBANDEIRATEF VARCHAR(200), NSUHOST VARCHAR(200), SERIALPOS VARCHAR(200), ' +
       'TXPERM DOUBLE, VALOR DOUBLE, VALORCREDITO DOUBLE, VALORPAGORI DOUBLE, VLAUX DOUBLE, ' +
       'VLLIQCOM DOUBLE, VLRTOTDESPESASEJUROS DOUBLE, VLTROCO DOUBLE, VLTXBOLETO DOUBLE'),
     (Nome: 'CRECEBERAUX'; Colunas:
@@ -309,9 +311,11 @@ begin
   FConexoes.Local.Params.DriverID := 'SQLite';
   FConexoes.Local.Params.Database := ':memory:';
   FConexoes.Local.Params.Add('StringFormat=Unicode');
-  FConexoes.Local.Params.Add('DateTimeFormat=String');
+  { DateTime: o SQLite grava CURRENT_DATE como serial (ex.: 46376). Com String o FireDAC
+    tentava ler esse número como texto de data e estourava EConvertError na confirmação da carga. }
+  FConexoes.Local.Params.Add('DateTimeFormat=DateTime');
   FConexoes.Local.Params.Add('LockingMode=Normal');
-  FConexoes.Local.TxOptions.Isolation := xiSerializable;
+  FConexoes.Local.TxOptions.Isolation := xiSerializible;
 end;
 
 destructor TPassagem.Destroy;

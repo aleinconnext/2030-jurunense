@@ -1,7 +1,7 @@
 # PDV 2030 Jurunense no smart POS Getnet
 
-Projeto à parte do PDV Windows. Nada em `src/` foi alterado: a API só **usa** as units de lá (domínio,
-repositórios e serviços), então a gravação no WinThor e a NFC-e seguem o mesmo código do caixa Windows.
+Projeto à parte do PDV Windows. A API **usa** as units de `src/` (domínio, repositórios e serviços).
+O cartão Getnet grava NSU/autorização nesses repositórios; no caixa Windows o TEF continua no SiTef.
 
 ```
 smartpos/
@@ -40,12 +40,15 @@ POS 803 (SQLite) ─┘          pool de conexões Oracle  └─ Payment Hub (P
 
 ## Como funciona uma venda
 
-1. **Login no POS.** Matrícula e senha do 2030, conferidas no EMPREGADO da carga (hash de
-   `serial|codfunc|SENHA`, a senha em texto não sai do servidor). Grava PARAMETRO.CODFUNC/DTINICIO e põe
-   a abertura do caixa na fila (PCCAIXA no WinThor).
+1. **Login no POS.** Matrícula e senha do 2030 (a senha pode ser alfanumérica, como no `edSENHA` do
+   frm00002), conferidas no EMPREGADO da carga (hash de `serial|codfunc|SENHA`, a senha em texto não
+   sai do servidor). Grava PARAMETRO.CODFUNC/DTINICIO e põe a abertura do caixa na fila (PCCAIXA no WinThor).
 2. **Itens, cliente e pagamento** no SQLite, com as regras do PDV: preço da região, fração, venda proibida,
    supervisor para desconto e cancelamento, troco só no dinheiro. Cartão pelo app de pagamento da Getnet;
-   PIX pelo servidor (Payment Hub da 535).
+   PIX e as outras carteiras digitais pelo servidor (Payment Hub da 535). O Hub não avisa sozinho: a API
+   consulta o status e empurra a confirmação no WebSocket `GET /ws` (token do aparelho). O POS aplica o
+   pagamento quando chega `{"tipo":"pagamento","status":"aprovado",...}`. Se o canal cair, volta a
+   consultar `GET /pix/cobrancas/{id}`.
 3. **NFC-e.** O POS numera (PROXNUMAUX), monta e assina a nota com o certificado A1 da carga e manda ao
    servidor (`POST /nfce/autorizar`), que transmite com o ACBr.
    - *Autorizada:* imprime com o protocolo.
@@ -74,14 +77,23 @@ menu e no bloco *Fila do servidor*.
 
 ## Carga de dados (o F5 do POS)
 
-*Carga de dados* no menu (ou a primeira carga, no login de um POS novo) chama:
+*Carga de dados* no menu (ou a primeira carga, no login de um POS novo) segue o F5 do PDV Windows: não
+recopia o cadastro inteiro só porque o POS é novo. O servidor ativa a carga do dia se
+`DATAHORAULTIMACARGA` for anterior a hoje e importa só os flags `ATUALIZA*` pendentes. No mesmo dia, se
+não houver pendência, o POS pergunta e abre a escolha de grupos (clientes, produtos, preços, empregados,
+planos/formas, fiscal ou completa), como `uPDV.UI.EscolherCarga`.
 
 1. `POST /carga/plano`: o servidor olha os flags do PCCAIXA deste caixa e as datas da última carga que o POS
-   mandou, e devolve as etapas. Os SELECTs são os mesmos do F5 (`TRepoImportacao`).
-2. `POST /carga/pagina`: páginas das tabelas (ROW_NUMBER no Oracle). Na primeira carga ou na completa, cada
-   tabela entra numa cópia e só troca no fim, então uma carga interrompida não estraga a anterior. Na
-   normal, só o que mudou (e as exclusões).
+   mandou, e devolve as etapas. Os SELECTs são os mesmos do F5 (`TRepoImportacao`). Com
+   `[Carga] LimiteRegistros` > 0 (só homologação), cada tabela devolve no máximo essa quantidade de linhas.
+   Em EMPREGADO o corte ordena primeiro o operador de caixa (CODFUNC > 0), senão o UNION devolvia só vendedor sem senha.
+2. `POST /carga/pagina`: páginas das tabelas (ROW_NUMBER no Oracle). Na carga completa de uma tabela, cada
+   uma entra numa cópia e só troca no fim, então uma carga interrompida não estraga a anterior. Na
+   incremental, só o que mudou (e as exclusões).
 3. `POST /carga/confirmar`: baixa os flags do PCCAIXA e devolve as datas novas (ULTIMAATU*).
+   Data inválida no WinThor (ano fora do `TDateTime`) vai como nula e não aborta a carga.
+   No SQLite de passagem o FireDAC lê data no formato `DateTime`: o `CURRENT_DATE` do
+   `ConfirmaAtualizacao` grava o serial (ex.: 46376) e o formato `String` estourava na confirmação.
 4. `GET /contexto`: PARAMETRO do caixa, dados do emitente, CSC, URLs da SEFAZ-PA e o certificado A1 da 535.
    O app importa o certificado no Android Keystore e apaga o .pfx e a senha logo depois.
 
@@ -93,10 +105,11 @@ menu e no bloco *Fila do servidor*.
 | Contexto e carga | `GET /contexto`, `POST /carga/plano`, `/carga/pagina`, `/carga/confirmar` |
 | NFC-e | `POST /nfce/autorizar`, `/nfce/consultar`, `/nfce/cancelar` |
 | Fila | `POST /sync/eventos` |
-| PIX | `POST /pix/cobrancas`, `GET /pix/cobrancas/{id}` |
+| PIX / Hub | `POST /pix/cobrancas`, `GET /pix/cobrancas/{id}`, WebSocket `/ws` |
+| WebSocket | `GET /ws` com `Authorization: Bearer <token>` (ou `?token=`). Avisa `tipo=pagamento` quando o Hub confirma PIX, cartão ou outra carteira. |
 | Venda assistida | `GET /va/pedidos?codfunc=`, `GET /va/pedidos/{n}`, `POST /va/pedidos/{n}/faturar` |
 
-Todas, menos as duas primeiras, com `Authorization: Bearer <token>`. Erros: 401 token vencido (o app
+Todas, menos as duas primeiras e o handshake do `/ws` (o token vai no cabeçalho ou na query), com `Authorization: Bearer <token>`. Erros: 401 token vencido (o app
 registra de novo), 403 aparelho fora do `[Terminais]`, 422 regra de negócio, com `{"erro": "..."}`.
 
 ## Como rodar
@@ -112,26 +125,61 @@ compilar-api.bat                    :: gera bin\PDV2030Api.exe e copia as DLLs d
 copy PDV2030Api.ini.example bin\PDV2030Api.ini
 ```
 
-No `PDV2030Api.ini`: `[Servidor] ConfigPDV` aponta para um `PDV2030.ini` igual ao do caixa Windows (Oracle,
-NFC-e, VersaoRotina; o `[Firebird]` é ignorado), `Segredo` com um texto longo, `[Terminais]` com um caixa
-por POS, `[Cobrancas]` e `[ParametroCaixa]`. Rode `bin\PDV2030Api.exe` e teste com
-`GET http://localhost:9000/status`.
+No `PDV2030Api.ini`: `[Servidor] ConfigPDV` e `UrlPublica` (IP da loja no QR), `Segredo`, `[Caixas]` com
+os caixas (a lista do /setup vem do PCCAIXA), `[Cobrancas]` e `[ParametroCaixa]`. `[Terminais]`
+fica opcional (vínculo fixo); com QR o vínculo vai para `PDV2030Api.vinculos.json`.
+
+O painel `/setup` é um app React com [shadcn/ui](https://ui.shadcn.com/) em `smartpos/setup-ui`.
+O build vai para `smartpos/api/www` e a API Horse serve esses arquivos. Para gerar de novo:
+
+```bat
+cd smartpos\setup-ui
+npm install
+npm run build
+```
+
+`compilar-api.bat` também roda esse build quando o `node_modules` já existe.
+
+Rode `bin\PDV2030Api.exe` e teste `GET http://localhost:9000/status`. Abra **`http://IP:9000/setup`**
+no PC, no tablet ou no celular: o painel empilha a lista de caixas em cartões abaixo de 768 px.
+O cabeçalho usa a logo Jurunense e os ícones Lucide.
+Login com usuário/senha do WinThor (permissão na **rotina 551** via rotina 530 / `PCCONTRO`), escolha a
+filial e gerencie os caixas do **PCCAIXA** daquela loja. A tela tem pesquisa e filtros com autocomplete. Ao editar um
+caixa, o formulário traz todos os campos do PCCAIXA em abas com ícone (identificacao, documento, equipamento, TEF, carga e ECF), com o controle certo de cada campo (data, numero, Sim/Nao e listas); **Salvar** grava no WinThor. As acoes mostram um aviso de carregamento enquanto esperam a API. Liberar/bloquear,
+desvincular aparelho e o QR continuam no POS.
+O código é uma connection string (`pdv2030://conectar?url=...&numcx=...&sig=...`): o POS lê, valida a
+assinatura HMAC e se registra sozinho. Persistência do POS: `PDV2030Api.caixas.json` (liberado/bloqueado)
+e `PDV2030Api.vinculos.json`.
 
 ### App Android (`smartpos/android`)
 
 Abra a pasta `smartpos/android` no Android Studio. Duas variantes:
 
-- **simuladoDebug:** emulador ou qualquer celular. O cartão é aprovado num diálogo e o cupom aparece na
-  tela. No emulador, o servidor do seu PC é `http://10.0.2.2:9000`.
-- **getnetDebug:** POS da Getnet. Copie a `libposdigital-*.aar` do portal da Getnet para `android/app/libs/`
-  (não vai para o git).
+- **simuladoDebug:** emulador, celular ou Sunmi sem o app Pagamento da Getnet. Venda, carga, NFC-e, PIX e
+  sincronização usam a API da loja e o SQLite `pdv2030.db`. No Sunmi (serviço `woyou.aidlservice.jiuiv5`)
+  a bobina imprime o DANFE da NFC-e depois que o pagamento é confirmado. Cartão Getnet recusa neste
+  flavor. Em **Configurar → Ler QR**, a câmera em retrato lê o QR do `/setup` (a connection string
+  `pdv2030://conectar?...`); no emulador a URL da LAN vira `http://10.0.2.2:9000`. Sem câmera: **Colar texto do QR**.
+  Depois de atualizar a API, abra de novo o QR no `/setup`: o desenho antigo saía vazio.
+- **getnetDebug:** POS da Getnet. Copie a AAR PosDigital (`posdigital-*.aar` ou `libposdigital-*.aar`)
+  para `android/app/libs/` (não vai para o git). Em **Configurar → Ler QR**, tenta a câmera PosDigital e,
+  se falhar, o ZXing. Cartão de crédito/débito pelo deeplink `getnet://pagamento/v3/payment` (parâmetros
+  no Bundle, `callerId` UUID, valor com 12 dígitos). Crédito à vista não manda `creditType`; parcelado
+  lojista manda `creditMerchant` e `installments`. O serial do terminal vem de `getnet://pagamento/v1/getinfos`
+  (`numserie`). NSU, autorização e bandeira entram na NFC-e (grupo `card`, CNPJ Getnet) e no WinThor
+  (`PCPREST.NSUTEF` / `CODAUTORIZACAOTEF`). Com o pagamento confirmado o POS emite a NFC-e e imprime o
+  cupom: PosDigital no Getnet (`init`, `setGray(5)`, `addImageBitmap`, `print` / `printAndRemovePaper`)
+  ou a impressora Sunmi quando o PosDigital não está no aparelho.
+  O app Pagamento continua imprimindo as vias do cartão (`allowPrintCurrentTransaction=false`).
+  No PDV Windows o TEF continua no SiTef.
+  O repositório `Getnet-Brasil/app-test-sdk-android` é o SDK da Plataforma Digital (e-commerce:
+  `getnetpd.aar`) e não entra no POS.
 
-### Modo demonstração
+### Operação
 
-Sem servidor configurado (ou em *Testar em modo demonstração*), o app usa um banco à parte
-(`pdv2030-demo.db`) com 10 produtos de exemplo (código 7896005800012, por exemplo). Operador **1**, senha
-**1**; supervisor **2**, senha **2**. A NFC-e é assinada com uma chave de teste e sai "SEM VALOR FISCAL".
-Nada vai para o servidor.
+O POS não entra em modo de exemplo. Sem QR/registro, o login pede a configuração. Login e venda usam
+os cadastros da carga (matrícula e senha do 2030). PIX vai ao Payment Hub pela API. A NFC-e é assinada
+com o certificado A1 da rotina 535 trazido pela carga.
 
 ### APK de teste
 
@@ -150,7 +198,7 @@ branch e publica em [smartpos-apk](https://github.com/aleinconnext/2030-jurunens
 - **Cancelamento de venda já no WinThor** não existe no POS (fica no caixa Windows).
 - **Chave normal x contingência:** se a SEFAZ autorizou a nota normal e não respondeu, o servidor cancela a
   chave normal antes de mandar a contingência. Conferir esse caminho em homologação.
-- **TEF:** NSU, autorização e bandeira da Getnet vão no evento, mas ainda não no grupo de cartão da NFC-e.
+- **TEF:** no POS Getnet o cartão passa pelo app Pagamento; NSU, autorização e bandeira entram na NFC-e e no PCPREST. No PDV Windows o TEF continua no SiTef.
 - **Venda assistida e PIX** precisam do servidor no ar. Retirada imediata a conferir (V) e lote (T)
   continuam no caixa Windows.
 - **Rede:** a API está em http na rede da loja. Para produção, use https.

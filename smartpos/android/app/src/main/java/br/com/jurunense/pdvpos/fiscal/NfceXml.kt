@@ -35,11 +35,11 @@ data class ConfigNfce(
     val vinculaPagtoNFe: Boolean = false,
 )
 
-/** Quem assina: certificado A1 (Android Keystore) no POS, ou uma chave de teste no modo demonstração. */
+/** Quem assina: certificado A1 (Android Keystore) no POS. */
 interface Assinador {
     /** RSA-SHA1 (PKCS#1 v1.5) dos bytes. */
     fun assinar(dados: ByteArray): ByteArray
-    /** Certificado X.509 (DER) para o KeyInfo; null no modo demonstração. */
+    /** Certificado X.509 (DER) para o KeyInfo. */
     val certificadoDer: ByteArray?
 }
 
@@ -106,6 +106,23 @@ object NfceXml {
             else -> when (p.codCob.uppercase()) {
                 "D" -> "01"; "CAR", "CARTAO", "CC" -> "03"; "CD", "DEB" -> "04"; "PIX" -> "17"; else -> "99"
             }
+        }
+    }
+
+    /** tBand da NFC-e a partir da bandeira devolvida pela Getnet. */
+    fun tBand(bandeira: String): String {
+        val b = bandeira.uppercase()
+        return when {
+            "VISA" in b -> "01"
+            "MASTER" in b -> "02"
+            "AMEX" in b || "AMERICAN" in b -> "03"
+            "SOROCRED" in b -> "04"
+            "DINERS" in b -> "05"
+            "ELO" in b -> "06"
+            "HIPER" in b -> "07"
+            "AURA" in b -> "08"
+            "CABAL" in b -> "09"
+            else -> "99"
         }
     }
 
@@ -288,8 +305,19 @@ object NfceXml {
                     campo("vPag", dec(pg.valor, 2))
                     if (tp in listOf("03", "04", "17")) {
                         grupo("card") {
-                            campo("tpIntegra", "2")
-                            pg.tef["autorizacao"]?.takeIf { a -> a.isNotBlank() }?.let { a -> campo("cAut", limpar(a).take(20)) }
+                            val getnet = pg.tef["rede"].equals("GETNET", true) &&
+                                !pg.tef["autorizacao"].isNullOrBlank()
+                            if (getnet) {
+                                campo("tpIntegra", "1")
+                                campo("CNPJ", "10440482000154")
+                                campo("tBand", tBand(pg.tef["bandeira"].orEmpty()))
+                                campo("cAut", limpar(pg.tef["autorizacao"].orEmpty()).take(20))
+                            } else {
+                                campo("tpIntegra", "2")
+                                pg.tef["autorizacao"]?.takeIf { a -> a.isNotBlank() }?.let { a ->
+                                    campo("cAut", limpar(a).take(20))
+                                }
+                            }
                         }
                     }
                 }

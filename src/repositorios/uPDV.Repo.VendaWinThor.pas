@@ -195,12 +195,14 @@ const
     '  VALORORIG, CODCOB, CODCOBORIG, DTVENC, DTVENCORIG, DTEMISSAO, OPERACAO, STATUS, CODSUPERVISOR, ' +
     '  VLTXBOLETO, VALORLIQCOM, PERCOM, CODFUNCVEND, NUMCHECKOUT, CODFUNCCHECKOUT, NUMCAR, ' +
     '  NUMCONTACORRENTE, CODUSUR2, CODUSUR3, CODUSUR4, PERCOM2, PERCOM3, PERCOM4, TXPERM, CODCOBSEFAZ, ' +
-    '  NSUPAGDIGITAL, NUMTRANSPAGDIGITAL) ' +
+    '  NSUPAGDIGITAL, NUMTRANSPAGDIGITAL, NSUTEF, CODAUTORIZACAOTEF, TIPOOPERACAOTEF, ' +
+    '  PARCELAMENTOTEF, PRESTTEF, CODBANDEIRATEF, NSUHOST) ' +
     'VALUES (:NUMPED, :NUMTRANSVENDA, :DUPLIC, :PREST, :CODFILIAL, :CODCLI, :CODUSUR, :VALOR, ' +
     '  :VALOR, :CODCOB, :CODCOB, :DTVENC, :DTVENC, :DTEMISSAO, ''N'', ''A'', :CODSUPERVISOR, ' +
     '  0, :VALOR, :PERCOM, :CODFUNCVEND, :NUMCHECKOUT, :CODFUNCCHECKOUT, 0, ' +
     '  0, 0, 0, 0, 0, 0, 0, 0, :CODCOBSEFAZ, ' +
-    '  :NSUPAGDIGITAL, :NUMTRANSPAGDIGITAL)';
+    '  :NSUPAGDIGITAL, :NUMTRANSPAGDIGITAL, :NSUTEF, :CODAUTORIZACAOTEF, :TIPOOPERACAOTEF, ' +
+    '  :PARCELAMENTOTEF, :PRESTTEF, :CODBANDEIRATEF, :NSUHOST)';
 
   SQL_ORA_PCNFBASE =
     'INSERT INTO PCNFBASE (NUMTRANSVENDA, ALIQUOTA, VLBASE, VLICMS, CODCONT, TIPO) ' +
@@ -312,7 +314,7 @@ var
   CodFilial, CodCob: string;
   CodCli, CodUsur, CodSup, CodFunc, NumCx, NumSeq: Integer;
   DtSaida: TDateTime;
-  NumTransItem: Int64;
+  NumTransItem, NAut: Int64;
   VlSubTot, VlIcms: Double;
 begin
   Result := Default(TEnvioNota);
@@ -641,6 +643,71 @@ begin
         begin
           Q.ParamByName('NUMTRANSPAGDIGITAL').DataType := ftString;
           Q.ParamByName('NUMTRANSPAGDIGITAL').Clear;
+        end;
+        if (QCr.FindField('NSUTEF') <> nil) and (Trim(QCr.FieldByName('NSUTEF').AsString) <> '') then
+          Q.ParamByName('NSUTEF').AsString := Copy(Trim(QCr.FieldByName('NSUTEF').AsString), 1, 128)
+        else
+        begin
+          Q.ParamByName('NSUTEF').DataType := ftString;
+          Q.ParamByName('NSUTEF').Clear;
+        end;
+        if (QCr.FindField('CODAUTORIZACAOTEF') <> nil) and
+          (Trim(QCr.FieldByName('CODAUTORIZACAOTEF').AsString) <> '') then
+        begin
+          { PCPREST.CODAUTORIZACAOTEF é NUMBER no WinThor. }
+          if TryStrToInt64(Trim(QCr.FieldByName('CODAUTORIZACAOTEF').AsString), NAut) then
+            Q.ParamByName('CODAUTORIZACAOTEF').AsLargeInt := NAut
+          else
+          begin
+            Q.ParamByName('CODAUTORIZACAOTEF').DataType := ftString;
+            Q.ParamByName('CODAUTORIZACAOTEF').Clear;
+          end;
+        end
+        else
+        begin
+          Q.ParamByName('CODAUTORIZACAOTEF').DataType := ftString;
+          Q.ParamByName('CODAUTORIZACAOTEF').Clear;
+        end;
+        if (QCr.FindField('TIPOOPERACAOTEF') <> nil) and
+          (Trim(QCr.FieldByName('TIPOOPERACAOTEF').AsString) <> '') then
+          Q.ParamByName('TIPOOPERACAOTEF').AsString :=
+            Copy(Trim(QCr.FieldByName('TIPOOPERACAOTEF').AsString), 1, 4)
+        else
+        begin
+          Q.ParamByName('TIPOOPERACAOTEF').DataType := ftString;
+          Q.ParamByName('TIPOOPERACAOTEF').Clear;
+        end;
+        if (QCr.FindField('PARCELAMENTOTEF') <> nil) and
+          (Trim(QCr.FieldByName('PARCELAMENTOTEF').AsString) <> '') then
+          Q.ParamByName('PARCELAMENTOTEF').AsString :=
+            Copy(Trim(QCr.FieldByName('PARCELAMENTOTEF').AsString), 1, 1)
+        else
+        begin
+          Q.ParamByName('PARCELAMENTOTEF').DataType := ftString;
+          Q.ParamByName('PARCELAMENTOTEF').Clear;
+        end;
+        if (QCr.FindField('PRESTTEF') <> nil) and (not QCr.FieldByName('PRESTTEF').IsNull) then
+          Q.ParamByName('PRESTTEF').AsInteger := QCr.FieldByName('PRESTTEF').AsInteger
+        else
+        begin
+          Q.ParamByName('PRESTTEF').DataType := ftInteger;
+          Q.ParamByName('PRESTTEF').Clear;
+        end;
+        if (QCr.FindField('CODBANDEIRATEF') <> nil) and
+          (Trim(QCr.FieldByName('CODBANDEIRATEF').AsString) <> '') then
+          Q.ParamByName('CODBANDEIRATEF').AsString :=
+            Copy(Trim(QCr.FieldByName('CODBANDEIRATEF').AsString), 1, 5)
+        else
+        begin
+          Q.ParamByName('CODBANDEIRATEF').DataType := ftString;
+          Q.ParamByName('CODBANDEIRATEF').Clear;
+        end;
+        if (QCr.FindField('NSUHOST') <> nil) and (Trim(QCr.FieldByName('NSUHOST').AsString) <> '') then
+          Q.ParamByName('NSUHOST').AsString := Copy(Trim(QCr.FieldByName('NSUHOST').AsString), 1, 15)
+        else
+        begin
+          Q.ParamByName('NSUHOST').DataType := ftString;
+          Q.ParamByName('NSUHOST').Clear;
         end;
         Q.ExecSQL;
         QCr.Next;

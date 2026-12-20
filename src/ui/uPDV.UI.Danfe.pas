@@ -539,9 +539,10 @@ var
 begin
   QR := TDelphiZXingQRCode.Create;
   try
-    QR.Data := ATexto;
+    { Encoding/QuietZone antes de Data: senão Clear zera o conteúdo e o QR sai vazio. }
     QR.Encoding := qrUTF8BOM;
     QR.QuietZone := 2;
+    QR.Data := ATexto;
     QR.Update;
     ABmp.PixelFormat := pf24bit;
     ABmp.SetSize(QR.Columns * AEscala, QR.Rows * AEscala);

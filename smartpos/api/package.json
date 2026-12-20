@@ -1,0 +1,13 @@
+{
+  "name": "pdv2030-api-setup",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CSS e icones do painel /setup da API smart POS (Bootstrap 6 + Lucide).",
+  "scripts": {
+    "copiar-css": "node -e \"var f=require('fs');f.mkdirSync('www',{recursive:true});f.copyFileSync('node_modules/bootstrap/dist/css/bootstrap.min.css','www/bootstrap.min.css');f.copyFileSync('node_modules/lucide/dist/umd/lucide.min.js','www/lucide.min.js');f.copyFileSync('node_modules/lucide/LICENSE','www/lucide.LICENSE')\""
+  },
+  "dependencies": {
+    "bootstrap": "6.0.0-alpha.2",
+    "lucide": "^1.94.0"
+  }
+}

@@ -150,12 +150,29 @@ begin
 end;
 
 function ValorCampo(F: TField): TJSONValue;
+var
+  D: TDateTime;
 begin
-  if F.IsNull then
-    Exit(TJSONNull.Create);
+  try
+    if F.IsNull then
+      Exit(TJSONNull.Create);
+  except
+    on EConvertError do
+      Exit(TJSONNull.Create);
+  end;
   case F.DataType of
     ftDate, ftTime, ftDateTime, ftTimeStamp, ftOraTimeStamp:
-      Result := TJSONString.Create(DataTexto(F.AsDateTime));
+      begin
+        { WinThor tem data fora da faixa do TDateTime (ex.: ano 15). AsDateTime estoura
+          EConvertError e derrubava a página da carga. }
+        try
+          D := F.AsDateTime;
+          Result := TJSONString.Create(DataTexto(D));
+        except
+          on EConvertError do
+            Result := TJSONNull.Create;
+        end;
+      end;
     ftSmallint, ftInteger, ftWord, ftAutoInc, ftLargeint, ftShortint, ftByte, ftLongWord:
       Result := TJSONNumber.Create(F.AsLargeInt);
     ftFloat, ftCurrency, ftBCD, ftFMTBcd, ftExtended, ftSingle:

@@ -45,7 +45,7 @@ object DanfeLocal {
 
     fun montar(
         emit: Emitente, venda: VendaFiscal, nf: NfceEmitida, numCx: Int, codFunc: Int,
-        demonstracao: Boolean, quando: Date, protocolo: String? = null,
+        quando: Date, protocolo: String? = null,
     ): JSONObject {
         val autorizada = !protocolo.isNullOrBlank()
         val l = Linhas()
@@ -62,7 +62,6 @@ object DanfeLocal {
             l.texto("EMITIDA EM CONTINGÊNCIA", "centro", "grande")
             l.centro("Pendente de autorização")
         }
-        if (demonstracao) l.texto("DEMONSTRAÇÃO - SEM VALOR FISCAL", "centro", "grande")
         l.linha()
         l.texto("#  CÓDIGO  DESCRIÇÃO", "esquerda", "pequeno")
         l.texto("QTD UN x VL UNIT          VL TOTAL", "esquerda", "pequeno")

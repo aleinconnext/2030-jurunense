@@ -36,6 +36,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,10 +52,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -107,13 +110,13 @@ private fun BarraTopo(vm: PdvViewModel) {
             Image(painterResource(R.drawable.logo_jurunense), "Jurunense", Modifier.height(24.dp))
             if (vm.offline) {
                 Spacer(Modifier.width(8.dp))
-                Text(if (vm.demonstracao) "DEMONSTRAÇÃO" else "SEM SERVIDOR", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                Text("SEM SERVIDOR", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.background(Juru.Vermelho, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
             }
             Spacer(Modifier.weight(1f))
             val s = vm.sessao
             Text(
-                if (s.numCx > 0) "${s.operador}\nCaixa ${s.numCx} · Filial ${s.filial}" else if (vm.posSimulado) "Modo simulado" else "",
+                if (s.numCx > 0) "${s.operador}\nCaixa ${s.numCx} · Filial ${s.filial}" else if (vm.semServidorConfigurado) "Não vinculado" else "",
                 color = Color(0xFFDFE3F5), fontSize = 12.sp, textAlign = TextAlign.End, lineHeight = 15.sp,
             )
         }
@@ -179,7 +182,10 @@ private fun Campo(valor: String, mudou: (String) -> Unit, rotulo: String, numeri
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         visualTransformation = if (senha) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
         keyboardOptions = KeyboardOptions(
-            keyboardType = when { senha -> KeyboardType.NumberPassword; numerico -> KeyboardType.Decimal; else -> KeyboardType.Text },
+            capitalization = if (senha) KeyboardCapitalization.Characters else KeyboardCapitalization.None,
+            autoCorrectEnabled = !senha,
+            // Senha do 2030 (edSENHA) aceita letras e números; só a matrícula é numérica.
+            keyboardType = when { senha -> KeyboardType.Password; numerico -> KeyboardType.Decimal; else -> KeyboardType.Text },
             imeAction = ImeAction.Done,
         ),
         keyboardActions = KeyboardActions(onDone = { aoConfirmar() }),
@@ -197,31 +203,35 @@ private fun ColumnScope.TelaLogin(vm: PdvViewModel) {
     var mat by remember { mutableStateOf("") }
     var senha by remember { mutableStateOf("") }
     Corpo {
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(12.dp))
+        Image(
+            painter = painterResource(R.drawable.ic_jota),
+            contentDescription = "Jurunense",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(96.dp)
+                .padding(bottom = 8.dp),
+        )
         Text("Abrir o caixa", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = Juru.Navy,
             modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
         Text("Use a mesma matrícula e senha do 2030.", color = Juru.Texto2, fontSize = 14.sp,
             modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp), textAlign = TextAlign.Center)
         Campo(mat, { mat = it.filter(Char::isDigit) }, "Matrícula", numerico = true)
-        Campo(senha, { senha = it }, "Senha", senha = true) { vm.entrar(mat, senha) }
+        Campo(senha, { senha = it.uppercase() }, "Senha", senha = true) { vm.entrar(mat, senha) }
         Spacer(Modifier.height(12.dp))
-        if (vm.simuladoSemServidor) {
+        if (vm.semServidorConfigurado) {
             Cartao {
-                Text("Modo simulado", fontWeight = FontWeight.Bold, color = Juru.Navy)
-                Text("Funciona sozinho, como o simulador: entre com a matrícula 1 e a senha 1. Supervisor: 2 / 2. " +
-                    "Para usar a API da loja, toque em Configurar.", color = Juru.Texto2, fontSize = 13.sp)
+                Text("POS ainda não vinculado", fontWeight = FontWeight.Bold, color = Juru.Navy)
+                Text("Toque em Configurar, leia o QR do caixa em http://IP:9000/setup e registre na API da loja. Depois entre com a matrícula e senha do 2030.",
+                    color = Juru.Texto2, fontSize = 13.sp)
             }
         }
-        Text("Terminal ${vm.serial} · servidor ${if (vm.simuladoSemServidor) "não configurado" else vm.urlApi}", color = Juru.Texto2, fontSize = 12.sp,
+        Text("Terminal ${vm.serial} · servidor ${if (vm.semServidorConfigurado) "não configurado" else vm.urlApi}", color = Juru.Texto2, fontSize = 12.sp,
             modifier = Modifier.fillMaxWidth().clickable { vm.irPara(Tela.CONFIG) }.padding(8.dp), textAlign = TextAlign.Center)
         if (vm.ultimaCarga.isNotBlank() || vm.pendentes > 0) {
             Text("Última carga ${vm.ultimaCarga.ifBlank { "—" }} · ${vm.pendentes} evento(s) na fila do servidor", color = Juru.Texto2,
                 fontSize = 12.sp, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-        }
-        if (!vm.simuladoSemServidor) {
-        Spacer(Modifier.height(18.dp))
-        Text("Testar em modo demonstração (sem servidor)", color = Juru.Azul, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
-            modifier = Modifier.fillMaxWidth().clickable { vm.entrarDemonstracao() }.padding(10.dp), textAlign = TextAlign.Center)
         }
     }
     Rodape {
@@ -232,20 +242,29 @@ private fun ColumnScope.TelaLogin(vm: PdvViewModel) {
 
 @Composable
 private fun ColumnScope.TelaConfig(vm: PdvViewModel) {
-    var url by remember { mutableStateOf(if (vm.simuladoSemServidor) "" else vm.urlApi) }
+    var url by remember { mutableStateOf(if (vm.semServidorConfigurado) "" else vm.urlApi) }
     var serial by remember { mutableStateOf(vm.serial) }
     var chave by remember { mutableStateOf(vm.chaveRegistro) }
     Corpo {
         Text("Configurações", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Juru.Navy)
-        Text("Endereço da API Delphi no servidor da loja. No emulador do Android Studio o computador é 10.0.2.2.",
+        Text("No PC da loja: http://IP:9000/setup → liberar caixa → mostrar QR. Aqui: Ler QR (registra na API Delphi na hora).",
             color = Juru.Texto2, fontSize = 13.sp)
-        Campo(url, { url = it }, "Servidor (ex.: http://192.168.0.10:9000)")
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Botao("Ler QR") { vm.lerQrConfig() }
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Botao("Colar texto do QR", principal = false) { vm.pedirColarQr() }
+        }
+        Spacer(Modifier.height(16.dp))
+        Text("Ajuste manual (se precisar)", fontWeight = FontWeight.SemiBold, color = Juru.Navy)
+        Text("Serial deste aparelho já vem do hardware. Emulador: a LAN do QR vira 10.0.2.2 na conexão.",
+            color = Juru.Texto2, fontSize = 13.sp)
+        Campo(url, { url = it }, "Servidor (ex.: http://10.1.119.21:9000)")
         Campo(serial, { serial = it }, "Número de série do terminal")
         Campo(chave, { chave = it }, "Chave de registro (se o servidor pedir)")
-        Text("Salvar registra o aparelho no servidor. Cada POS é um caixa: o número do caixa e a série da NFC-e vêm do [Terminais] do PDV2030Api.ini. As vendas ficam no banco do próprio POS.",
-            color = Juru.Texto2, fontSize = 13.sp)
-        Text(if (vm.posSimulado) "Modo simulado: o cartão é aprovado na tela e o cupom aparece na tela. Deixe o servidor em branco para o app funcionar sozinho, com os dados de demonstração."
-        else "Getnet: o número de série vem do aparelho; cadastre-o em [Terminais] do PDV2030Api.ini.",
+        Text("Após o registro, use matrícula/senha do 2030, faça a carga e opere pela API (venda, PIX, sangria, VA).",
             color = Juru.Texto2, fontSize = 13.sp)
     }
     Rodape {
@@ -259,9 +278,8 @@ private fun ColumnScope.TelaMenu(vm: PdvViewModel) {
     Corpo {
         if (vm.offline) {
             Cartao {
-                Text(if (vm.demonstracao) "Modo demonstração" else "Sem resposta do servidor", fontWeight = FontWeight.Bold)
-                Text(if (vm.demonstracao) "Produtos de exemplo. A NFC-e sai em contingência, sem valor fiscal."
-                    else "O caixa vende normalmente, com NFC-e em contingência. ${vm.pendentes} evento(s) esperando o servidor.",
+                Text("Sem resposta do servidor", fontWeight = FontWeight.Bold)
+                Text("O caixa vende com os dados da última carga, com NFC-e em contingência. ${vm.pendentes} evento(s) esperando o servidor.",
                     color = Juru.Texto2, fontSize = 13.sp)
             }
         }
@@ -389,6 +407,15 @@ private fun ColumnScope.TelaPagar(vm: PdvViewModel) {
                 Forma("PIX", if (vm.sessao.pixHabilitado) "QR pelo Payment Hub" else "Hub desligado na 535", Modifier.weight(1f)) { vm.pagarPix() }
                 Forma("Dinheiro", "com troco", Modifier.weight(1f)) { vm.dialogo = Dialogo.Dinheiro(v.falta) }
             }
+            vm.sessao.carteiras.filter { !it.codCob.equals("PIX", true) && !it.nome.equals("pix", true) }
+                .chunked(2).forEach { par ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        par.forEach { c ->
+                            Forma(c.descricao.ifBlank { c.nome }, "QR pelo Payment Hub", Modifier.weight(1f)) { vm.pagarCarteira(c.codCob) }
+                        }
+                        if (par.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
             if (v.pagamentos.isEmpty()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Botao("Desconto", principal = false) { vm.dialogo = Dialogo.Desconto(v.subtotal) }
@@ -396,7 +423,7 @@ private fun ColumnScope.TelaPagar(vm: PdvViewModel) {
                 }
             }
         } else {
-            Text("Pagamento completo. Agora é só emitir a nota.", color = Juru.Texto2)
+            Text("Pagamento confirmado. Emitindo a NFC-e e imprimindo o cupom.", color = Juru.Texto2)
         }
     }
     Rodape { Botao("Emitir NFC-e", habilitado = v.falta <= 0.0 && v.itens.isNotEmpty()) { vm.finalizar() } }
@@ -531,7 +558,8 @@ private fun Bobina(cupom: android.graphics.Bitmap, vm: PdvViewModel) {
         contentAlignment = Alignment.TopCenter) {
         Column(Modifier.padding(top = 24.dp).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             Image(cupom.asImageBitmap(), "Cupom impresso", Modifier.width(300.dp).background(Color.White))
-            Text(if (vm.posSimulado) "Prévia da bobina (modo simulado). Toque para fechar." else "Cupom enviado à impressora. Toque para fechar.",
+            Text(if (vm.posSimulado) "Este aparelho não tem impressora térmica. A prévia abaixo é só conferência. Toque para fechar."
+                else "Cupom enviado à impressora. Toque para fechar.",
                 color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
         }
     }
@@ -553,6 +581,7 @@ private fun Dialogos(vm: PdvViewModel) {
             confirmButton = { TextButton(onClick = { vm.dialogo = null; d.acao() }) { Text(d.botao) } },
             dismissButton = { TextButton(onClick = { vm.dialogo = null }) { Text("Agora não") } },
         )
+        Dialogo.EscolherCarga -> EscolherCarga(vm)
         is Dialogo.Progresso -> AlertDialog(
             onDismissRequest = {},
             title = { Text(d.titulo) },
@@ -570,7 +599,7 @@ private fun Dialogos(vm: PdvViewModel) {
             var senha by remember { mutableStateOf("") }
             Folha("Senha do supervisor", d.pedido.motivo) {
                 Campo(mat, { mat = it.filter(Char::isDigit) }, "Matrícula", numerico = true)
-                Campo(senha, { senha = it }, "Senha", senha = true)
+                Campo(senha, { senha = it.uppercase() }, "Senha", senha = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Botao("Cancelar", principal = false) { vm.dialogo = null }
                     Botao("Autorizar", habilitado = mat.isNotBlank()) {
@@ -616,21 +645,24 @@ private fun Dialogos(vm: PdvViewModel) {
                 }
             }
         }
-        is Dialogo.Pix -> Folha("PIX · ${brl(d.valor)}", "Peça ao cliente para ler o QR Code.") {
-            d.qr?.let { Image(it.asImageBitmap(), "QR Code PIX", Modifier.size(220.dp).align(Alignment.CenterHorizontally)) }
+        is Dialogo.Pix -> Folha("${d.titulo} · ${brl(d.valor)}", "Peça ao cliente para ler o QR Code.") {
+            d.qr?.let { Image(it.asImageBitmap(), "QR Code ${d.titulo}", Modifier.size(220.dp).align(Alignment.CenterHorizontally)) }
             Text(d.status, color = Juru.Texto2, modifier = Modifier.fillMaxWidth().padding(8.dp), textAlign = TextAlign.Center)
             Row { Botao("Fechar", principal = false) { vm.fecharPix() } }
         }
-        is Dialogo.CartaoSimulado -> Dialog(onDismissRequest = {}) {
-            Column(Modifier.background(Color(0xFF0B0D12), RoundedCornerShape(18.dp)).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("getnet", color = Color(0xFFFF2E2E), fontWeight = FontWeight.ExtraBold)
-                Text(brl(d.valor), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
-                Text(d.nome + if (d.parcelas > 1) " em ${d.parcelas}x" else "", color = Color.White)
-                Text("Simulação: o aparelho real abre o app de pagamento da Getnet aqui.", color = Color(0xFFA8AED0),
-                    fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 12.dp))
+        is Dialogo.ColarQr -> {
+            var texto by remember(d.texto) { mutableStateOf(d.texto) }
+            Folha(
+                "QR de configuração",
+                d.aviso.ifBlank { "Texto do /setup. Com o campo preenchido, toque em Registrar para vincular à API." },
+            ) {
+                if (d.aviso.isNotBlank()) {
+                    Text(d.aviso, color = Juru.Vermelho, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp))
+                }
+                Campo(texto, { texto = it }, "pdv2030://conectar?url=…&sig=…")
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Botao("Negar", principal = false) { vm.cartaoSimulado(false) }
-                    Botao("Aprovar") { vm.cartaoSimulado(true) }
+                    Botao("Cancelar", principal = false) { vm.dialogo = null }
+                    Botao("Registrar", habilitado = texto.isNotBlank()) { vm.confirmarColarQr(texto) }
                 }
             }
         }
@@ -643,6 +675,64 @@ private fun Dialogos(vm: PdvViewModel) {
             }
             Row { Botao("Fechar", principal = false) { vm.dialogo = null } }
         }
+    }
+}
+
+@Composable
+private fun EscolherCarga(vm: PdvViewModel) {
+    var cliente by remember { mutableStateOf(true) }
+    var produto by remember { mutableStateOf(false) }
+    var preco by remember { mutableStateOf(false) }
+    var empregado by remember { mutableStateOf(false) }
+    var planoForma by remember { mutableStateOf(false) }
+    var fiscal by remember { mutableStateOf(false) }
+    var completa by remember { mutableStateOf(false) }
+    fun marcarCompleta(v: Boolean) {
+        completa = v
+        if (v) {
+            cliente = true; produto = true; preco = true
+            empregado = true; planoForma = true; fiscal = true
+        }
+    }
+    Folha("Carga de dados", "Escolha os grupos, como no F5 do PDV Windows. Cliente entra incremental desde a última carga; produto e preço recarregam o cadastro marcado.") {
+        LinhaCarga("Clientes", cliente) { cliente = it; if (!it) completa = false }
+        LinhaCarga("Produtos", produto) { produto = it; if (!it) completa = false }
+        LinhaCarga("Preços e estoque", preco) { preco = it; if (!it) completa = false }
+        LinhaCarga("Empregados", empregado) { empregado = it; if (!it) completa = false }
+        LinhaCarga("Planos e formas de pagamento", planoForma) { planoForma = it; if (!it) completa = false }
+        LinhaCarga("Fiscal (tributação, setor, CFO)", fiscal) { fiscal = it; if (!it) completa = false }
+        LinhaCarga("Carga completa", completa) { marcarCompleta(it) }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 8.dp)) {
+            Botao("Cancelar", principal = false) { vm.dialogo = null }
+            Botao("Atualizar") {
+                val flags = buildList {
+                    if (completa) return@buildList
+                    if (cliente) add("ATUALIZACLIENTE")
+                    if (produto) add("ATUALIZAPRODUTO")
+                    if (preco) {
+                        add("ATUALIZAPRECOREGIAO"); add("ATUALIZAPRECOEMBALAGEM"); add("ATUALIZACESTABASICA")
+                    }
+                    if (empregado) add("ATUALIZAEMPREGADO")
+                    if (planoForma) {
+                        add("ATUALIZAPLANO"); add("ATUALIZAFORMAPG")
+                        add("ATUALIZAPCCOMISSAOPLPAG"); add("ATUALIZAPCCOMISSAOUSUR")
+                    }
+                    if (fiscal) {
+                        add("ATUALIZALAYOUT"); add("ATUALIZASETOR"); add("ATUALIZATRIBUTACAO"); add("ATUALIZACFO")
+                    }
+                }
+                if (!completa && flags.isEmpty()) return@Botao
+                vm.cargaDosGrupos(completa, flags)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LinhaCarga(texto: String, marcado: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable { onChange(!marcado) }, verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = marcado, onCheckedChange = onChange)
+        Text(texto, color = Juru.Navy)
     }
 }
 

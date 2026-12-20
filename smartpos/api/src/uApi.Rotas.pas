@@ -7,12 +7,13 @@
      - WinThor (Oracle): carga, envio das vendas e dos movimentos, venda assistida;
      - SEFAZ (ACBr, certificado A1 da rotina 535): autorizar, consultar e cancelar a NFC-e que o POS
        montou e assinou;
-     - Payment Hub: PIX.
+     - Payment Hub: PIX, cartão e outras carteiras digitais.
    Cada requisição pega uma vaga do pool (uma conexão Oracle e um banco de passagem em memória) e devolve
    no fim, então vários POS são atendidos ao mesmo tempo sem disputar estado no servidor.
 
-   Autenticação: POST /dispositivo/registro devolve um token assinado (HMAC) para o número de série
-   cadastrado no [Terminais]; as demais rotas, menos /status, exigem  Authorization: Bearer <token>.
+   Autenticação: POST /dispositivo/registro devolve um token assinado (HMAC). O aparelho pode já estar
+   em [Terminais] ou chegar pelo QR de /setup (vincula serial→caixa). Demais rotas, menos /status e
+   /setup*, exigem Authorization: Bearer <token>.
 
    Erros: 401 token inválido, 403 aparelho não cadastrado, 409 estado, 422 regra de negócio (mensagem do
    PDV), 503 WinThor/servidor ocupado, 500 inesperado. Corpo de erro: {"erro": "mensagem"} *)
@@ -32,7 +33,7 @@ uses
   uPDV.Repo.PedidoVA, uPDV.Repo.Operador,
   uPDV.Servico.VendaAssistida, uPDV.Servico.PaymentHub,
   uApi.Config, uApi.Json, uApi.Seguranca, uApi.Passagem, uApi.Carga, uApi.Eventos, uApi.Contingencia,
-  uApi.Danfe;
+  uApi.Danfe, uApi.Setup, uApi.SetupAuth, uApi.CaixasWinThor, uApi.WebSocket;
 
 type
   TAcaoCaixa = reference to function(P: TPassagem; B: TJSONObject; R: THorseRequest): TJSONValue;
@@ -138,32 +139,83 @@ begin
   O.AddPair('arquitetura', 'ponte (sem banco no servidor)');
   O.AddPair('horario', DataTexto(Now));
   O.AddPair('versaoRotina', ConfigPDV.VersaoRotina);
+  O.AddPair('urlPublica', ConfigApi.UrlPublica);
+  O.AddPair('websocket', '/ws');
   Responder(Res, 200, O);
 end;
 
-{ O técnico registra o POS uma vez: número de série (getinfos da Getnet) e, se o .ini pedir, a chave. }
+{ Registra o POS: serial já em [Terminais]/vinculos, ou QR (numcx + sig) que vincula o aparelho ao caixa. }
 procedure RotaRegistro(Req: THorseRequest; Res: THorseResponse; Next: TProc);
 var
-  B, O, Cx: TJSONObject;
-  Caixa: TCaixaPOS;
-  Serial: string;
+  B, O, CxJson: TJSONObject;
+  Caixa, Slot: TCaixaPOS;
+  Serial, Chave, Sig, Url: string;
+  NumCx, NumCxFiscal: Integer;
+  CodFilial: string;
 begin
   B := Corpo(Req);
   try
     try
       Serial := UpperCase(Trim(LerStr(B, 'serial')));
-      if not ConfigApi.CaixaDoTerminal(Serial, Caixa) then
-        raise EErroApi.Create(403, Format('Aparelho %s não cadastrado no [Terminais] do PDV2030Api.ini.', [Serial]));
-      if (ConfigApi.ChaveRegistro <> '') and (LerStr(B, 'chave') <> ConfigApi.ChaveRegistro) then
+      if Serial = '' then
+        raise EErroApi.Create(422, 'Informe o número de série do aparelho.');
+      Chave := LerStr(B, 'chave');
+      NumCx := LerInt(B, 'numcx');
+      NumCxFiscal := LerInt(B, 'numcxfiscal');
+      CodFilial := Trim(LerStr(B, 'codfilial'));
+      Sig := Trim(LerStr(B, 'sig'));
+      Url := Trim(LerStr(B, 'url'));
+      { Connection string do QR: o POS pode mandar o texto lido em "conexao". }
+      if Trim(LerStr(B, 'conexao')) <> '' then
+      begin
+        if not InterpretarQr(LerStr(B, 'conexao'), Url, NumCx, NumCxFiscal, CodFilial, Chave, Sig) then
+          raise EErroApi.Create(422, 'Connection string do QR inválida. Gere de novo em /setup.');
+      end;
+      if (ConfigApi.ChaveRegistro <> '') and (Chave <> ConfigApi.ChaveRegistro) then
         raise EErroApi.Create(403, 'Chave de registro inválida.');
+
+      if NumCx > 0 then
+      begin
+        { Provisionamento pelo QR: confere assinatura e encaixa o serial no caixa. }
+        if Url = '' then
+          Url := ConfigApi.UrlPublica;
+        if not CaixaPCCAIXA(ConfigPDV, ConfigApi, NumCx, Slot) then
+          raise EErroApi.Create(403, Format('Caixa %d não está cadastrado no PCCAIXA do WinThor.', [NumCx]));
+        ConfigApi.GarantirCaixa(Slot);
+        ConfigApi.CaixaPorNum(NumCx, Slot);
+        if NumCxFiscal <= 0 then
+          NumCxFiscal := Slot.NumCxFiscal;
+        if CodFilial = '' then
+          CodFilial := Slot.CodFilial;
+        if (NumCxFiscal <> Slot.NumCxFiscal) or not SameText(CodFilial, Slot.CodFilial) then
+          raise EErroApi.Create(403, 'Dados do caixa no QR não conferem com o servidor.');
+        if not AssinaturaQrValida(ConfigApi, Url, NumCx, NumCxFiscal, CodFilial, Chave, Sig) then
+          raise EErroApi.Create(403, 'QR de configuração inválido ou adulterado. Gere de novo em /setup.');
+        Caixa := Slot;
+        Caixa.Serial := Serial;
+        Caixa.NumCx := NumCx;
+        Caixa.NumCxFiscal := NumCxFiscal;
+        Caixa.CodFilial := CodFilial;
+        try
+          ConfigApi.VincularTerminal(Serial, Caixa);
+        except
+          on E: Exception do
+            raise EErroApi.Create(409, E.Message);
+        end;
+      end
+      else if not ConfigApi.CaixaDoTerminal(Serial, Caixa) then
+        raise EErroApi.Create(403,
+          Format('Aparelho %s não cadastrado. Leia o QR em Configurar ou cadastre o serial em [Terminais].',
+            [Serial]));
+
       O := TJSONObject.Create;
       O.AddPair('token', GerarToken(Serial, ConfigApi.Segredo));
-      Cx := TJSONObject.Create;
-      Cx.AddPair('serial', Caixa.Serial);
-      Cx.AddPair('numcx', TJSONNumber.Create(Caixa.NumCx));
-      Cx.AddPair('numcxfiscal', TJSONNumber.Create(Caixa.NumCxFiscal));
-      Cx.AddPair('codfilial', Caixa.CodFilial);
-      O.AddPair('caixa', Cx);
+      CxJson := TJSONObject.Create;
+      CxJson.AddPair('serial', Serial);
+      CxJson.AddPair('numcx', TJSONNumber.Create(Caixa.NumCx));
+      CxJson.AddPair('numcxfiscal', TJSONNumber.Create(Caixa.NumCxFiscal));
+      CxJson.AddPair('codfilial', Caixa.CodFilial);
+      O.AddPair('caixa', CxJson);
       Responder(Res, 200, O);
     except
       on E: EErroApi do
@@ -173,6 +225,362 @@ begin
     end;
   finally
     B.Free;
+  end;
+end;
+
+function ExigirSetup(Req: THorseRequest): Integer;
+begin
+  Result := MatriculaDoTokenSetup(TokenDaRequisicao(Req), ConfigApi.Segredo);
+  if Result <= 0 then
+    raise EErroApi.Create(401, 'Faca login no /setup com usuario WinThor (rotina 551).');
+end;
+
+procedure RotaSetupHtml(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+var
+  Arq: string;
+begin
+  { Nunca aceitar usuario/senha na query: redireciona para /setup limpo. }
+  if (Req.Query.ContainsKey('senha')) or (Req.Query.ContainsKey('password')) or
+     (Req.Query.ContainsKey('usuario')) then
+  begin
+    Res.AddHeader('Cache-Control', 'no-store');
+    Res.AddHeader('Location', '/setup');
+    Res.Send('').Status(303);
+    Exit;
+  end;
+  Res.AddHeader('Cache-Control', 'no-store');
+  Res.AddHeader('Referrer-Policy', 'no-referrer');
+  Arq := ExtractFilePath(ParamStr(0)) + 'www\index.html';
+  if FileExists(Arq) then
+  begin
+    Res.SendFile(Arq, 'text/html; charset=utf-8').Status(200);
+    Exit;
+  end;
+  Res.ContentType('text/html; charset=utf-8');
+  Res.Send(HtmlPaginaSetup(ConfigApi)).Status(200);
+end;
+
+procedure EnviarPngSetup(Res: THorseResponse; const ANome: string);
+var
+  Arq: string;
+begin
+  Arq := ExtractFilePath(ParamStr(0)) + ANome;
+  if not FileExists(Arq) then
+  begin
+    Res.Send('').Status(404);
+    Exit;
+  end;
+  Res.SendFile(Arq, 'image/png').Status(200);
+end;
+
+procedure RotaSetupJota(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+begin
+  EnviarPngSetup(Res, 'jota.png');
+end;
+
+procedure RotaSetupLogo(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+begin
+  EnviarPngSetup(Res, 'logo.png');
+end;
+
+procedure EnviarArquivoSetup(Res: THorseResponse; const ANome, ATipo: string);
+var
+  Arq: string;
+begin
+  Arq := ExtractFilePath(ParamStr(0)) + 'www\' + ANome;
+  if not FileExists(Arq) then
+  begin
+    Res.Send('').Status(404);
+    Exit;
+  end;
+  Res.AddHeader('Cache-Control', 'no-cache');
+  Res.SendFile(Arq, ATipo).Status(200);
+end;
+
+procedure RotaSetupBootstrap(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+begin
+  EnviarArquivoSetup(Res, 'bootstrap.min.css', 'text/css; charset=utf-8');
+end;
+
+procedure RotaSetupTema(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+begin
+  EnviarArquivoSetup(Res, 'tema.css', 'text/css; charset=utf-8');
+end;
+
+procedure RotaSetupLucide(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+begin
+  EnviarArquivoSetup(Res, 'lucide.min.js', 'application/javascript; charset=utf-8');
+end;
+
+function NomeArquivoSetupOk(const ANome: string): Boolean;
+var
+  I: Integer;
+  C: Char;
+begin
+  Result := ANome <> '';
+  if not Result then
+    Exit;
+  for I := 1 to Length(ANome) do
+  begin
+    C := ANome[I];
+    if not CharInSet(C, ['A'..'Z', 'a'..'z', '0'..'9', '.', '_', '-']) then
+      Exit(False);
+  end;
+end;
+
+function TipoMimeSetup(const ANome: string): string;
+var
+  Ext: string;
+begin
+  Ext := LowerCase(ExtractFileExt(ANome));
+  if Ext = '.js' then
+    Result := 'application/javascript; charset=utf-8'
+  else if Ext = '.css' then
+    Result := 'text/css; charset=utf-8'
+  else if Ext = '.svg' then
+    Result := 'image/svg+xml'
+  else if Ext = '.png' then
+    Result := 'image/png'
+  else if Ext = '.woff2' then
+    Result := 'font/woff2'
+  else if Ext = '.woff' then
+    Result := 'font/woff'
+  else if Ext = '.map' then
+    Result := 'application/json'
+  else
+    Result := 'application/octet-stream';
+end;
+
+procedure RotaSetupAsset(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+var
+  Nome, Arq: string;
+begin
+  Nome := Req.Params['arquivo'];
+  if not NomeArquivoSetupOk(Nome) then
+  begin
+    Res.Send('').Status(404);
+    Exit;
+  end;
+  Arq := ExtractFilePath(ParamStr(0)) + 'www\assets\' + Nome;
+  if not FileExists(Arq) then
+  begin
+    Res.Send('').Status(404);
+    Exit;
+  end;
+  Res.AddHeader('Cache-Control', 'no-cache');
+  Res.SendFile(Arq, TipoMimeSetup(Nome)).Status(200);
+end;
+
+procedure RotaSetupFavicon(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+begin
+  EnviarArquivoSetup(Res, 'favicon.svg', 'image/svg+xml');
+end;
+
+procedure RotaSetupLogin(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+var
+  B: TJSONObject;
+  Sessao: TSessaoSetup;
+begin
+  B := Corpo(Req);
+  try
+    try
+      Sessao := LoginSetupWinThor(ConfigPDV, ConfigApi, LerStr(B, 'usuario'), LerStr(B, 'senha'));
+      Responder(Res, 200, JsonSessaoSetup(Sessao));
+    except
+      on E: EErroApi do
+        Responder(Res, E.Status, Erro(E.Message));
+      on E: Exception do
+        Responder(Res, 403, Erro(E.Message));
+    end;
+  finally
+    B.Free;
+  end;
+end;
+
+procedure RotaSetupFiliais(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+begin
+  try
+    ExigirSetup(Req);
+    Responder(Res, 200, JsonFiliaisSetup(ConfigPDV));
+  except
+    on E: EErroApi do
+      Responder(Res, E.Status, Erro(E.Message));
+    on E: Exception do
+      Responder(Res, 503, Erro(E.Message));
+  end;
+end;
+
+procedure RotaSetupListar(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+var
+  O: TJSONObject;
+  Filial: string;
+begin
+  try
+    ExigirSetup(Req);
+    Filial := '';
+    if Req.Query.ContainsKey('filial') then
+      Filial := Trim(Req.Query['filial']);
+    if Filial = '' then
+      raise EErroApi.Create(422, 'Escolha a filial para listar os caixas.');
+    O := TJSONObject.Create;
+    O.AddPair('urlPublica', ConfigApi.UrlPublica);
+    O.AddPair('codfilial', Filial);
+    O.AddPair('caixas', JsonListaCaixasWinThor(ConfigPDV, ConfigApi, Filial));
+    Responder(Res, 200, O);
+  except
+    on E: EErroApi do
+      Responder(Res, E.Status, Erro(E.Message));
+    on E: Exception do
+      Responder(Res, 503, Erro(E.Message));
+  end;
+end;
+
+procedure RotaSetupCaixaJson(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+var
+  NumCx: Integer;
+  ODet: TJSONObject;
+begin
+  try
+    ExigirSetup(Req);
+    NumCx := StrToIntDef(Req.Params['numcx'], 0);
+    ODet := JsonDetalheCaixaWinThor(ConfigPDV, ConfigApi, NumCx);
+    if ODet = nil then
+      raise EErroApi.Create(404, Format('Caixa %d não está no PCCAIXA do WinThor.', [NumCx]));
+    Responder(Res, 200, ODet);
+  except
+    on E: EErroApi do
+      Responder(Res, E.Status, Erro(E.Message));
+    on E: Exception do
+      Responder(Res, 503, Erro(E.Message));
+  end;
+end;
+
+procedure RotaSetupCriar(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+begin
+  try
+    ExigirSetup(Req);
+    raise EErroApi.Create(422, 'O caixa é cadastrado no WinThor (PCCAIXA). Este painel só gerencia o POS.');
+  except
+    on E: EErroApi do
+      Responder(Res, E.Status, Erro(E.Message));
+    on E: Exception do
+      Responder(Res, 422, Erro(E.Message));
+  end;
+end;
+
+procedure RotaSetupAlterar(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+var
+  B: TJSONObject;
+  NumCx: Integer;
+  Campos: TJSONArray;
+  ODet: TJSONObject;
+  Cx: TCaixaPOS;
+begin
+  B := Corpo(Req);
+  try
+    try
+      ExigirSetup(Req);
+      NumCx := StrToIntDef(Req.Params['numcx'], 0);
+      Campos := nil;
+      if B.GetValue('campos') is TJSONArray then
+        Campos := TJSONArray(B.GetValue('campos'));
+      GravarCaixaPCCAIXA(ConfigPDV, NumCx, Campos);
+      if CaixaPCCAIXA(ConfigPDV, ConfigApi, NumCx, Cx) then
+        ConfigApi.GarantirCaixa(Cx);
+      ODet := JsonDetalheCaixaWinThor(ConfigPDV, ConfigApi, NumCx);
+      if ODet = nil then
+        raise EErroApi.Create(404, Format('Caixa %d não está no PCCAIXA do WinThor.', [NumCx]));
+      Responder(Res, 200, ODet);
+    except
+      on E: EErroApi do
+        Responder(Res, E.Status, Erro(E.Message));
+      on E: Exception do
+        Responder(Res, 422, Erro(E.Message));
+    end;
+  finally
+    B.Free;
+  end;
+end;
+
+procedure GarantirCaixaSetup(ANumCx: Integer);
+var
+  Cx: TCaixaPOS;
+begin
+  if not CaixaPCCAIXA(ConfigPDV, ConfigApi, ANumCx, Cx) then
+    raise EErroApi.Create(404, Format('Caixa %d não está no PCCAIXA do WinThor.', [ANumCx]));
+  ConfigApi.GarantirCaixa(Cx);
+end;
+
+procedure RotaSetupLiberar(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+var
+  NumCx: Integer;
+  ODet: TJSONObject;
+begin
+  try
+    ExigirSetup(Req);
+    NumCx := StrToIntDef(Req.Params['numcx'], 0);
+    GarantirCaixaSetup(NumCx);
+    ConfigApi.DefinirLiberado(NumCx, True);
+    ODet := JsonDetalheCaixaWinThor(ConfigPDV, ConfigApi, NumCx);
+    Responder(Res, 200, ODet);
+  except
+    on E: EErroApi do
+      Responder(Res, E.Status, Erro(E.Message));
+    on E: Exception do
+      Responder(Res, 422, Erro(E.Message));
+  end;
+end;
+
+procedure RotaSetupBloquear(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+var
+  NumCx: Integer;
+  ODet: TJSONObject;
+begin
+  try
+    ExigirSetup(Req);
+    NumCx := StrToIntDef(Req.Params['numcx'], 0);
+    GarantirCaixaSetup(NumCx);
+    ConfigApi.DefinirLiberado(NumCx, False);
+    ODet := JsonDetalheCaixaWinThor(ConfigPDV, ConfigApi, NumCx);
+    Responder(Res, 200, ODet);
+  except
+    on E: EErroApi do
+      Responder(Res, E.Status, Erro(E.Message));
+    on E: Exception do
+      Responder(Res, 422, Erro(E.Message));
+  end;
+end;
+
+procedure RotaSetupDesvincular(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+var
+  NumCx: Integer;
+  ODet: TJSONObject;
+begin
+  try
+    ExigirSetup(Req);
+    NumCx := StrToIntDef(Req.Params['numcx'], 0);
+    GarantirCaixaSetup(NumCx);
+    ConfigApi.DesvincularCaixa(NumCx);
+    ODet := JsonDetalheCaixaWinThor(ConfigPDV, ConfigApi, NumCx);
+    Responder(Res, 200, ODet);
+  except
+    on E: EErroApi do
+      Responder(Res, E.Status, Erro(E.Message));
+    on E: Exception do
+      Responder(Res, 422, Erro(E.Message));
+  end;
+end;
+
+procedure RotaSetupExcluir(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+begin
+  try
+    ExigirSetup(Req);
+    raise EErroApi.Create(422, 'O caixa é do WinThor (PCCAIXA) e não se exclui neste painel.');
+  except
+    on E: EErroApi do
+      Responder(Res, E.Status, Erro(E.Message));
+    on E: Exception do
+      Responder(Res, 422, Erro(E.Message));
   end;
 end;
 
@@ -375,7 +783,7 @@ begin
   end;
 end;
 
-{ ---------- PIX (Payment Hub) ---------- }
+{ ---------- PIX / carteira digital (Payment Hub) ---------- }
 
 function AcaoCriarPix(P: TPassagem; B: TJSONObject; R: THorseRequest): TJSONValue;
 var
@@ -394,7 +802,7 @@ begin
     raise EErroApi.Create(422, TServicoPaymentHub.MensagemHubDesligado);
   Valor := ArredondaValor(LerNum(B, 'valor'));
   if Valor <= 0 then
-    raise EErroApi.Create(422, 'Informe o valor do PIX.');
+    raise EErroApi.Create(422, 'Informe o valor do pagamento.');
   Carteira := LerStr(B, 'nomeCarteira');
   if Carteira = '' then
   begin
@@ -416,6 +824,8 @@ begin
   end;
   if not Ret.Sucesso then
     raise EErroApi.Create(422, 'erro ao gerar qrcode: ' + Ret.Mensagem);
+  { O Hub não avisa sozinho: a API passa a consultar e empurra o resultado no WebSocket do POS. }
+  AcompanharPagamentoHub(P.Caixa, Ret.ProcessorTransactionId, Carteira);
   O := TJSONObject.Create;
   O.AddPair('valor', Num(Valor));
   O.AddPair('transacao', Ret.ProcessorTransactionId);
@@ -446,7 +856,8 @@ begin
     sphAprovado: Txt := 'aprovado';
     sphPendente: Txt := 'aguardando';
     sphCancelado: Txt := 'cancelado';
-    sphErro: Txt := 'erro';
+    { Consulta HTTP/JSON falhou: o POS continua esperando, não cancela o pagamento. }
+    sphErro: Txt := 'aguardando';
   else
     Txt := 'desconhecido';
   end;
@@ -643,7 +1054,27 @@ end;
 
 procedure RegistrarRotas;
 begin
+  RegistrarWebSocket;
+  IniciarCanalHub;
   THorse.Get('/status', RotaStatus);
+  THorse.Get('/setup', RotaSetupHtml);
+  THorse.Get('/setup/jota.png', RotaSetupJota);
+  THorse.Get('/setup/logo.png', RotaSetupLogo);
+  THorse.Get('/setup/bootstrap.min.css', RotaSetupBootstrap);
+  THorse.Get('/setup/tema.css', RotaSetupTema);
+  THorse.Get('/setup/lucide.min.js', RotaSetupLucide);
+  THorse.Get('/setup/assets/:arquivo', RotaSetupAsset);
+  THorse.Get('/setup/favicon.svg', RotaSetupFavicon);
+  THorse.Post('/setup/login', RotaSetupLogin);
+  THorse.Get('/setup/filiais', RotaSetupFiliais);
+  THorse.Get('/setup/caixas', RotaSetupListar);
+  THorse.Post('/setup/caixas', RotaSetupCriar);
+  THorse.Get('/setup/caixa/:numcx', RotaSetupCaixaJson);
+  THorse.Put('/setup/caixas/:numcx', RotaSetupAlterar);
+  THorse.Post('/setup/caixas/:numcx/liberar', RotaSetupLiberar);
+  THorse.Post('/setup/caixas/:numcx/bloquear', RotaSetupBloquear);
+  THorse.Post('/setup/caixas/:numcx/desvincular', RotaSetupDesvincular);
+  THorse.Delete('/setup/caixas/:numcx', RotaSetupExcluir);
   THorse.Post('/dispositivo/registro', RotaRegistro);
 
   Rota('GET', '/contexto', AcaoContexto);

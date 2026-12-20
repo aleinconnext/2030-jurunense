@@ -5,7 +5,6 @@ import br.com.jurunense.pdvpos.api.ApiErro
 import br.com.jurunense.pdvpos.api.ApiPdv
 import br.com.jurunense.pdvpos.fiscal.NfceEmitida
 import br.com.jurunense.pdvpos.local.str
-import br.com.jurunense.pdvpos.fiscal.Assinador
 import br.com.jurunense.pdvpos.fiscal.CertificadoPos
 import br.com.jurunense.pdvpos.fiscal.DanfeLocal
 import br.com.jurunense.pdvpos.fiscal.Emitente
@@ -40,13 +39,10 @@ import java.util.Locale
 class ApiLocal(private val ctx: Context, val banco: BancoLocal, private val servidor: () -> ApiPdv? = { null }) {
     private val repo = RepoLocal(banco)
 
-    var demonstracao = false
-    private var assinadorDemo: Assinador? = null
-
     /** A última chamada ao servidor não teve resposta. O VM volta a false quando a fila passa. */
     @Volatile var semServidor = false
 
-    private fun srv(): ApiPdv? = if (demonstracao) null else servidor()
+    private fun srv(): ApiPdv? = servidor()
 
     /** Chama o servidor; sem conexão marca [semServidor]. */
     private suspend fun noServidor(metodo: String, caminho: String, corpo: JSONObject? = null): Any {
@@ -69,6 +65,8 @@ class ApiLocal(private val ctx: Context, val banco: BancoLocal, private val serv
     private var codCob = "D"
     private var ultimoDanfe: JSONObject? = null
     private var pixTransacao = ""
+    private var pixCodCob = ""
+    private var pixForma = "pix"
 
     /** Tem carga (tabelas + contexto) para vender sozinho. */
     val disponivel: Boolean get() = banco.contexto() != null && banco.existeTabela("PRODUTO")
@@ -89,12 +87,9 @@ class ApiLocal(private val ctx: Context, val banco: BancoLocal, private val serv
             metodo == "POST" && rota == "/sessao/login" -> login(b)
             metodo == "GET" && rota == "/sessao" -> sessao()
             metodo == "POST" && rota == "/sessao/logout" -> logout()
-            metodo == "POST" && rota == "/caixa/inicio-dia" -> JSONObject()
+            metodo == "POST" && rota == "/caixa/inicio-dia" -> inicioDia()
             metodo == "POST" && rota == "/caixa/sangria" -> movimento("Sangria", b)
             metodo == "POST" && rota == "/caixa/suprimento" -> movimento("Suprimento", b)
-            demonstracao && metodo == "GET" && rota == "/va/pedidos" -> pedidosDemo()
-            demonstracao && metodo == "GET" && seg.size == 3 && seg[0] == "va" -> pedidoDemo(seg[2])
-            demonstracao && metodo == "POST" && seg.size == 4 && seg[0] == "va" && seg[3] == "faturar" -> faturarDemo(seg[2])
             metodo == "GET" && rota == "/va/pedidos" -> noServidor("GET", "/va/pedidos?codfunc=${operador?.codFunc ?: 0}")
             metodo == "GET" && seg.size == 3 && seg[0] == "va" -> noServidor("GET", "/va/pedidos/${seg[2]}")
             metodo == "POST" && seg.size == 4 && seg[0] == "va" && seg[3] == "faturar" -> faturarVA(seg[2])
@@ -109,9 +104,8 @@ class ApiLocal(private val ctx: Context, val banco: BancoLocal, private val serv
             metodo == "PUT" && rota == "/vendas/atual/consumidor" -> consumidor(b)
             metodo == "POST" && rota == "/vendas/atual/desconto" -> desconto(b)
             metodo == "POST" && rota == "/vendas/atual/pagamentos" -> pagamento(b)
-            demonstracao && metodo == "POST" && rota == "/vendas/atual/pix" -> pixDemo()
-            demonstracao && metodo == "GET" && rota == "/vendas/atual/pix" -> pixStatusDemo()
             metodo == "POST" && rota == "/vendas/atual/pix" -> criarPix()
+            metodo == "POST" && rota == "/vendas/atual/hub" -> criarHub(b)
             metodo == "GET" && rota == "/vendas/atual/pix" -> statusPix()
             metodo == "POST" && rota == "/vendas/atual/finalizar" -> finalizar()
             metodo == "GET" && rota == "/nfce/ultima" -> ultimoDanfe ?: throw ApiErro(404, "Nenhuma nota impressa neste caixa.")
@@ -126,26 +120,25 @@ class ApiLocal(private val ctx: Context, val banco: BancoLocal, private val serv
         val op = repo.operador(mat) ?: throw ApiErro(422, "Operador não encontrado ou inativo.")
         if (!senhaConfere(op, b.optString("senha"))) throw ApiErro(422, "Senha inválida.")
         operador = op
-        if (!demonstracao) {
-            // Login do 2030: PARAMETRO.CODFUNC/DTINICIO no caixa e PCCAIXA.CODFUNCCX no WinThor (pela fila).
-            val db = banco.writableDatabase
-            db.beginTransaction()
-            try {
-                banco.definirParametro(db, "CODFUNC", op.codFunc)
-                banco.definirParametro(db, "DTINICIO", SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date()))
-                banco.enfileirar(db, "abertura", "abertura-" + java.util.UUID.randomUUID(), JSONObject().put("codFunc", op.codFunc))
-                db.setTransactionSuccessful()
-            } finally {
-                db.endTransaction()
-            }
+        // Login do 2030: PARAMETRO.CODFUNC/DTINICIO no caixa e PCCAIXA.CODFUNCCX no WinThor (pela fila).
+        val db = banco.writableDatabase
+        db.beginTransaction()
+        try {
+            banco.definirParametro(db, "CODFUNC", op.codFunc)
+            banco.definirParametro(db, "DTINICIO", SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date()))
+            banco.enfileirar(db, "abertura", "abertura-" + java.util.UUID.randomUUID(), JSONObject().put("codFunc", op.codFunc))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
         }
+        inicioDia()
         return JSONObject().put("token", "local")
     }
 
     private fun logout(): JSONObject {
         if (vendaAberta && venda.itens.isNotEmpty()) throw ApiErro(409, "Existe uma venda iniciada. Finalize ou cancele a venda antes de sair.")
         val op = operador
-        if (op != null && !demonstracao) {
+        if (op != null) {
             val db = banco.writableDatabase
             db.beginTransaction()
             try {
@@ -160,10 +153,8 @@ class ApiLocal(private val ctx: Context, val banco: BancoLocal, private val serv
         return JSONObject()
     }
 
-    private fun senhaConfere(op: RepoLocal.Operador, senha: String): Boolean {
-        if (caixa().optBoolean("senhaSemValidacao")) return true
-        return op.senhaHash.isNotEmpty() && op.senhaHash.equals(RepoLocal.hashSenha(serial(), op.codFunc, senha), ignoreCase = true)
-    }
+    private fun senhaConfere(op: RepoLocal.Operador, senha: String): Boolean =
+        op.senhaHash.isNotEmpty() && op.senhaHash.equals(RepoLocal.hashSenha(serial(), op.codFunc, senha), ignoreCase = true)
 
     private fun sessao(): JSONObject {
         val op = operador ?: throw ApiErro(401, "Sessão inválida ou expirada. Faça o login de novo.")
@@ -172,9 +163,10 @@ class ApiLocal(private val ctx: Context, val banco: BancoLocal, private val serv
             .put("operador", JSONObject().put("matricula", op.codFunc).put("nome", op.nome))
             .put("caixa", JSONObject().put("numcx", caixa().optInt("numcx")).put("filial", filial())
                 .put("empresa", c.optJSONObject("emitente")?.optString("nome"))
-                .put("pixHabilitado", demonstracao || (srv() != null && caixa().optBoolean("pixHabilitado"))))
-            .put("winthorOnline", !demonstracao && srv() != null && !semServidor)
-            .put("offline", demonstracao || srv() == null || semServidor).put("vendaAberta", vendaAberta)
+                .put("pixHabilitado", srv() != null && caixa().optBoolean("pixHabilitado"))
+                .put("carteiras", carteirasJson()))
+            .put("winthorOnline", srv() != null && !semServidor)
+            .put("offline", srv() == null || semServidor).put("vendaAberta", vendaAberta)
     }
 
     /** Autorizar do servidor: confere a senha do supervisor no hash do EMPREGADO. */
@@ -211,7 +203,7 @@ class ApiLocal(private val ctx: Context, val banco: BancoLocal, private val serv
     private fun novaVenda(): JSONObject {
         if (operador == null) throw ApiErro(401, "Sessão inválida ou expirada. Faça o login de novo.")
         if (vendaAberta && venda.itens.isNotEmpty()) throw ApiErro(409, "Já existe uma venda em andamento neste caixa.")
-        if (!demonstracao && CertificadoPos.assinador(ctx) == null)
+        if (CertificadoPos.assinador(ctx) == null)
             throw ApiErro(422, "O POS não tem o certificado A1 da rotina 535. Faça a carga de dados com o servidor da loja.")
         venda = VendaFiscal()
         vendaAberta = true
@@ -344,10 +336,7 @@ class ApiLocal(private val ctx: Context, val banco: BancoLocal, private val serv
         vendaAberta = false
         venda = VendaFiscal()
         return JSONObject().put("numNota", e.numero).put("troco", rateada.troco).put("enviadaWinThor", false).put("numTransVenda", 0)
-            .put("mensagem", when {
-                demonstracao -> "Modo demonstração: a nota fica só neste POS."
-                else -> "Venda gravada no POS. Vai ao WinThor pela fila."
-            })
+            .put("mensagem", "Venda gravada no POS. Vai ao WinThor pela fila.")
             .put("nfce", JSONObject().put("tentouEmitir", true).put("autorizada", e.protocolo != null).put("contingencia", e.protocolo == null)
                 .put("chave", e.nf.chave).put("protocolo", e.protocolo ?: "")
                 .put("mensagem", e.aviso ?: if (e.protocolo != null) "Autorizada" else "NFC-e emitida em contingência off-line."))
@@ -363,8 +352,7 @@ class ApiLocal(private val ctx: Context, val banco: BancoLocal, private val serv
      */
     private suspend fun emitirEGravar(rateada: VendaFiscal): Emissao {
         val c = ctxJson()
-        val assinador = if (demonstracao) (assinadorDemo ?: CertificadoPos.assinadorDemonstracao().also { assinadorDemo = it })
-        else CertificadoPos.assinador(ctx) ?: throw ApiErro(422, "O POS não tem o certificado A1 para emitir a NFC-e.")
+        val assinador = CertificadoPos.assinador(ctx) ?: throw ApiErro(422, "O POS não tem o certificado A1 para emitir a NFC-e.")
         val numero = banco.proxNumNota().takeIf { it > 0 }
             ?: throw ApiErro(422, "Não é possível obter o próximo número de cupom! Faça a carga com o servidor.")
         val quando = Date()
@@ -398,7 +386,7 @@ class ApiLocal(private val ctx: Context, val banco: BancoLocal, private val serv
             }
         }
         val emitida = nf ?: NfceXml.emitir(emit, cfg, rateada, numero, quando, assinador, contingencia = true)
-        val danfe = DanfeLocal.montar(emit, rateada, emitida, caixa().optInt("numcx"), operador?.codFunc ?: 0, demonstracao, quando, protocolo)
+        val danfe = DanfeLocal.montar(emit, rateada, emitida, caixa().optInt("numcx"), operador?.codFunc ?: 0, quando, protocolo)
         gravar(rateada, numero, emitida, quando, protocolo, chaveNormal)
         ultimoDanfe = danfe
         return Emissao(numero, emitida, protocolo, chaveNormal, danfe, aviso)
@@ -426,10 +414,9 @@ class ApiLocal(private val ctx: Context, val banco: BancoLocal, private val serv
                 .put("CODFUNC", operador?.codFunc ?: 0)
             if (banco.existeTabela("PCDETALHECUPOM"))
                 banco.inserir(db, "PCDETALHECUPOM", det.keys().asSequence().associateWith { det.opt(it) })
-            if (!demonstracao)
-                banco.enfileirar(db, "movimento", "movimento-${filial()}-${caixa().optInt("numcx")}-$coo-" + det.getString("DATA"),
-                    JSONObject().put("detalhe", det).put("parametro", banco.valoresDoPos()).put("codFunc", operador?.codFunc ?: 0)
-                        .put("observacao", b.optString("observacao")))
+            banco.enfileirar(db, "movimento", "movimento-${filial()}-${caixa().optInt("numcx")}-$coo-" + det.getString("DATA"),
+                JSONObject().put("detalhe", det).put("parametro", banco.valoresDoPos()).put("codFunc", operador?.codFunc ?: 0)
+                    .put("observacao", b.optString("observacao")))
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -440,34 +427,70 @@ class ApiLocal(private val ctx: Context, val banco: BancoLocal, private val serv
 
     // ---------- PIX (Payment Hub, pelo servidor) ----------
 
-    private suspend fun criarPix(): JSONObject {
+    private fun carteirasJson(): JSONArray {
+        val a = JSONArray()
+        repo.carteirasDigitais().forEach {
+            a.put(JSONObject().put("codcob", it.codCob).put("descricao", it.descricao)
+                .put("nome", it.nome).put("codCobSefaz", it.codCobSefaz))
+        }
+        return a
+    }
+
+    private suspend fun criarPix(): JSONObject = criarCobrancaHub(cobDaForma("pix"))
+
+    private suspend fun criarHub(b: JSONObject): JSONObject {
+        val cod = b.optString("codcob").ifBlank { cobDaForma(b.optString("forma").ifBlank { "pix" }) }
+        return criarCobrancaHub(cod)
+    }
+
+    private suspend fun criarCobrancaHub(codCob: String): JSONObject {
         exigirVenda()
         if (venda.itens.isEmpty()) throw ApiErro(409, "A venda não tem itens.")
         val falta = venda.falta
         if (falta <= 0) throw ApiErro(409, "A venda já está paga.")
-        val cob = repo.cobranca(cobDaForma("pix"))
+        val carteira = repo.carteiraDigital(codCob)
+            ?: throw ApiErro(422, "Cobrança $codCob não é carteira digital do Payment Hub.")
+        val nome = carteira.nome.ifBlank { if (carteira.codCob.equals("PIX", true)) "pix" else carteira.descricao }
         val r = noServidor("POST", "/pix/cobrancas", JSONObject().put("valor", falta).put("codFunc", operador?.codFunc ?: 0)
-            .put("nomeCarteira", cob?.let { nomeCarteira(it.codCob) } ?: "")) as JSONObject
+            .put("nomeCarteira", nome)) as JSONObject
         pixTransacao = r.optString("transacao")
-        return r
+        pixCodCob = carteira.codCob
+        pixForma = if (carteira.codCob.equals(cobDaForma("pix"), true) || nome.equals("pix", true)) "pix" else nome
+        return r.put("codcob", pixCodCob).put("forma", pixForma).put("descricao", carteira.descricao)
     }
-
-    private fun nomeCarteira(codCob: String): String =
-        banco.primeiro("SELECT NOMECARTEIRADIGITAL FROM COBRANCA WHERE CODCOB = ?", arrayOf(codCob)) { it.str("NOMECARTEIRADIGITAL") } ?: ""
 
     private suspend fun statusPix(): JSONObject {
         exigirVenda()
-        if (pixTransacao.isEmpty()) throw ApiErro(409, "Não há PIX aguardando pagamento.")
+        if (pixTransacao.isEmpty()) throw ApiErro(409, "Não há pagamento do Hub aguardando confirmação.")
         val st = noServidor("GET", "/pix/cobrancas/$pixTransacao") as JSONObject
+        return aplicarStatusHub(st)
+    }
+
+    /** Aplica o aviso do WebSocket (ou a consulta GET) na venda local. */
+    fun aplicarStatusHub(st: JSONObject): JSONObject {
+        exigirVenda()
+        if (pixTransacao.isEmpty()) throw ApiErro(409, "Não há pagamento do Hub aguardando confirmação.")
+        val aviso = st.optString("transacao")
+        if (aviso.isNotBlank() && aviso != pixTransacao)
+            throw ApiErro(409, "O aviso do Hub não é da cobrança desta venda.")
         val status = st.optString("status")
         if (status == "aprovado") {
             val tx = pixTransacao
+            val cod = pixCodCob.ifBlank { cobDaForma("pix") }
+            val forma = pixForma.ifBlank { "pix" }
             pixTransacao = ""
-            pagamento(JSONObject().put("forma", "pix").put("valor", venda.falta).put("tef", JSONObject()
+            pixCodCob = ""
+            pagamento(JSONObject().put("forma", forma).put("codcob", cod).put("valor", venda.falta).put("tef", JSONObject()
                 .put("pix.nsu", st.optString("nsu")).put("pix.transacao", tx).put("pix.processador", st.optString("processador"))))
-        } else if (status == "cancelado" || status == "erro") pixTransacao = ""
+        } else if (status == "cancelado" || status == "erro") {
+            pixTransacao = ""
+            pixCodCob = ""
+        }
         return JSONObject().put("status", status).put("mensagem", st.optString("mensagem")).put("venda", vendaJson())
     }
+
+    fun transacaoPix(): String = pixTransacao
+    fun formaPix(): String = pixForma
 
     // ---------- venda assistida (só WinThor, pelo servidor) ----------
 
@@ -476,17 +499,23 @@ class ApiLocal(private val ctx: Context, val banco: BancoLocal, private val serv
         return noServidor("POST", "/va/pedidos/$num/faturar", JSONObject().put("codFunc", operador?.codFunc ?: 0)) as JSONObject
     }
 
-    // ---------- modo demonstração: o resto do caixa, como no simulador HTML ----------
-
-    private var pixInicio = 0L
-    private val faturadosDemo = mutableSetOf<String>()
-
-    private class PedidoDemo(val numped: String, val cliente: String, val vendedor: String, val itens: List<Pair<String, Double>>, val codCob: String)
-
-    private val pedidosVaDemo = listOf(
-        PedidoDemo("1048213", "CONSTRUTORA EXEMPLO LTDA", "VENDEDOR 12", listOf("7896005800012" to 10.0, "7898921370013" to 6.0), "BL"),
-        PedidoDemo("1048220", "CLIENTE EXEMPLO", "VENDEDOR 07", listOf("7891136090018" to 2.0, "7898043420253" to 1.0), "CAR"),
-    )
+    /**
+     * F10 do 2030: se PARAMETRO.DATAHORA_PRIMEIRODOCUMENTO_ECF está nula ou de outro dia, grava agora
+     * no SQLite. A atualização de PCFILIAL no WinThor fica com a fila/servidor quando houver rede.
+     */
+    private fun inicioDia(): JSONObject {
+        if (operador == null) throw ApiErro(401, "Sessão inválida ou expirada. Faça o login de novo.")
+        val agora = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
+        val hoje = agora.take(10)
+        val atual = banco.parametro("DATAHORA_PRIMEIRODOCUMENTO_ECF")
+        val gravou = atual.isNullOrBlank() || !atual.startsWith(hoje)
+        if (gravou) {
+            val db = banco.writableDatabase
+            banco.garantirParametro(db)
+            banco.definirParametro(db, "DATAHORA_PRIMEIRODOCUMENTO_ECF", agora)
+        }
+        return JSONObject().put("gravou", gravou).put("dataHora", if (gravou) agora else atual)
+    }
 
     private fun comprovante(titulo: String, linhas: List<String>): JSONObject {
         val a = JSONArray()
@@ -500,79 +529,7 @@ class ApiLocal(private val ctx: Context, val banco: BancoLocal, private val serv
         a.put(JSONObject().put("tipo", "linha"))
         t(SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.US).format(Date()), "centro")
         t("Caixa ${caixa().optInt("numcx")} - Operador ${operador?.codFunc ?: 0}", "centro")
-        if (demonstracao) t("DEMONSTRAÇÃO", "centro")
         return JSONObject().put("colunas", DanfeLocal.COLUNAS).put("linhas", a)
-    }
-
-    private fun itensPedido(p: PedidoDemo) = p.itens.mapNotNull { (cod, qt) ->
-        repo.buscarProduto(cod, filial(), regiao())?.let { ItemFiscal(it, qt, arred(it.pVenda * qt)) }
-    }
-
-    private fun pedidosDemo() = JSONArray().apply {
-        pedidosVaDemo.filter { it.numped !in faturadosDemo }.forEach { p ->
-            put(JSONObject().put("numped", p.numped.toLong()).put("cliente", p.cliente).put("vendedor", p.vendedor)
-                .put("valor", arred(itensPedido(p).sumOf { it.total })).put("cobranca", repo.cobranca(p.codCob)?.descricao ?: p.codCob))
-        }
-    }
-
-    private fun pedidoDemo(num: String): JSONObject {
-        val p = pedidosVaDemo.firstOrNull { it.numped == num } ?: throw ApiErro(404, "Pedido $num não encontrado.")
-        val itens = itensPedido(p)
-        return JSONObject().put("numped", num.toLong())
-            .put("itens", JSONArray().apply { itens.forEach { put(JSONObject().put("descricao", it.produto.descricao).put("qtde", it.qtde).put("preco", it.produto.pVenda)) } })
-            .put("formaPagamento", JSONArray().put(JSONObject().put("cobranca", repo.cobranca(p.codCob)?.descricao ?: p.codCob)
-                .put("valor", arred(itens.sumOf { it.total }))))
-    }
-
-    private suspend fun faturarDemo(num: String): JSONObject {
-        if (vendaAberta && venda.itens.isNotEmpty()) throw ApiErro(409, "Existe uma venda iniciada. Finalize ou cancele a venda antes.")
-        val p = pedidosVaDemo.firstOrNull { it.numped == num } ?: throw ApiErro(404, "Pedido $num não encontrado.")
-        if (num in faturadosDemo) throw ApiErro(409, "O pedido $num já foi faturado.")
-        val itens = itensPedido(p)
-        val cob = repo.cobranca(p.codCob) ?: throw ApiErro(422, "Cobrança não encontrada no caixa: ${p.codCob}")
-        val total = arred(itens.sumOf { it.total })
-        val v = VendaFiscal(itens = itens, pagamentos = listOf(PagamentoFiscal(if (p.codCob == "CAR") "credito" else "boleto",
-            cob.codCob, cob.descricao, cob.codCobSefaz, total, total, 0.0)), horaInicio = System.currentTimeMillis()).rateada()
-        val e = emitirEGravar(v)
-        faturadosDemo += num
-        return JSONObject().put("numPedTV8", num.toLong() + 1).put("numTransVenda", 900000L + e.numero).put("numNota", e.numero).put("impressao", e.danfe)
-    }
-
-    private fun pixDemo(): JSONObject {
-        exigirVenda()
-        if (venda.itens.isEmpty()) throw ApiErro(409, "A venda não tem itens.")
-        val falta = venda.falta
-        if (falta <= 0) throw ApiErro(409, "A venda já está paga.")
-        pixInicio = System.currentTimeMillis()
-        val txt = "00020126360014BR.GOV.BCB.PIX0114DEMONSTRACAO52040000530398654" +
-            String.format(Locale.US, "%02d%.2f", String.format(Locale.US, "%.2f", falta).length, falta) + "5802BR5912JURUNENSE6005BELEM6304ABCD"
-        val m = com.google.zxing.qrcode.QRCodeWriter().encode(txt, com.google.zxing.BarcodeFormat.QR_CODE, 0, 0,
-            mapOf(com.google.zxing.EncodeHintType.MARGIN to 2))
-        val esc = 8
-        val bmp = android.graphics.Bitmap.createBitmap(m.width * esc, m.height * esc, android.graphics.Bitmap.Config.ARGB_8888)
-        for (y in 0 until m.height) for (x in 0 until m.width) {
-            val cor = if (m[x, y]) android.graphics.Color.BLACK else android.graphics.Color.WHITE
-            for (dy in 0 until esc) for (dx in 0 until esc) bmp.setPixel(x * esc + dx, y * esc + dy, cor)
-        }
-        val out = java.io.ByteArrayOutputStream()
-        bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
-        return JSONObject().put("valor", falta).put("transacao", "DEMO$pixInicio")
-            .put("qrcodePngBase64", android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP))
-    }
-
-    /** O "cliente" paga o PIX sozinho uns 6 segundos depois de o QR aparecer. */
-    private fun pixStatusDemo(): JSONObject {
-        exigirVenda()
-        val st = when {
-            pixInicio == 0L -> "cancelado"
-            System.currentTimeMillis() - pixInicio < 6000 -> "aguardando"
-            else -> {
-                pixInicio = 0L
-                pagamento(JSONObject().put("forma", "pix").put("valor", venda.falta))
-                "aprovado"
-            }
-        }
-        return JSONObject().put("status", st).put("mensagem", if (st == "aprovado") "PIX recebido (demonstração)." else "").put("venda", vendaJson())
     }
 
     /** Linhas de uma consulta como JSON (nomes das colunas como estão no SQLite, iguais ao GDB). */
@@ -666,14 +623,27 @@ class ApiLocal(private val ctx: Context, val banco: BancoLocal, private val serv
                 ))
             }
             v.pagamentos.forEach {
-                banco.inserir(db, "CRECEBER", mapOf("NUMNOTA" to numero, "CODCOB" to it.codCob, "VALOR" to it.valor, "VLAUX" to it.valorEntregue))
+                val tefCartao = it.tef["nsu"].orEmpty().isNotBlank() && it.tef["rede"].equals("GETNET", true)
+                val parcelas = it.tef["parcelas"]?.toIntOrNull() ?: 1
+                banco.inserir(db, "CRECEBER", mapOf(
+                    "NUMNOTA" to numero, "CODCOB" to it.codCob, "VALOR" to it.valor, "VLAUX" to it.valorEntregue,
+                    "TEF" to if (tefCartao) "S" else "N",
+                    "POS" to if (tefCartao) "S" else "N",
+                    "NSUTEF" to it.tef["nsu"],
+                    "CODAUTORIZACAOTEF" to it.tef["autorizacao"],
+                    "TIPOOPERACAOTEF" to it.tef["tipo"],
+                    "CODBANDEIRATEF" to (it.tef["codigoBandeira"] ?: it.tef["bandeira"])?.take(5),
+                    "QTPARCELAS" to parcelas,
+                    "PARCELAMENTOTEF" to if (parcelas > 1) "S" else "N",
+                    "NSUHOST" to it.tef["nsuHost"],
+                    "SERIALPOS" to it.tef["serialPos"],
+                    "NSUPAGDIGITAL" to it.tef["pix.nsu"],
+                ))
             }
             banco.definirParametro(db, "PROXNUMAUX", numero + 1)
             banco.definirParametro(db, "NUMNOTAULT", numero)
-            if (!demonstracao) {
-                payload.put("cadastros", cadastrosDaVenda(v)).put("parametro", banco.valoresDoPos())
-                banco.enfileirar(db, "venda", "venda-${filial()}-${caixa().optInt("numcxfiscal")}-$numero", payload)
-            }
+            payload.put("cadastros", cadastrosDaVenda(v)).put("parametro", banco.valoresDoPos())
+            banco.enfileirar(db, "venda", "venda-${filial()}-${caixa().optInt("numcxfiscal")}-$numero", payload)
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()

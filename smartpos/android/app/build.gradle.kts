@@ -16,11 +16,12 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         // Endereço padrão da API Delphi (pode trocar na tela de configurações do app).
-        buildConfigField("String", "API_PADRAO", "\"http://10.0.2.2:9000\"")
+        // IP da loja (UrlPublica). Emulador: o app troca o host por 10.0.2.2 na conexão.
+        buildConfigField("String", "API_PADRAO", "\"http://10.1.119.21:9000\"")
     }
 
     // "getnet": aparelho real, usa a libposdigital da Getnet (app/libs) e o app de pagamento por deeplink.
-    // "simulado": roda no emulador do Android Studio ou em qualquer celular, sem a biblioteca da Getnet.
+    // "simulado": emulador ou celular, sem a AAR da Getnet. Venda e API são reais; cartão e impressora térmica só no getnet.
     flavorDimensions += "pos"
     productFlavors {
         create("getnet") {
@@ -33,6 +34,13 @@ android {
         }
     }
 
+    // TecToy Sunmi P2 (Getnet) exige assinatura v1 e v2.
+    signingConfigs {
+        getByName("debug") {
+            enableV1Signing = true
+            enableV2Signing = true
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -41,6 +49,7 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        aidl = false
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -65,8 +74,12 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Impressora interna Sunmi (P3H): o flavor simulado imprime o DANFE da NFC-e nesta bobina.
+    implementation("com.sunmi:printerlibrary:1.0.18")
     // QR Code da NFC-e em contingência, desenhado no próprio POS (puro Java).
     implementation("com.google.zxing:core:3.5.3")
+    // Leitor de QR na câmera (configuração do caixa via /setup) — celular e emulador.
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
