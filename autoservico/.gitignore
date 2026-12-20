@@ -1,0 +1,6 @@
+/target/
+/dados/*.db
+/dados/*.db-*
+/autosservico.ini
+*.pfx
+*.log

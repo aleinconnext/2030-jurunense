@@ -1,0 +1,35 @@
+; Copie para autosservico.ini (não versionar). Sem este arquivo o totem sobe em modo demonstração.
+
+[Servidor]
+; Porta do hosting do totem (navegador em tela cheia: http://127.0.0.1:9100)
+Porta=9100
+; demo = catálogo local e Pix simulado; loja = carga e Payment Hub pela API do SmartPOS
+Modo=demo
+
+[Api]
+; Mesma API Delphi do smart POS (smartpos/api)
+Url=http://127.0.0.1:9000
+Serial=TOTEM-01
+ChaveRegistro=
+; Connection string do QR de /setup (pdv2030://conectar?...). Se preenchida, o registro usa o QR.
+Conexao=
+
+[Caixa]
+NumCx=804
+NumCxFiscal=804
+CodFilial=8
+NumRegiao=1
+CodFunc=50
+; Senha do operador de caixa (EMPREGADO). Só no .ini local.
+Senha=
+Gaiola=1
+FilialNome=Matriz
+LojaNome=Jurunense Homecenter
+
+[Totem]
+; Segundos sem toque no carrinho/pagamento antes do aviso de cancelamento
+OciosoSegundos=60
+; Segundos extras do aviso
+AvisoSegundos=15
+; Tempo de validade do Pix do Hub (segundos)
+PixTimeoutSegundos=120

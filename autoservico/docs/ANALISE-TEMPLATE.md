@@ -1,0 +1,47 @@
+# Análise do protótipo de autosserviço
+
+Arquivos: `template/jurunense-autosservico-vertical.html` (totem 1080×1920) e
+`template/jurunense-autosservico.html` (layout horizontal). Os dois são o mesmo aplicativo React
+empacotado; a versão vertical só muda o CSS (`#root` 1080×1920 e etapas em coluna).
+
+## O que o protótipo é
+
+Totem de autoatendimento da Jurunense, identidade navy `#131d52`, azul `#0e32c8` e vermelho `#fe3b1f`.
+O cliente faz a compra sozinho:
+
+1. Tela inicial: “Compre rápido, sem fila.” / “Toque para começar”.
+2. Escanear: leitor de código de barras, carrinho, quantidade, remover, total.
+3. Pagar: Pix, cartão de débito, crédito parcelado, carteira digital.
+4. Cupom: comprovante com código `ZN-{filial}-{numero}` e QR.
+5. Retirar: “GAIOLA 01”, cupom vale uma vez.
+6. Encerrar: “Obrigado pela compra!”
+
+Acessibilidade: **Letra maior**. Ajuda: **Chamar atendente**. Ociosidade no carrinho e no pagamento
+cancela a compra depois do aviso. Sem formas liberadas: “Este totem está sem formas de pagamento…”.
+
+O HTML sozinho é demonstração: Pix confirma sozinho, maquininha é simulada, o catálogo vinha de uma
+API de demonstração (`produtos`, estoque, cupom da gaiola). Sem essa API a tela abre, mas o fluxo real
+precisa do hosting.
+
+## Relação com o SmartPOS
+
+O SmartPOS (`smartpos/`) já é um caixa: SQLite local, carga Oracle pela API Delphi, NFC-e, fila
+`_EVENTOS` e Payment Hub (`POST /pix/cobrancas`, `GET /pix/cobrancas/{id}`, WebSocket `/ws`).
+
+O autosserviço reusa essa ponte. Diferenças:
+
+| SmartPOS | Totem |
+|---|---|
+| Operador no caixa | Cliente sozinho |
+| Login, sangria, venda assistida | Fora da tela do cliente |
+| Cartão Getnet no Android | Maquininha do totem (simulada até o pinpad) |
+| Sem gaiola | Retirada na gaiola com cupom de uso único |
+| App Kotlin | Hosting Rust + tela no navegador em tela cheia |
+
+## O que o hosting em Rust cobre
+
+- Serve a UI (vertical por padrão; `?layout=horizontal` para o outro template).
+- Banco SQLite do totem, no mesmo papel do SQLite do POS.
+- Catálogo de demonstração para desenvolver sem a API.
+- Modo loja: registro, carga, contexto, Hub e fila, iguais ao POS.
+- Payment Hub pelo servidor (o totem não guarda senha do Hub).
