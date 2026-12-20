@@ -1,4 +1,4 @@
-const $ = (s, el = document) => el.querySelector(s);
+﻿const $ = (s, el = document) => el.querySelector(s);
 const estado = {
   tela: "inicio",
   dados: null,
@@ -183,7 +183,7 @@ function telaConfigurar() {
   const aviso = estado.config.erro || (estado.dados && estado.dados.avisoCarga) || "";
   return `<main class="login">
     <h1>Configurar o caixa</h1>
-    <p>Na primeira vez, leia o QR do caixa gerado pela API da loja em <b>/setup</b>. A connection string começa com <b>pdv2030://conectar</b>.</p>
+    <p class="passos-config">1. Abra o painel da loja em <b>/setup</b>.<br/>2. Entre com o usuário do WinThor.<br/>3. Libere o caixa deste totem e mostre o QR.<br/>4. Passe o QR no leitor ou cole o texto abaixo.</p>
     ${aviso ? `<p class="aviso">${esc(aviso)}</p>` : ""}
     <label for="cfg-serial">Serial do totem</label>
     <input id="cfg-serial" value="${esc(serial)}" ${estado.config.ocupado ? "disabled" : ""} />

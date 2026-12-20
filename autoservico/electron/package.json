@@ -1,4 +1,4 @@
-{
+﻿{
   "name": "autosservico-jurunense",
   "version": "0.1.0",
   "description": "Totem de autosserviço Jurunense em Electron, no desenho do SmartPOS",
@@ -6,7 +6,7 @@
   "author": "Jurunense",
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/funcional.js test/nfce.js test/config-qr.js test/carga-grupos.js",
+    "test": "node --test test/funcional.js test/nfce.js test/config-qr.js test/carga-grupos.js test/config-pastas.js",
     "rebuild": "electron-rebuild -f -w better-sqlite3"
   },
   "dependencies": {

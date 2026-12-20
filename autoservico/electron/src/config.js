@@ -1,4 +1,4 @@
-const fs = require("fs");
+﻿const fs = require("fs");
 const path = require("path");
 
 function padrao() {
@@ -24,7 +24,12 @@ function padrao() {
     tela: 2,
     telaCheia: true,
     pasta: __dirname,
+    pastaDados: __dirname,
   };
+}
+
+function pastaDadosDe(cfg) {
+  return (cfg && (cfg.pastaDados || cfg.pasta)) || __dirname;
 }
 
 function parseIni(texto) {
@@ -48,10 +53,11 @@ function ler(mapa, secao, chave, padraoValor) {
   return v == null || v === "" ? padraoValor : v;
 }
 
-function carregar(pasta) {
+function carregar(pasta, pastaDados) {
   const cfg = padrao();
   cfg.pasta = pasta;
-  const arquivo = path.join(pasta, "autosservico.ini");
+  cfg.pastaDados = pastaDados || pasta;
+  const arquivo = path.join(cfg.pastaDados, "autosservico.ini");
   if (!fs.existsSync(arquivo)) return cfg;
   const mapa = parseIni(fs.readFileSync(arquivo, "utf8"));
   cfg.porta = Number(ler(mapa, "Servidor", "Porta", cfg.porta)) || cfg.porta;
@@ -83,7 +89,7 @@ function modoLoja(cfg) {
 }
 
 function caminhoBanco(cfg) {
-  return path.join(cfg.pasta, "dados", "pdv2030.db");
+  return path.join(pastaDadosDe(cfg), "dados", "pdv2030.db");
 }
 
 function caminhoRenderer(cfg) {
@@ -91,7 +97,7 @@ function caminhoRenderer(cfg) {
 }
 
 function salvarLocais(cfg) {
-  const arquivo = path.join(cfg.pasta, "autosservico.ini");
+  const arquivo = path.join(pastaDadosDe(cfg), "autosservico.ini");
   let senha = cfg.senha || "";
   if (fs.existsSync(arquivo)) {
     const mapa = parseIni(fs.readFileSync(arquivo, "utf8"));
@@ -133,4 +139,4 @@ function salvarLocais(cfg) {
   fs.writeFileSync(arquivo, linhas.join("\n"), "utf8");
 }
 
-module.exports = { carregar, modoLoja, caminhoBanco, caminhoRenderer, salvarLocais };
+module.exports = { carregar, modoLoja, caminhoBanco, caminhoRenderer, salvarLocais, pastaDadosDe };

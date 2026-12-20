@@ -1,4 +1,4 @@
-# Autosserviço Jurunense
+﻿# Autosserviço Jurunense
 
 Módulo de totem, no mesmo desenho do SmartPOS: o caixa fica no equipamento (SQLite + tela) e a API
 Delphi da loja é a ponte para o WinThor, a SEFAZ e o Payment Hub.
@@ -26,7 +26,19 @@ bloqueia com venda aberta.
 O cliente bipa o código de barras. Não há simulador de equipamentos. Cartão só entra quando a
 maquininha do totem estiver ligada; até lá o pagamento real é o Pix do Hub.
 
-## Como rodar
+## Instalar em um computador novo
+
+O caminho fácil é o instalador. Ele leva o totem, o servidor da loja e as bibliotecas. No PC novo
+não precisa de Node.js nem de Delphi.
+
+1. Neste PC de desenvolvimento: `powershell -ExecutionPolicy Bypass -File autoservico\instalador\Gerar-Instalador.ps1`
+2. Copie `autoservico\instalador\saida\Totem-Jurunense` para o computador novo.
+3. Dê dois cliques em `INSTALAR.bat` e siga o assistente.
+4. No totem, leia o QR do painel `/setup` e entre com o operador.
+
+O passo a passo completo está em `docs/INSTALACAO.md`. A pasta `saida` não entra no git.
+
+## Como rodar no desenvolvimento
 
 Precisa do Node.js 22, do npm e da API `PDV2030Api` no ar.
 

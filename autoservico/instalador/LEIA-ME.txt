@@ -1,0 +1,15 @@
+﻿Totem de autosservico Jurunense
+================================
+
+Para instalar em um computador novo:
+
+1. Copie esta pasta inteira para o computador (pendrive ou rede).
+2. Dê dois cliques em INSTALAR.bat.
+3. Siga as telas do assistente. Ele pergunta o serial do totem, o monitor e se o servidor da loja fica neste PC.
+4. No fim, abra o totem, leia o QR do caixa e entre com a matricula do operador.
+
+Nao e preciso instalar Node.js, Delphi nem o WinThor neste computador.
+
+O painel da loja fica em http://IP-DESTE-PC:9000/setup quando o servidor e instalado aqui.
+
+O arquivo autosservico.ini, o banco SQLite e as senhas ficam so na pasta instalada. Nao copie esses arquivos para outro lugar sem necessidade.

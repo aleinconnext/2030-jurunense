@@ -1,9 +1,11 @@
-# Passo a passo de desenvolvimento do módulo de autosserviço
+﻿# Passo a passo de desenvolvimento do módulo de autosserviço
 
 Cada etapa abaixo entrega código, teste e tela conferida. Escrita no Firebird/Oracle e execução do
 `PDV2030.exe` continuam dependendo de autorização. A API Delphi (`PDV2030Api`) entra no modo loja.
 
 ## Etapa 1 — Executável e tela do totem
+
+Instalação em computador novo: `docs/INSTALACAO.md` (`INSTALAR.bat`). O roteiro abaixo é o do desenvolvimento.
 
 1. Instalar Node.js no PC do totem.
 2. `cd autoservico\electron`, `npm install`, `npm run rebuild` e `npm start`.

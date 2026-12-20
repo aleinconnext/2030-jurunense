@@ -1,4 +1,4 @@
-# Delphi
+﻿# Delphi
 __history/
 __recovery/
 *.dcu
@@ -38,6 +38,9 @@ autoservico/electron/node_modules/
 autoservico/electron/autosservico.ini
 autoservico/electron/dados/*.db
 autoservico/electron/dados/*.db-*
+autoservico/instalador/payload/
+autoservico/instalador/saida/
+autoservico/dist/
 
 # Referência local do 2030 (árvore grande); não versionar. Os demais docs/*.md entram no git.
 /docs/Rotina2030_v36-main/

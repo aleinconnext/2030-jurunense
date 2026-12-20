@@ -1,11 +1,17 @@
-const fs = require("fs");
+﻿const fs = require("fs");
 const path = require("path");
 const { app, BrowserWindow, screen } = require("electron");
 const { carregar, modoLoja, caminhoBanco } = require("./src/config");
 const { Totem } = require("./src/totem");
 const { criarServidor, ouvir } = require("./src/servidor");
 
-const pasta = __dirname;
+const pastaPrograma = __dirname;
+
+function pastaDados() {
+  if (app.isPackaged) return path.dirname(process.execPath);
+  return pastaPrograma;
+}
+
 let janela = null;
 let totem = null;
 let servidor = null;
@@ -14,7 +20,7 @@ let timerSync = null;
 function copiarBancoAntigo(cfg) {
   const destino = caminhoBanco(cfg);
   if (fs.existsSync(destino)) return;
-  const antigo = path.join(pasta, "..", "dados", "pdv2030.db");
+  const antigo = path.join(pastaPrograma, "..", "dados", "pdv2030.db");
   if (fs.existsSync(antigo)) {
     fs.mkdirSync(path.dirname(destino), { recursive: true });
     fs.copyFileSync(antigo, destino);
@@ -62,7 +68,9 @@ async function abrirJanela(cfg, url) {
 }
 
 async function iniciar() {
-  const cfg = carregar(pasta);
+  const dados = pastaDados();
+  fs.mkdirSync(path.join(dados, "dados"), { recursive: true });
+  const cfg = carregar(pastaPrograma, dados);
   copiarBancoAntigo(cfg);
   totem = new Totem(cfg);
   const { app: http } = criarServidor(totem);
