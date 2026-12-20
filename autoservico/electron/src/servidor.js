@@ -85,6 +85,9 @@ function criarServidor(totem) {
 function ouvir(app, porta) {
   return new Promise((resolve, reject) => {
     const srv = app.listen(porta, "127.0.0.1", () => resolve(srv));
+    srv.requestTimeout = 0;
+    srv.headersTimeout = 0;
+    srv.timeout = 0;
     srv.on("error", reject);
   });
 }

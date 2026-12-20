@@ -131,15 +131,18 @@ main { position: relative; z-index: 2; flex: 1; display: flex; flex-direction: c
 .dialogo {
   position: absolute; inset: 0; background: rgba(19,29,82,.85); display: grid; place-items: center; z-index: 20; padding: 24px;
 }
-.dialogo .caixa { width: min(640px, 100%); background: #fff; color: var(--azul-profundo); border-radius: 24px; padding: 32px; text-align: center; }
+.dialogo .caixa { width: min(640px, 100%); max-height: calc(100% - 24px); overflow: auto; background: #fff; color: var(--azul-profundo); border-radius: 24px; padding: 32px; text-align: center; }
 .dialogo h2 { font-size: 32px; }
 .dialogo p { margin-top: 12px; font-size: 22px; color: #475067; white-space: pre-line; }
-.dialogo .coluna { display: grid; gap: 12px; margin-top: 24px; }
+.dialogo .coluna { display: grid; gap: 12px; margin-top: 24px; position: sticky; bottom: 0; background: #fff; padding-top: 8px; }
 .dialogo .btn { width: 100%; min-height: 64px; background: var(--azul-eletrico); color: #fff; font-size: 24px; }
 .dialogo .btn-sec { width: 100%; color: var(--azul-profundo); border-color: #c9cde0; }
 .problema { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; text-align: center; }
 .problema h1 { font-size: 42px; }
-.caixa-menu { flex: 1; display: flex; flex-direction: column; gap: 16px; max-width: 720px; margin: 0 auto; width: 100%; overflow: auto; }
+.caixa-menu { flex: 1; display: flex; flex-direction: column; gap: 16px; max-width: 720px; margin: 0 auto; width: 100%; overflow: auto; min-height: 0; }
+.caixa-menu.carga-tela { overflow: hidden; }
+.caixa-menu.carga-tela .grupos-carga { flex: 1; min-height: 0; overflow: auto; }
+.acoes-carga { display: grid; gap: 12px; flex: 0 0 auto; }
 .caixa-menu h1 { font-size: 42px; text-align: center; }
 .caixa-menu p { font-size: 22px; text-align: center; opacity: .9; }
 .caixa-menu label { font-size: 20px; }

@@ -31,7 +31,7 @@ Pronto quando `npm test` passa nos casos de produto e estoque.
 8. Parâmetros do WinThor (`CANCELARITEM`, `CANCELARVENDA`, `CONSUMIDORFINAL`, `CODVENDEDOR`,
    `SOLICITACPFCNPJECF`, Hub) chegam na carga. O menu **Caixa** consulta esses valores e grava no
    `.ini` só o que é do totem (ocioso, Pix, gaiola).
-9. Login do caixa (atendente), carga do dia e carga seletiva (clientes, produtos, preços, empregados, planos/formas, fiscal ou completa), cancelar item/venda e logout com senha. Se o dia não tiver pendência, o totem pergunta e abre a escolha dos grupos, como o POS Android.
+9. Login do caixa (atendente), carga do dia e carga seletiva (clientes, produtos, preços, empregados, planos/formas, fiscal ou completa), cancelar item/venda e logout com senha. Se o dia não tiver pendência, o totem pergunta e abre a escolha dos grupos, como o POS Android. **Escolher grupos** abre a lista com **Atualizar** visível. Na produção a API fica com `[Carga] LimiteRegistros=0`. No teste local deste PC use `LimiteRegistros=100`.
 
 Pronto quando o QR do Hub aparece e a compra só fecha depois de `aprovado`. Sem credencial na 535 a API
 devolve a mensagem da rotina.

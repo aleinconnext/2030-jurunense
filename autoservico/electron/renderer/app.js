@@ -359,9 +359,9 @@ function telaCaixa() {
   }
   if (vista === "carga") {
     const g = estado.caixa.grupos || gruposPadrao();
-    return `<main class="caixa-menu">
+    return `<main class="caixa-menu carga-tela">
       <h1>Carga de dados</h1>
-      <p>Escolha os grupos, como no POS. Cliente entra desde a última carga; produto e preço recarregam o cadastro marcado.</p>
+      <p>Marque o que atualizar e toque em Atualizar. Cliente entra desde a última carga; produto e preço recarregam o cadastro marcado.</p>
       ${estado.caixa.erro ? `<p class="aviso">${estado.caixa.erro}</p>` : ""}
       <div class="grupos-carga">
         ${linhaCarga("cliente", "Clientes", g.cliente)}
@@ -372,8 +372,10 @@ function telaCaixa() {
         ${linhaCarga("fiscal", "Fiscal (tributação, setor, CFO)", g.fiscal)}
         ${linhaCarga("completa", "Carga completa", g.completa)}
       </div>
-      <button class="btn" id="cx-carga-atualizar">Atualizar</button>
-      <button class="btn-sec" id="cx-menu">Voltar ao menu</button>
+      <div class="acoes-carga">
+        <button class="btn" id="cx-carga-atualizar">Atualizar</button>
+        <button class="btn-sec" id="cx-menu">Voltar ao menu</button>
+      </div>
     </main>`;
   }
   if (vista === "logout") {
@@ -721,14 +723,33 @@ function marcarGrupo(nome, marcado) {
   desenhar();
 }
 
+function nomeTabela(nome) {
+  return (
+    {
+      CLIENTE: "Clientes",
+      PRODUTO: "Produtos",
+      TABPR: "Preços",
+      ESTOQUE: "Estoque",
+      EMBALAGEM: "Embalagens",
+      PCTABTRIB: "Tributação por UF",
+      EMPREGADO: "Empregados",
+      PLANOPAGTO: "Planos de pagamento",
+      COBRANCA: "Formas de pagamento",
+      TRIBUTACAO: "Tributação",
+    }[nome] || nome
+  );
+}
+
 function resumoCarga(r) {
   const linhas = (r && r.linhas) || {};
   const nomes = Object.keys(linhas);
-  if (!nomes.length) return "Nenhuma tabela pendente.";
+  if (!nomes.length) return "Carga concluída. Nenhuma tabela pendente.";
   const total = nomes.reduce((s, n) => s + Number(linhas[n] || 0), 0);
-  const detalhe = nomes.map((n) => `${n}: ${linhas[n]}`).join("\n");
-  if (!total) return `${detalhe}\nNenhum registro novo desde a última carga.`;
-  return detalhe;
+  const detalhe = nomes.map((n) => `${nomeTabela(n)}: ${linhas[n]}`).join("\n");
+  const limite = Number((r && r.limiteRegistros) || 0);
+  const avisoLimite = limite > 0 ? `\nAtenção: a API limitou esta carga a ${limite} registros por tabela.` : "";
+  if (!total) return `Carga concluída.\n${detalhe}\nNenhum registro novo desde a última carga.${avisoLimite}`;
+  return `Carga concluída.\n${detalhe}${avisoLimite}`;
 }
 
 function oferecerGrupos(texto) {
@@ -756,7 +777,12 @@ async function fazerCarga(completa, grupos) {
     }
     oferecerGrupos(`${resumoCarga(r)}\n\nPara atualizar só alguns cadastros, escolha os grupos.`);
   } catch (e) {
-    estado.caixa.erro = e.message;
+    estado.dialogo = {
+      titulo: "Carga de dados",
+      texto: e.message || "A carga não foi concluída.",
+      botoes: `<button class="btn" id="dlg-grupos">Escolher grupos</button><button class="btn-sec" id="dlg-fechar">Fechar</button>`,
+    };
+    estado.caixa.erro = e.message || "A carga não foi concluída.";
     desenhar();
   }
 }

@@ -1080,6 +1080,7 @@ class Totem {
     return {
       linhas,
       pendente: !!plano.pendente,
+      limiteRegistros: Number(plano.limiteRegistros || 0),
       cargaOk: this.cargaOk,
       pixHabilitado: ctx.caixa && ctx.caixa.pixHabilitado,
     };
