@@ -42,6 +42,9 @@ async function carregar() {
   estado.dados = await api("GET", "/totem/estado");
   estado.compra = estado.dados.compra;
   desenhar();
+  if (estado.dados.modo === "loja" && !estado.dados.cargaOk) {
+    setTimeout(() => carregar().catch(() => {}), 2000);
+  }
 }
 
 function cabecalho() {

@@ -5,8 +5,8 @@ Cada etapa abaixo entrega código, teste e tela conferida. Escrita no Firebird/O
 
 ## Etapa 1 — Executável e tela do totem
 
-1. Instalar Rust (`rustup`) e o WebView2 no PC do totem.
-2. `cd autoservico` e `cargo run`.
+1. Instalar Node.js no PC do totem.
+2. `cd autoservico\electron`, `npm install`, `npm run rebuild` e `npm start`.
 3. A janela abre em tela cheia na tela 2 (vertical). `Tela` e `TelaCheia` ficam no `.ini`.
 4. Conferir início, escanear, pagar, cupom e gaiola com o simulador.
 
@@ -18,7 +18,7 @@ Pronto quando o fluxo da demonstração fecha sem a API.
 2. Recusar produto inexistente, venda proibida, combustível/lubrificante e estoque insuficiente.
 3. Somar quantidade no mesmo item; estoque baixa ao finalizar.
 
-Pronto quando `cargo test` passa nos casos de produto e estoque.
+Pronto quando `npm test` passa nos casos de produto e estoque.
 
 ## Etapa 3 — Payment Hub
 
@@ -34,7 +34,7 @@ devolve a mensagem da rotina.
 
 ## Etapa 4 — Cartão
 
-No protótipo a maquininha é um passo da tela. No hosting, débito e crédito aprovam no simulador.
+No protótipo a maquininha é um passo da tela. No Electron, débito e crédito aprovam no simulador.
 A integração com o pinpad do totem (Getnet ou o TEF da loja) entra depois, gravando NSU/autorização
 no mesmo JSON da venda.
 

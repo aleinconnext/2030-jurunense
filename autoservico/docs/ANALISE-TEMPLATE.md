@@ -36,12 +36,14 @@ O autosserviço reusa essa ponte. Diferenças:
 | Login, sangria, venda assistida | Fora da tela do cliente |
 | Cartão Getnet no Android | Maquininha do totem (simulada até o pinpad) |
 | Sem gaiola | Retirada na gaiola com cupom de uso único |
-| App Kotlin | Executável Rust em tela cheia, SQLite pdv2030.db |
+| App Kotlin | Executável Electron em tela cheia, SQLite pdv2030.db |
 
-## O que o hosting em Rust cobre
+## O que o Electron cobre
 
 - Serve a UI (vertical por padrão; `?layout=horizontal` para o outro template).
 - Banco SQLite do totem, no mesmo papel do SQLite do POS.
 - Catálogo de demonstração para desenvolver sem a API.
 - Modo loja: registro, carga, contexto, Hub e fila, iguais ao POS.
 - Payment Hub pelo servidor (o totem não guarda senha do Hub).
+- Janela em tela cheia na tela configurada (padrão: tela 2, vertical).
+

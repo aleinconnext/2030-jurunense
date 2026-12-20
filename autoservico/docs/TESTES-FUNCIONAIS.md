@@ -6,8 +6,8 @@ Homologação: `Modo=loja`, API no ar, Oracle BDTESTE, só com autorização.
 ## Automáticos
 
 ```bat
-cd autoservico
-cargo test
+cd autoservico\electron
+npm test
 ```
 
 Cobrem: arredondamento, CPF, chave NFC-e, cupom da gaiola, venda Pix demo, cartão, produto inexistente
@@ -17,7 +17,7 @@ e cupom de uso único.
 
 | # | Ação | Resultado esperado |
 |---|---|---|
-| 1 | `cargo run` (executável em tela cheia na tela 2) | Tela “Compre rápido, sem fila.” Logo Jurunense, Letra maior, Chamar atendente. Vertical. |
+| 1 | `npm start` (Electron em tela cheia na tela 2) | Tela “Compre rápido, sem fila.” Logo Jurunense, Letra maior, Chamar atendente. Vertical. |
 | 2 | Toque para começar | Etapas Escanear → Pagar → Cupom → Retirar. Carrinho vazio. Finalizar desabilitado. |
 | 3 | Simulador → Passar um produto qualquer | Item no carrinho, “Item adicionado”, total maior que zero. |
 | 4 | Bipar EAN `789100010100` | “Água de coco Bom Dia 500 ml” entra (ou soma quantidade). |
