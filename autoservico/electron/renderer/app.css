@@ -138,3 +138,23 @@ main { position: relative; z-index: 2; flex: 1; display: flex; flex-direction: c
 .problema { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; text-align: center; }
 .problema h1 { font-size: 42px; }
 .grande { font-size: 120% !important; }
+.caixa-menu { flex: 1; display: flex; flex-direction: column; gap: 16px; max-width: 720px; margin: 0 auto; width: 100%; }
+.caixa-menu h1 { font-size: 42px; text-align: center; }
+.caixa-menu p { font-size: 22px; text-align: center; opacity: .9; }
+.caixa-menu label { font-size: 20px; }
+.caixa-menu input {
+  min-height: 64px; border: 0; border-radius: 16px; padding: 0 20px;
+  font: inherit; font-size: 28px; color: var(--azul-profundo);
+}
+.caixa-menu .coluna { display: grid; gap: 12px; }
+.params { list-style: none; display: grid; gap: 8px; }
+.params li {
+  display: flex; justify-content: space-between; gap: 12px; background: rgba(255,255,255,.1);
+  border-radius: 12px; padding: 12px 16px; font-size: 18px;
+}
+.lista.clara { background: #fff; color: var(--azul-profundo); border-radius: 16px; padding: 8px 16px; }
+.dialogo label.esq { display: block; text-align: left; margin-top: 8px; font-weight: 700; }
+.dialogo input {
+  width: 100%; min-height: 56px; border: 2px solid #c9cde0; border-radius: 12px; padding: 0 12px;
+  font: inherit; font-size: 24px; color: var(--azul-profundo);
+}

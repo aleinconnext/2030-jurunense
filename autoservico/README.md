@@ -17,6 +17,11 @@ No modo loja o totem registra o serial, carrega o cadastro, pede login do operad
 `serial|matrícula|SENHA`), abre o caixa, cobra Pix no Hub (HTTP e WebSocket `/ws`), emite NFC-e com o
 A1 da rotina 535 e sincroniza a fila.
 
+O cliente bipa e paga. Cancelar item ou venda, carga, parâmetros e logout ficam no botão **Caixa**,
+com matrícula e senha do atendente. `CANCELARITEM` e `CANCELARVENDA` vêm do WinThor: `S` libera o
+atendente; qualquer outro valor pede o supervisor, como no 2030. Logout pede a senha do operador e
+bloqueia com venda aberta.
+
 O cliente bipa o código de barras. Não há simulador de equipamentos. Cartão só entra quando a
 maquininha do totem estiver ligada; até lá o pagamento real é o Pix do Hub.
 

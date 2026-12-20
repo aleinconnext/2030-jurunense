@@ -126,6 +126,99 @@ test("login local confere hash do POS", async () => {
   }
 });
 
+test("loja: caixa, parametros, cancelamento e logout", async () => {
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), "autosservico-caixa-"));
+  fs.mkdirSync(path.join(pasta, "renderer"), { recursive: true });
+  fs.mkdirSync(path.join(pasta, "dados"), { recursive: true });
+  const cfg = carregar(pasta);
+  cfg.pasta = pasta;
+  cfg.modo = "loja";
+  cfg.serial = "TOTEM-01";
+  const totem = new Totem(cfg);
+  totem.cargaOk = true;
+  totem.banco.db
+    .prepare("INSERT OR REPLACE INTO EMPREGADO (CODFUNC, NOME, SENHA, CODVEND, CODSUP, SITUACAO) VALUES (50, 'CAIXA', ?, 1, 1, 'A')")
+    .run(hashSenha("TOTEM-01", 50, "ABC123"));
+  totem.banco.db
+    .prepare("INSERT OR REPLACE INTO EMPREGADO (CODFUNC, NOME, SENHA, CODVEND, CODSUP, SITUACAO) VALUES (9, 'SUPER', ?, 1, 1, 'A')")
+    .run(hashSenha("TOTEM-01", 9, "SUP123"));
+  totem.banco.db
+    .prepare(
+      `INSERT INTO PRODUTO (CODPROD, DESCRICAO, ACEITAVENDAFRACAO, PROIBIDAVENDA, NBM, CODCEST, PERPIS, PERCOFINS, GRUPO)
+       VALUES (2001, 'Produto teste', 'N', 'N', '22021000', '', 1.65, 7.6, 'Mercearia')`
+    )
+    .run();
+  totem.banco.db
+    .prepare(`INSERT INTO EMBALAGEM (CODPROD, CODBARRA, UNIDADE, PVENDA, POFERTA, EXCLUIDO, QTUNIT) VALUES (2001, '789100099001', 'UN', 10, 0, 'N', 1)`)
+    .run();
+  totem.banco.db.prepare("INSERT INTO ESTOQUE (CODPROD, CODFILIAL, QTESTGER) VALUES (2001, ?, 20)").run(cfg.codFilial);
+  totem.banco.db.prepare("INSERT INTO TABPR (CODPROD, NUMREGIAO, CODST) VALUES (2001, ?, 5)").run(cfg.numRegiao);
+  const { app } = criarServidor(totem);
+  const srv = await ouvir(app, 0);
+  const porta = srv.address().port;
+  const chamar = async (metodo, caminho, corpo) => {
+    const r = await fetch(`http://127.0.0.1:${porta}${caminho}`, {
+      method: metodo,
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: corpo ? JSON.stringify(corpo) : undefined,
+    });
+    const texto = await r.text();
+    return { status: r.status, json: texto ? JSON.parse(texto) : {} };
+  };
+  try {
+    const login = await chamar("POST", "/totem/login", { matricula: 50, senha: "abc123" });
+    assert.equal(login.status, 200, JSON.stringify(login.json));
+    const params = await chamar("GET", "/totem/parametros");
+    assert.equal(params.status, 200);
+    assert.equal(params.json.cancelarItem, "S");
+    const semCaixa = await chamar("PUT", "/totem/parametros", { ociosoSegundos: 45 });
+    assert.equal(semCaixa.status, 403);
+    const caixaRuim = await chamar("POST", "/totem/caixa/login", { matricula: 50, senha: "errada" });
+    assert.equal(caixaRuim.status, 422);
+    const caixa = await chamar("POST", "/totem/caixa/login", { matricula: 50, senha: "abc123" });
+    assert.equal(caixa.status, 200, JSON.stringify(caixa.json));
+    const gravou = await chamar("PUT", "/totem/parametros", { ociosoSegundos: 45, avisoSegundos: 10, pixTimeoutSegundos: 90, gaiola: 1 });
+    assert.equal(gravou.status, 200, JSON.stringify(gravou.json));
+    assert.equal(gravou.json.ociosoSegundos, 45);
+    await chamar("POST", "/compra/iniciar", {});
+    const item = await chamar("POST", "/compra/item", { codigo: "789100099001", qtd: 1 });
+    assert.equal(item.status, 200, JSON.stringify(item.json));
+    const logoutCedo = await chamar("POST", "/sessao/logout", { senha: "abc123" });
+    assert.equal(logoutCedo.status, 409);
+    await chamar("POST", "/totem/caixa/sair", {});
+    const clienteCancela = await chamar("DELETE", "/compra/item/2001", {});
+    assert.equal(clienteCancela.status, 403);
+    await chamar("POST", "/totem/caixa/login", { matricula: 50, senha: "abc123" });
+    totem.banco.garantirColunaParametro("CANCELARITEM");
+    totem.banco.definirParametro("CANCELARITEM", "N");
+    totem.banco.garantirColunaParametro("CANCELARVENDA");
+    totem.banco.definirParametro("CANCELARVENDA", "N");
+    const semSup = await chamar("DELETE", "/compra/item/2001", {});
+    assert.equal(semSup.status, 403);
+    const senhaRuim = await chamar("DELETE", "/compra/item/2001", { supervisor: { matricula: 9, senha: "errada" } });
+    assert.equal(senhaRuim.status, 403);
+    assert.equal(senhaRuim.json.erro, "Usuário/Senha não Autorizado");
+    const comSup = await chamar("DELETE", "/compra/item/2001", { supervisor: { matricula: 9, senha: "sup123" } });
+    assert.equal(comSup.status, 200, JSON.stringify(comSup.json));
+    await chamar("POST", "/compra/item", { codigo: "789100099001", qtd: 1 });
+    const vendaSemSup = await chamar("DELETE", "/compra/atual", {});
+    assert.equal(vendaSemSup.status, 403);
+    const venda = await chamar("DELETE", "/compra/atual", { supervisor: { matricula: 9, senha: "sup123" } });
+    assert.equal(venda.status, 200, JSON.stringify(venda.json));
+    const carga = await chamar("POST", "/totem/carga", { completa: false });
+    assert.equal(carga.status, 422);
+    const logoutRuim = await chamar("POST", "/sessao/logout", { senha: "errada" });
+    assert.equal(logoutRuim.status, 422);
+    const logout = await chamar("POST", "/sessao/logout", { senha: "abc123" });
+    assert.equal(logout.status, 200, JSON.stringify(logout.json));
+    const estado = await chamar("GET", "/totem/estado");
+    assert.equal(estado.json.logado, false);
+  } finally {
+    srv.close();
+    totem.banco.close();
+  }
+});
+
 test("cartao aprovado fecha compra", async () => {
   const { chamar, srv, totem } = await subir();
   try {

@@ -28,11 +28,16 @@ function criarServidor(totem) {
   });
   app.get("/totem/estado", rota(() => totem.jsonEstado()));
   app.post("/totem/preparar", rota(() => totem.prepararLoja()));
-  app.post("/totem/carga", rota(() => totem.executarCarga(true)));
+  app.post("/totem/carga", rota((req) => totem.cargaManual(req.body.completa !== false)));
   app.post("/totem/sync", rota(() => totem.sincronizar()));
   app.post("/totem/login", rota((req) => totem.login(req.body.matricula, req.body.senha || "")));
   app.post("/sessao/login", rota((req) => totem.login(req.body.matricula, req.body.senha || "")));
+  app.post("/sessao/logout", rota((req) => totem.logout(req.body.senha || "")));
   app.get("/sessao", rota(() => totem.sessao()));
+  app.get("/totem/parametros", rota(() => totem.parametrosPublicos()));
+  app.put("/totem/parametros", rota((req) => totem.gravarParametrosLocais(req.body || {})));
+  app.post("/totem/caixa/login", rota((req) => totem.loginCaixa(req.body.matricula, req.body.senha || "")));
+  app.post("/totem/caixa/sair", rota(() => totem.sairCaixa()));
   app.get("/totem/produto-qualquer", rota(() => totem.produtoQualquer()));
   app.post("/totem/atendente", rota(() => {
     totem.chamados += 1;
@@ -40,10 +45,10 @@ function criarServidor(totem) {
   }));
   app.post("/compra/iniciar", rota(() => totem.iniciar()));
   app.get("/compra/atual", rota(() => totem.compraJson()));
-  app.delete("/compra/atual", rota(() => totem.cancelar()));
+  app.delete("/compra/atual", rota((req) => totem.cancelar(req.body || {})));
   app.post("/compra/item", rota((req) => totem.adicionar(req.body.codigo, Number(req.body.qtd == null ? 1 : req.body.qtd))));
-  app.put("/compra/item/:codigo", rota((req) => totem.alterarQtd(req.params.codigo, Number(req.body.delta || 0))));
-  app.delete("/compra/item/:codigo", rota((req) => totem.remover(req.params.codigo)));
+  app.put("/compra/item/:codigo", rota((req) => totem.alterarQtd(req.params.codigo, Number(req.body.delta || 0), req.body || {})));
+  app.delete("/compra/item/:codigo", rota((req) => totem.remover(req.params.codigo, req.body || {})));
   app.put("/compra/cpf", rota((req) => totem.cpf(req.body.cpf || "")));
   app.post("/compra/pix", rota((req) => totem.iniciarPix(req.body.forma || "pix")));
   app.get("/compra/pix", rota(() => totem.statusPix()));

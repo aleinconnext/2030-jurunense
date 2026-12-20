@@ -28,6 +28,10 @@ Pronto quando `npm test` passa nos casos de produto e estoque.
 6. Pix e carteira digital chamam `POST /pix/cobrancas`; a API acompanha o Hub e avisa no WebSocket `/ws`.
    O totem também consulta `GET /pix/cobrancas/{id}` se o canal cair.
 7. NSU e transação entram no pagamento, como no POS (`NUMTRANSPAGDIGITAL` / `NSUPAGDIGITAL`).
+8. Parâmetros do WinThor (`CANCELARITEM`, `CANCELARVENDA`, `CONSUMIDORFINAL`, `CODVENDEDOR`,
+   `SOLICITACPFCNPJECF`, Hub) chegam na carga. O menu **Caixa** consulta esses valores e grava no
+   `.ini` só o que é do totem (ocioso, Pix, gaiola).
+9. Login do caixa (atendente), carga do dia/completa, cancelar item/venda e logout com senha.
 
 Pronto quando o QR do Hub aparece e a compra só fecha depois de `aprovado`. Sem credencial na 535 a API
 devolve a mensagem da rotina.

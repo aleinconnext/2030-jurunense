@@ -90,4 +90,47 @@ function caminhoRenderer(cfg) {
   return path.join(cfg.pasta, "renderer");
 }
 
-module.exports = { carregar, modoLoja, caminhoBanco, caminhoRenderer };
+function salvarLocais(cfg) {
+  const arquivo = path.join(cfg.pasta, "autosservico.ini");
+  let senha = cfg.senha || "";
+  if (fs.existsSync(arquivo)) {
+    const mapa = parseIni(fs.readFileSync(arquivo, "utf8"));
+    const atual = ler(mapa, "Caixa", "Senha", "");
+    if (atual) senha = atual;
+  }
+  const linhas = [
+    "; Arquivo local do totem. Não versionar.",
+    "",
+    "[Servidor]",
+    `Porta=${cfg.porta}`,
+    `Modo=${cfg.modo}`,
+    "",
+    "[Api]",
+    `Url=${cfg.urlApi}`,
+    `Serial=${cfg.serial}`,
+    `ChaveRegistro=${cfg.chaveRegistro || ""}`,
+    `Conexao=${cfg.conexao || ""}`,
+    "",
+    "[Caixa]",
+    `NumCx=${cfg.numCx}`,
+    `NumCxFiscal=${cfg.numCxFiscal}`,
+    `CodFilial=${cfg.codFilial}`,
+    `NumRegiao=${cfg.numRegiao}`,
+    `CodFunc=${cfg.codFunc}`,
+    `Senha=${senha}`,
+    `Gaiola=${cfg.gaiola}`,
+    `FilialNome=${cfg.filialNome}`,
+    `LojaNome=${cfg.lojaNome}`,
+    "",
+    "[Totem]",
+    `OciosoSegundos=${cfg.ociosoSegundos}`,
+    `AvisoSegundos=${cfg.avisoSegundos}`,
+    `PixTimeoutSegundos=${cfg.pixTimeoutSegundos}`,
+    `Tela=${cfg.tela}`,
+    `TelaCheia=${cfg.telaCheia ? "S" : "N"}`,
+    "",
+  ];
+  fs.writeFileSync(arquivo, linhas.join("\n"), "utf8");
+}
+
+module.exports = { carregar, modoLoja, caminhoBanco, caminhoRenderer, salvarLocais };

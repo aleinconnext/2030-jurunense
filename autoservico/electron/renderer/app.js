@@ -15,6 +15,8 @@ const estado = {
   poll: null,
   parcelas: 1,
   login: { matricula: "", senha: "", erro: "" },
+  caixa: { matricula: "", senha: "", erro: "", vista: "login" },
+  supervisor: { matricula: "", senha: "", erro: "", acao: null },
 };
 
 async function api(metodo, caminho, corpo) {
@@ -45,9 +47,10 @@ async function carregar() {
   const antes = estado.dados;
   estado.dados = await api("GET", "/totem/estado");
   estado.compra = estado.dados.compra;
-  if (precisaLogin() && estado.tela !== "login") estado.tela = "login";
+  if (precisaLogin() && estado.tela !== "login" && estado.tela !== "caixa") estado.tela = "login";
   if (estado.dados.modo === "loja" && !estado.dados.cargaOk) estado.tela = "login";
   if (estado.dados.logado && estado.tela === "login") estado.tela = "inicio";
+  if (!estado.dados.logado && (estado.tela === "caixa")) estado.tela = "login";
   const digitando = estado.tela === "login" && antes && antes.cargaOk && estado.dados.cargaOk && !estado.dados.logado;
   if (!digitando) desenhar();
   if (estado.dados.modo === "loja" && (!estado.dados.cargaOk || !estado.dados.logado)) {
@@ -64,6 +67,7 @@ function cabecalho() {
     </div>
     <div class="acoes">
       <button class="btn letra" id="letra">${estado.letraMaior ? "Letra normal" : "Letra maior"}</button>
+      ${d.logado ? `<button class="btn-sec letra" id="caixa">Caixa</button>` : ""}
       <button class="btn-sec letra" id="atendente">Chamar atendente</button>
     </div>
   </header>`;
@@ -134,23 +138,28 @@ function telaScan() {
           !itens.length
             ? `<li class="vazio">Seu carrinho está vazio.<br/>Passe os produtos no leitor.</li>`
             : itens
-                .map(
-                  (i) => `<li>
-                    <div class="item-topo"><span>${i.descricao}</span><button data-rem="${i.codigo}" aria-label="Remover ${i.descricao}">✕</button></div>
+                .map((i) => {
+                  const loja = estado.dados && estado.dados.modo === "loja";
+                  return `<li>
+                    <div class="item-topo"><span>${i.descricao}</span>${loja ? "" : `<button data-rem="${i.codigo}" aria-label="Remover ${i.descricao}">✕</button>`}</div>
                     <div class="qtd"><div>
-                      <button data-menos="${i.codigo}" aria-label="Menos um ${i.descricao}">−</button>
+                      ${loja ? "" : `<button data-menos="${i.codigo}" aria-label="Menos um ${i.descricao}">−</button>`}
                       <span>${i.qtd}</span>
                       <button data-mais="${i.codigo}" aria-label="Mais um ${i.descricao}">+</button>
                     </div><b>${dinheiro(i.total)}</b></div>
-                  </li>`
-                )
+                  </li>`;
+                })
                 .join("")
         }
       </ul>
       <div class="total"><span>Total</span><b>${dinheiro(total)}</b></div>
       <div class="acoes-carrinho">
         <button class="btn btn-azul" id="finalizar" ${itens.length ? "" : "disabled"}>Finalizar compra</button>
-        <button class="btn-sec" id="cancelar" style="color:#131d52;border-color:#c9cde0">Cancelar compra</button>
+        ${
+          estado.dados && estado.dados.modo === "loja"
+            ? `<button class="btn-sec" id="cancelar" style="color:#131d52;border-color:#c9cde0">Chamar atendente para cancelar</button>`
+            : `<button class="btn-sec" id="cancelar" style="color:#131d52;border-color:#c9cde0">Cancelar compra</button>`
+        }
       </div>
     </aside>
   </main>`;
@@ -164,11 +173,11 @@ function telaPagar() {
     <h1>Como você quer pagar?</h1>
     <p>Total: ${dinheiro(estado.compra.total)}</p>
     <div class="cpf-nota">
-      <label for="cpf">CPF na nota (opcional)</label>
+      <label for="cpf">${estado.dados && estado.dados.cpfObrigatorio ? "CPF na nota (obrigatório)" : "CPF na nota (opcional)"}</label>
       <div class="linha-cpf">
         <input id="cpf" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" value="${cpf}" />
         <button class="btn-sec" id="gravar-cpf">Informar</button>
-        <button class="btn-sec" id="sem-cpf">Não informar</button>
+        ${estado.dados && estado.dados.cpfObrigatorio ? "" : `<button class="btn-sec" id="sem-cpf">Não informar</button>`}
       </div>
       ${estado.aviso ? `<p class="aviso">${estado.aviso}</p>` : ""}
     </div>
@@ -254,6 +263,90 @@ function telaProblema() {
   </main>`;
 }
 
+function telaCaixa() {
+  const vista = estado.caixa.vista;
+  if (!estado.dados || !estado.dados.atendente || vista === "login") {
+    return `<main class="login">
+      <h1>Login do caixa</h1>
+      <p>O cliente não cancela sozinho. Informe a matrícula e a senha do atendente.</p>
+      ${estado.caixa.erro ? `<p class="aviso">${estado.caixa.erro}</p>` : ""}
+      <label for="cx-matricula">Matrícula</label>
+      <input id="cx-matricula" inputmode="numeric" value="${estado.caixa.matricula}" />
+      <label for="cx-senha">Senha</label>
+      <input id="cx-senha" type="password" value="${estado.caixa.senha}" />
+      <button class="btn" id="cx-entrar">Entrar no caixa</button>
+      <button class="btn-sec" id="cx-voltar">Voltar ao cliente</button>
+    </main>`;
+  }
+  if (vista === "params") {
+    const p = (estado.dados && estado.dados.parametros) || {};
+    return `<main class="caixa-menu">
+      <h1>Parâmetros</h1>
+      <p>Os parâmetros do WinThor vêm da carga e ficam só para consulta. O totem pode ajustar o tempo de tela, o Pix e a gaiola.</p>
+      <ul class="params">
+        <li><span>CANCELARITEM</span><b>${p.cancelarItem}</b></li>
+        <li><span>CANCELARVENDA</span><b>${p.cancelarVenda}</b></li>
+        <li><span>CONTROLARABERTURACX</span><b>${p.controlarAberturaCx}</b></li>
+        <li><span>CONSUMIDORFINAL</span><b>${p.consumidorFinal}</b></li>
+        <li><span>CODVENDEDOR</span><b>${p.codVendedor || "operador"}</b></li>
+        <li><span>SOLICITACPFCNPJECF</span><b>${p.solicitaCpfCnpj}</b></li>
+        <li><span>UTILIZAPAYMENTHUB</span><b>${p.utilizaPaymentHub}</b></li>
+        <li><span>TIPOIMP</span><b>${p.tipoImp}</b></li>
+        <li><span>Última carga</span><b>${(estado.dados && estado.dados.ultimaCarga) || "—"}</b></li>
+      </ul>
+      <label for="p-ocioso">Ocioso (segundos)</label>
+      <input id="p-ocioso" inputmode="numeric" value="${p.ociosoSegundos || 60}" />
+      <label for="p-aviso">Aviso (segundos)</label>
+      <input id="p-aviso" inputmode="numeric" value="${p.avisoSegundos || 15}" />
+      <label for="p-pix">Tempo do Pix (segundos)</label>
+      <input id="p-pix" inputmode="numeric" value="${p.pixTimeoutSegundos || 120}" />
+      <label for="p-gaiola">Gaiola</label>
+      <input id="p-gaiola" inputmode="numeric" value="${p.gaiola || 1}" />
+      ${estado.caixa.erro ? `<p class="aviso">${estado.caixa.erro}</p>` : ""}
+      <button class="btn" id="p-salvar">Salvar parâmetros do totem</button>
+      <button class="btn-sec" id="cx-menu">Voltar ao menu</button>
+    </main>`;
+  }
+  if (vista === "item") {
+    const itens = (estado.compra && estado.compra.itens) || [];
+    return `<main class="caixa-menu">
+      <h1>Cancelar item</h1>
+      <p>${(estado.dados.parametros && estado.dados.parametros.cancelarItem) === "S" ? "O WinThor libera o cancelamento do item neste caixa." : "O WinThor pede a senha do supervisor para cancelar o item."}</p>
+      ${estado.caixa.erro ? `<p class="aviso">${estado.caixa.erro}</p>` : ""}
+      <ul class="lista clara">
+        ${itens.map((i) => `<li><div class="item-topo"><span>${i.qtd} x ${i.descricao}</span><button data-cx-rem="${i.codigo}">Cancelar</button></div></li>`).join("") || `<li class="vazio">Não há item na venda.</li>`}
+      </ul>
+      <button class="btn-sec" id="cx-menu">Voltar ao menu</button>
+    </main>`;
+  }
+  if (vista === "logout") {
+    return `<main class="login">
+      <h1>Sair do caixa</h1>
+      <p>Informe a senha do operador para fechar a sessão.</p>
+      ${estado.caixa.erro ? `<p class="aviso">${estado.caixa.erro}</p>` : ""}
+      <label for="cx-senha">Senha</label>
+      <input id="cx-senha" type="password" value="${estado.caixa.senha}" />
+      <button class="btn" id="cx-logout">Sair</button>
+      <button class="btn-sec" id="cx-menu">Voltar ao menu</button>
+    </main>`;
+  }
+  const itens = (estado.compra && estado.compra.itens) || [];
+  return `<main class="caixa-menu">
+    <h1>Menu do caixa</h1>
+    <p>Atendente: ${estado.dados.atendente.nome} (${estado.dados.atendente.matricula})</p>
+    ${estado.caixa.erro ? `<p class="aviso">${estado.caixa.erro}</p>` : ""}
+    <div class="coluna">
+      <button class="btn" id="cx-carga">Carga do dia</button>
+      <button class="btn" id="cx-carga-completa">Carga completa</button>
+      <button class="btn" id="cx-params">Parâmetros</button>
+      <button class="btn" id="cx-item" ${itens.length ? "" : "disabled"}>Cancelar item</button>
+      <button class="btn" id="cx-venda" ${itens.length ? "" : "disabled"}>Cancelar venda</button>
+      <button class="btn-sec" id="cx-sair">Sair (logout)</button>
+      <button class="btn-sec" id="cx-voltar">Voltar ao cliente</button>
+    </div>
+  </main>`;
+}
+
 function dialogoHtml() {
   if (!estado.dialogo) return "";
   const d = estado.dialogo;
@@ -276,6 +369,7 @@ function desenhar() {
   else if (estado.tela === "retirar") corpo = telaRetirar();
   else if (estado.tela === "obrigado") corpo = telaObrigado();
   else if (estado.tela === "problema") corpo = telaProblema();
+  else if (estado.tela === "caixa") corpo = telaCaixa();
   root.innerHTML = `<div class="tela"><div class="faixa-azul"></div><div class="faixa-vermelha"></div>${cabecalho()}${corpo}${dialogoHtml()}</div>`;
   ligar();
   ajustar();
@@ -288,6 +382,42 @@ function ligar() {
   });
   $("#atendente")?.addEventListener("click", chamar);
   $("#atendente2")?.addEventListener("click", chamar);
+  $("#caixa")?.addEventListener("click", abrirCaixaUi);
+  $("#cx-entrar")?.addEventListener("click", entrarCaixa);
+  $("#cx-senha")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      if (estado.caixa.vista === "logout") sairOperador();
+      else entrarCaixa();
+    }
+  });
+  $("#cx-voltar")?.addEventListener("click", voltarCliente);
+  $("#cx-menu")?.addEventListener("click", () => {
+    estado.caixa.vista = "menu";
+    estado.caixa.erro = "";
+    desenhar();
+  });
+  $("#cx-carga")?.addEventListener("click", () => fazerCarga(false));
+  $("#cx-carga-completa")?.addEventListener("click", () => fazerCarga(true));
+  $("#cx-params")?.addEventListener("click", () => {
+    estado.caixa.vista = "params";
+    estado.caixa.erro = "";
+    desenhar();
+  });
+  $("#p-salvar")?.addEventListener("click", salvarParams);
+  $("#cx-item")?.addEventListener("click", () => {
+    estado.caixa.vista = "item";
+    estado.caixa.erro = "";
+    desenhar();
+  });
+  $("#cx-venda")?.addEventListener("click", () => pedirCancelamento("venda"));
+  $("#cx-sair")?.addEventListener("click", () => {
+    estado.caixa.vista = "logout";
+    estado.caixa.senha = "";
+    estado.caixa.erro = "";
+    desenhar();
+  });
+  $("#cx-logout")?.addEventListener("click", sairOperador);
+  document.querySelectorAll("[data-cx-rem]").forEach((b) => b.addEventListener("click", () => pedirCancelamento("item", b.dataset.cxRem)));
   $("#comecar")?.addEventListener("click", async () => {
     estado.compra = await api("POST", "/compra/iniciar");
     estado.tela = "compras";
@@ -300,6 +430,7 @@ function ligar() {
     desenhar();
   });
   $("#cancelar")?.addEventListener("click", () => {
+    if (estado.dados && estado.dados.modo === "loja") return chamar();
     if (!(estado.compra.itens || []).length) return voltarInicio();
     estado.dialogo = {
       titulo: "Cancelar compra",
@@ -405,6 +536,145 @@ async function mudar(codigo, delta) {
 async function remover(codigo) {
   estado.compra = await api("DELETE", `/compra/item/${codigo}`);
   desenhar();
+}
+
+function abrirCaixaUi() {
+  estado.tela = "caixa";
+  estado.caixa = {
+    matricula: "",
+    senha: "",
+    erro: "",
+    vista: estado.dados && estado.dados.atendente ? "menu" : "login",
+  };
+  desenhar();
+}
+
+async function entrarCaixa() {
+  estado.caixa.matricula = $("#cx-matricula") ? $("#cx-matricula").value : estado.caixa.matricula;
+  estado.caixa.senha = $("#cx-senha") ? $("#cx-senha").value : estado.caixa.senha;
+  try {
+    await api("POST", "/totem/caixa/login", { matricula: Number(estado.caixa.matricula), senha: estado.caixa.senha });
+    estado.caixa = { matricula: "", senha: "", erro: "", vista: "menu" };
+    await carregar();
+    estado.tela = "caixa";
+    desenhar();
+  } catch (e) {
+    estado.caixa.erro = e.message;
+    desenhar();
+  }
+}
+
+async function voltarCliente() {
+  try {
+    await api("POST", "/totem/caixa/sair");
+  } catch (_) {}
+  estado.caixa = { matricula: "", senha: "", erro: "", vista: "login" };
+  estado.tela = estado.compra && estado.compra.aberta ? "compras" : "inicio";
+  await carregar();
+}
+
+async function fazerCarga(completa) {
+  estado.caixa.erro = completa ? "Carga completa em andamento…" : "Carga do dia em andamento…";
+  desenhar();
+  try {
+    await api("POST", "/totem/carga", { completa });
+    estado.caixa.erro = "Carga concluída.";
+    await carregar();
+    estado.tela = "caixa";
+    estado.caixa.vista = "menu";
+    desenhar();
+  } catch (e) {
+    estado.caixa.erro = e.message;
+    desenhar();
+  }
+}
+
+async function salvarParams() {
+  try {
+    await api("PUT", "/totem/parametros", {
+      ociosoSegundos: Number($("#p-ocioso").value),
+      avisoSegundos: Number($("#p-aviso").value),
+      pixTimeoutSegundos: Number($("#p-pix").value),
+      gaiola: Number($("#p-gaiola").value),
+    });
+    estado.caixa.erro = "Parâmetros do totem gravados.";
+    await carregar();
+    estado.tela = "caixa";
+    estado.caixa.vista = "params";
+    desenhar();
+  } catch (e) {
+    estado.caixa.erro = e.message;
+    desenhar();
+  }
+}
+
+function pedirCancelamento(tipo, codigo) {
+  const flag = tipo === "item" ? estado.dados.parametros.cancelarItem : estado.dados.parametros.cancelarVenda;
+  if (flag === "S") return executarCancelamento(tipo, codigo, null);
+  estado.supervisor = { matricula: "", senha: "", erro: "", acao: { tipo, codigo } };
+  estado.dialogo = {
+    titulo: tipo === "item" ? "Cancelar item" : "Cancelar venda",
+    texto: "O WinThor pede a matrícula e a senha do supervisor.",
+    botoes: `<label class="esq">Matrícula</label><input id="sup-mat" inputmode="numeric" /><label class="esq">Senha</label><input id="sup-senha" type="password" /><button class="btn" id="sup-ok">Liberar</button><button class="btn-sec" id="sup-nao">Voltar</button>`,
+  };
+  desenhar();
+  $("#sup-ok")?.addEventListener("click", () => {
+    executarCancelamento(tipo, codigo, { matricula: Number($("#sup-mat").value), senha: $("#sup-senha").value });
+  });
+  $("#sup-nao")?.addEventListener("click", () => {
+    estado.dialogo = null;
+    desenhar();
+  });
+}
+
+async function executarCancelamento(tipo, codigo, supervisor) {
+  try {
+    if (tipo === "item") {
+      estado.compra = await api("DELETE", `/compra/item/${codigo}`, supervisor ? { supervisor } : {});
+    } else {
+      estado.compra = await api("DELETE", "/compra/atual", supervisor ? { supervisor } : {});
+    }
+    estado.dialogo = null;
+    estado.caixa.erro = tipo === "item" ? "Item cancelado." : "";
+    if (tipo === "venda") {
+      estado.caixa.vista = "menu";
+      estado.tela = "inicio";
+      estado.ultimo = null;
+      await api("POST", "/totem/caixa/sair");
+    }
+    await carregar();
+    if (tipo === "item") {
+      estado.tela = "caixa";
+      estado.caixa.vista = "item";
+    }
+    desenhar();
+  } catch (e) {
+    estado.caixa.erro = e.message;
+    if (estado.dialogo) {
+      estado.dialogo.texto = e.message;
+      desenhar();
+      $("#sup-ok")?.addEventListener("click", () => {
+        executarCancelamento(tipo, codigo, { matricula: Number($("#sup-mat").value), senha: $("#sup-senha").value });
+      });
+      $("#sup-nao")?.addEventListener("click", () => {
+        estado.dialogo = null;
+        desenhar();
+      });
+    } else desenhar();
+  }
+}
+
+async function sairOperador() {
+  estado.caixa.senha = $("#cx-senha") ? $("#cx-senha").value : estado.caixa.senha;
+  try {
+    await api("POST", "/sessao/logout", { senha: estado.caixa.senha });
+    estado.caixa = { matricula: "", senha: "", erro: "", vista: "login" };
+    estado.tela = "login";
+    await carregar();
+  } catch (e) {
+    estado.caixa.erro = e.message;
+    desenhar();
+  }
 }
 
 async function escolherForma(forma, tipo) {
@@ -520,17 +790,22 @@ async function entrar() {
 
 async function voltarInicio() {
   pararPoll();
-  try {
-    await api("DELETE", "/compra/atual");
-  } catch (_) {}
-  estado.tela = "inicio";
-  estado.compra = { itens: [], total: 0 };
-  estado.ultimo = null;
+  const lojaComItens = estado.dados && estado.dados.modo === "loja" && estado.compra && (estado.compra.itens || []).length;
+  if (!lojaComItens) {
+    try {
+      await api("DELETE", "/compra/atual");
+    } catch (_) {}
+  }
+  estado.tela = lojaComItens ? "compras" : "inicio";
+  if (!lojaComItens) {
+    estado.compra = { itens: [], total: 0 };
+    estado.ultimo = null;
+    estado.cupom = null;
+    estado.problema = null;
+    estado.parcelas = 1;
+  }
   estado.aviso = "";
   estado.dialogo = null;
-  estado.cupom = null;
-  estado.problema = null;
-  estado.parcelas = 1;
   await carregar();
 }
 
@@ -546,9 +821,12 @@ function armarOcioso() {
   estado.ocioso = setTimeout(() => {
     if (estado.tela !== "compras" && estado.tela !== "pagar") return;
     let resta = Math.round(aviso / 1000);
+    const loja = estado.dados && estado.dados.modo === "loja";
     estado.dialogo = {
       titulo: "Você ainda está aí?",
-      texto: `Sua compra será cancelada em ${resta} segundos.`,
+      texto: loja
+        ? `Se ninguém tocar na tela, o atendente será chamado em ${resta} segundos.`
+        : `Sua compra será cancelada em ${resta} segundos.`,
       botoes: `<button class="btn" id="continuar">Continuar comprando</button>`,
     };
     desenhar();
@@ -561,7 +839,27 @@ function armarOcioso() {
       resta -= 1;
       if (resta <= 0) {
         clearInterval(t);
-        voltarInicio();
+        if (estado.dados && estado.dados.modo === "loja" && (estado.compra.itens || []).length) {
+          estado.dialogo = {
+            titulo: "Chame o atendente",
+            texto: "A compra ficou parada. O atendente entra no caixa para continuar ou cancelar.",
+            botoes: `<button class="btn" id="continuar">Continuar comprando</button><button class="btn-sec" id="chamar-ocioso">Chamar atendente</button>`,
+          };
+          desenhar();
+          $("#continuar")?.addEventListener("click", () => {
+            estado.dialogo = null;
+            desenhar();
+            armarOcioso();
+          });
+          $("#chamar-ocioso")?.addEventListener("click", chamar);
+        } else voltarInicio();
+      } else if (estado.dialogo) {
+        const lojaAgora = estado.dados && estado.dados.modo === "loja";
+        estado.dialogo.texto = lojaAgora
+          ? `Se ninguém tocar na tela, o atendente será chamado em ${resta} segundos.`
+          : `Sua compra será cancelada em ${resta} segundos.`;
+        const p = $(".dialogo p");
+        if (p) p.textContent = estado.dialogo.texto;
       }
     }, 1000 * fator());
   }, ocioso);
@@ -578,7 +876,7 @@ function ajustar() {
 let buffer = "";
 let ultimo = 0;
 window.addEventListener("keydown", (e) => {
-  if (estado.tela === "login") return;
+  if (estado.tela === "login" || estado.tela === "caixa" || estado.dialogo) return;
   const agora = Date.now();
   if (agora - ultimo > 100) buffer = "";
   ultimo = agora;

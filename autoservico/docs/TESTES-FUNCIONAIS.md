@@ -11,7 +11,8 @@ npm test
 ```
 
 Cobrem: arredondamento, CPF, chave NFC-e, cupom da gaiola, venda Pix de catálogo local, cartão de
-catálogo local, produto inexistente, cupom de uso único e login com o mesmo hash do POS Android.
+catálogo local, produto inexistente, cupom de uso único, login com o mesmo hash do POS Android,
+login do caixa, parâmetros locais, cancelamento com supervisor e logout com senha.
 
 ## Roteiro na tela (loja)
 
@@ -32,6 +33,10 @@ catálogo local, produto inexistente, cupom de uso único e login com o mesmo ha
 | 13 | Fila | `POST /totem/sync` reduz pendentes quando o WinThor aceita. |
 | 14 | Hub desligado na 535 | Mensagem da rotina 535; cliente escolhe outra forma. |
 | 15 | Letra maior / Chamar atendente | Fonte aumenta; “Atendente a caminho”. |
+| 16 | Cliente tenta cancelar item | Sem botão de exclusão. O pedido vai para o atendente. |
+| 17 | **Caixa** com matrícula e senha | Menu: carga, parâmetros, cancelar item/venda, logout. |
+| 18 | `CANCELARITEM`/`CANCELARVENDA` ≠ `S` | Pede matrícula e senha do supervisor. Senha errada: “Usuário/Senha não Autorizado”. |
+| 19 | Logout com venda aberta | Recusa. Sem venda, pede a senha do operador. |
 
 ## O que não entra neste roteiro
 

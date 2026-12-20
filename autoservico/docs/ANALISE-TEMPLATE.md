@@ -32,7 +32,7 @@ O autosserviço reusa essa ponte. Diferenças:
 
 | SmartPOS | Totem |
 |---|---|
-| Operador no caixa | Cliente sozinho depois do login do atendente |
+| Operador no caixa | Cliente sozinho depois do login do atendente; o caixa reabre com senha para cancelar, carga e logout |
 | Login, sangria, venda assistida | Login na abertura; sangria e VA ficam no POS |
 | Cartão Getnet no Android | Maquininha do totem ainda não ligada; Pix do Hub |
 | Sem gaiola | Retirada na gaiola com cupom de uso único |
@@ -44,5 +44,6 @@ O autosserviço reusa essa ponte. Diferenças:
 - Banco SQLite do totem, no mesmo papel do SQLite do POS.
 - Modo loja: registro, carga, login, contexto, Hub e fila, iguais ao POS.
 - Payment Hub pelo servidor (o totem não guarda senha do Hub).
+- Parâmetros do WinThor na carga; menu do caixa para carga, cancelamento e logout, no padrão dos totens de autosserviço (atendente entra com senha; supervisor quando o parâmetro pede).
 - Janela em tela cheia na tela configurada (padrão: tela 2, vertical).
 

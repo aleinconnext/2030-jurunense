@@ -28,7 +28,7 @@ FilialNome=Matriz
 LojaNome=Jurunense Homecenter
 
 [Totem]
-; Segundos sem toque no carrinho/pagamento antes do aviso de cancelamento
+; Segundos sem toque no carrinho/pagamento antes do aviso. Na loja o cliente não cancela sozinho.
 OciosoSegundos=60
 ; Segundos extras do aviso
 AvisoSegundos=15

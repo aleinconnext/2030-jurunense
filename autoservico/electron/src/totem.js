@@ -5,7 +5,7 @@ const { garantirDemo } = require("./catalogo");
 const { ApiLoja } = require("./api-loja");
 const { AvisosHub } = require("./canal-hub");
 const certificado = require("./certificado");
-const { modoLoja, caminhoBanco } = require("./config");
+const { modoLoja, caminhoBanco, salvarLocais } = require("./config");
 const { ErroTotem, regra, conflito, naoEncontrado } = require("./erro");
 const { parseCupom, codigoCupom } = require("./gaiola");
 const nfce = require("./nfce");
@@ -92,6 +92,7 @@ class Totem {
     this.cert = null;
     this.hub = new AvisosHub();
     this.operador = null;
+    this.atendente = null;
     this.preparando = false;
   }
 
@@ -106,6 +107,7 @@ class Totem {
       avisoCarga: this.avisoCarga,
       logado: !modoLoja(this.cfg) || !!this.operador,
       operador: this.operador ? { matricula: this.operador.codFunc, nome: this.operador.nome } : null,
+      atendente: this.atendente ? { matricula: this.atendente.codFunc, nome: this.atendente.nome } : null,
       hubLigado: this.hub.ligado,
       pixHabilitado: formas.some((f) => f.id === "pix" || f.id === "carteira"),
       formas,
@@ -115,7 +117,83 @@ class Totem {
       compra: this.compraJson(),
       chamados: this.chamados,
       fila: this.banco.qtdePendentes(),
+      ultimaCarga: this.banco.parametro("DATAHORAULTIMACARGA") || "",
+      cpfObrigatorio: this.cpfObrigatorio(),
+      parametros: this.parametrosPublicos(),
     };
+  }
+
+  flagParam(nome, caixaChave) {
+    const local = String(this.banco.parametro(nome) || "").trim().toUpperCase();
+    if (local) return local;
+    try {
+      const ctx = JSON.parse(this.banco.config("contexto") || "{}");
+      const v = ctx.caixa && caixaChave ? ctx.caixa[caixaChave] : "";
+      return String(v == null ? "" : v).trim().toUpperCase();
+    } catch (_) {
+      return "";
+    }
+  }
+
+  parametrosPublicos() {
+    return {
+      cancelarItem: this.flagParam("CANCELARITEM", "cancelarItem") || "S",
+      cancelarVenda: this.flagParam("CANCELARVENDA", "cancelarVenda") || "S",
+      controlarAberturaCx: this.flagParam("CONTROLARABERTURACX") || "N",
+      consumidorFinal: Number(this.banco.parametro("CONSUMIDORFINAL") || 1) || 1,
+      codVendedor: Number(this.banco.parametro("CODVENDEDOR") || 0) || 0,
+      solicitaCpfCnpj: this.flagParam("SOLICITACPFCNPJECF") || "N",
+      valorObrigCpf: Number(this.banco.parametro("VALOROBRIGDIGCPFCNPJ") || 0) || 0,
+      utilizaPaymentHub: this.flagParam("UTILIZAPAYMENTHUB") || "N",
+      tipoImp: this.flagParam("TIPOIMP") || "E",
+      senhaSangSupr: this.flagParam("SENHASANGSUPR") || "N",
+      ociosoSegundos: this.cfg.ociosoSegundos,
+      avisoSegundos: this.cfg.avisoSegundos,
+      pixTimeoutSegundos: this.cfg.pixTimeoutSegundos,
+      gaiola: this.cfg.gaiola,
+      tela: this.cfg.tela,
+      telaCheia: this.cfg.telaCheia,
+    };
+  }
+
+  senhaConfere(codFunc, senha) {
+    const op = this.banco.operador(codFunc);
+    if (!op) return false;
+    const hash = String(op.SENHA || "");
+    return !!hash && hash.toUpperCase() === hashSenha(this.cfg.serial, Number(op.CODFUNC), senha);
+  }
+
+  autorizar(supervisor, motivo) {
+    const mat = Number((supervisor && supervisor.matricula) || 0);
+    const senha = (supervisor && supervisor.senha) || "";
+    if (mat <= 0) throw new ErroTotem(403, `${motivo}: precisa da senha do supervisor.`);
+    if (!this.senhaConfere(mat, senha)) throw new ErroTotem(403, "Usuário/Senha não Autorizado");
+    return mat;
+  }
+
+  exigirAtendente() {
+    if (!modoLoja(this.cfg)) return;
+    this.exigirSessao();
+    if (!this.atendente) throw new ErroTotem(403, "Chame o atendente para esta operação.");
+  }
+
+  exigirCancelamento(tipo, corpo) {
+    if (!modoLoja(this.cfg)) return 0;
+    this.exigirAtendente();
+    const flag = tipo === "item" ? this.flagParam("CANCELARITEM", "cancelarItem") || "S" : this.flagParam("CANCELARVENDA", "cancelarVenda") || "S";
+    if (flag === "S") return this.atendente.codFunc;
+    return this.autorizar(corpo && corpo.supervisor, tipo === "item" ? "Cancelar item" : "Cancelar venda");
+  }
+
+  codCliVenda() {
+    return Number(this.banco.parametro("CONSUMIDORFINAL") || 0) || 1;
+  }
+
+  codVendVenda() {
+    const cadastro = Number(this.banco.parametro("CODVENDEDOR") || 0);
+    if (cadastro > 0) return cadastro;
+    if (this.operador && this.operador.codVend > 0) return this.operador.codVend;
+    return 1;
   }
 
   compraJson() {
@@ -164,6 +242,7 @@ class Totem {
       codSup: Number(op.CODSUP || 0),
     };
     this.cfg.codFunc = this.operador.codFunc;
+    this.atendente = null;
     this.abrirCaixa();
     return { token: "local", operador: { matricula: this.operador.codFunc, nome: this.operador.nome } };
   }
@@ -175,6 +254,65 @@ class Totem {
       caixa: { numcx: this.cfg.numCx, filial: this.cfg.codFilial },
       pixHabilitado: this.banco.formasLiberadas().some((f) => f.id === "pix" || f.id === "carteira"),
     };
+  }
+
+  logout(senha) {
+    if (!modoLoja(this.cfg)) {
+      this.operador = null;
+      this.atendente = null;
+      return { ok: true };
+    }
+    if (!this.operador) throw regra("Não há operador logado.");
+    if (this.compra.aberta && this.compra.itens.length) {
+      throw conflito("Existe uma venda iniciada. Finalize ou cancele a venda antes de sair.");
+    }
+    if (!this.senhaConfere(this.operador.codFunc, senha)) throw regra("Senha inválida.");
+    this.banco.garantirColunaParametro("DTFIM");
+    this.banco.definirParametro("DTFIM", agoraSql());
+    const id = `fechamento-${crypto.randomUUID()}`;
+    this.banco.enfileirar("fechamento", id, { codFunc: this.operador.codFunc });
+    this.operador = null;
+    this.atendente = null;
+    this.compra = compraVazia();
+    this.pixTransacao = "";
+    return { ok: true };
+  }
+
+  loginCaixa(matricula, senha) {
+    if (!modoLoja(this.cfg)) {
+      this.atendente = { codFunc: this.cfg.codFunc, nome: "CAIXA TOTEM" };
+      return { atendente: { matricula: this.atendente.codFunc, nome: this.atendente.nome } };
+    }
+    this.exigirSessao();
+    const mat = Number(matricula);
+    if (!this.senhaConfere(mat, senha)) throw regra("Senha inválida.");
+    const op = this.banco.operador(mat);
+    this.atendente = { codFunc: Number(op.CODFUNC), nome: String(op.NOME || "").trim() };
+    return { atendente: { matricula: this.atendente.codFunc, nome: this.atendente.nome } };
+  }
+
+  sairCaixa() {
+    this.atendente = null;
+    return { ok: true };
+  }
+
+  gravarParametrosLocais(corpo) {
+    this.exigirAtendente();
+    if (corpo.ociosoSegundos != null) this.cfg.ociosoSegundos = Math.max(15, Number(corpo.ociosoSegundos) || 60);
+    if (corpo.avisoSegundos != null) this.cfg.avisoSegundos = Math.max(5, Number(corpo.avisoSegundos) || 15);
+    if (corpo.pixTimeoutSegundos != null) this.cfg.pixTimeoutSegundos = Math.max(30, Number(corpo.pixTimeoutSegundos) || 120);
+    if (corpo.gaiola != null) this.cfg.gaiola = Math.max(1, Number(corpo.gaiola) || 1);
+    salvarLocais(this.cfg);
+    return this.parametrosPublicos();
+  }
+
+  async cargaManual(completa) {
+    this.exigirAtendente();
+    if (this.compra.aberta && this.compra.itens.length) {
+      throw conflito("Existe uma venda iniciada. Finalize ou cancele a venda antes da carga.");
+    }
+    if (!modoLoja(this.cfg)) return { cargaOk: true, modo: "demo" };
+    return this.executarCarga(!!completa);
   }
 
   iniciar() {
@@ -229,11 +367,13 @@ class Totem {
     return { compra: this.compraJson(), ultimo: { descricao: p.descricao, preco: p.preco } };
   }
 
-  alterarQtd(codigo, delta) {
+  alterarQtd(codigo, delta, corpo) {
     this.exigirCompra();
+    if (this.compra.pagamentos.length) throw conflito("A venda já tem pagamento. Não é possível incluir itens.");
     const idx = this.compra.itens.findIndex((i) => i.codigo === Number(codigo));
     if (idx < 0) throw naoEncontrado("Item não encontrado.");
     const nova = this.compra.itens[idx].qtd + delta;
+    if (nova < this.compra.itens[idx].qtd) this.exigirCancelamento("item", corpo || {});
     if (nova <= 0) this.compra.itens.splice(idx, 1);
     else {
       const saldo = this.compra.itens[idx].produto.saldo;
@@ -247,17 +387,20 @@ class Totem {
     return this.compraJson();
   }
 
-  remover(codigo) {
+  remover(codigo, corpo) {
     this.exigirCompra();
+    if (this.compra.pagamentos.length) throw conflito("A venda já tem pagamento. Não é possível cancelar itens.");
+    this.exigirCancelamento("item", corpo || {});
     this.compra.itens = this.compra.itens.filter((i) => i.codigo !== Number(codigo));
     return this.compraJson();
   }
 
-  cancelar() {
+  cancelar(corpo) {
     if (!this.compra.aberta) return this.compraJson();
     if (this.compra.pagamentos.some((p) => p.forma !== "dinheiro")) {
       throw conflito("A venda tem pagamento eletrônico. Estorne o pagamento antes de cancelar.");
     }
+    if (this.compra.itens.length) this.exigirCancelamento("venda", corpo || {});
     this.compra = compraVazia();
     this.pixTransacao = "";
     return this.compraJson();
@@ -278,9 +421,16 @@ class Totem {
     return { ean: p.codbarra, descricao: p.descricao, preco: p.preco };
   }
 
+  cpfObrigatorio() {
+    const p = this.parametrosPublicos();
+    if (p.solicitaCpfCnpj === "S") return true;
+    return p.valorObrigCpf > 0 && total(this.compra) >= p.valorObrigCpf;
+  }
+
   async iniciarPix(forma) {
     this.exigirCompra();
     if (!this.compra.itens.length) throw conflito("A venda não tem itens.");
+    if (this.cpfObrigatorio() && !this.compra.cpf) throw regra("Informe o CPF na nota para continuar.");
     const valor = falta(this.compra);
     if (valor <= 0) throw conflito("A venda já está paga.");
     this.pixForma = forma || "pix";
@@ -405,6 +555,7 @@ class Totem {
   async finalizar() {
     this.exigirCompra();
     if (!this.compra.itens.length) throw conflito("A venda não tem itens.");
+    if (this.cpfObrigatorio() && !this.compra.cpf) throw regra("Informe o CPF na nota para continuar.");
     if (falta(this.compra) > 0) throw conflito(`Falta pagar ${falta(this.compra).toFixed(2)}.`);
     const numero = this.banco.proxNumNota();
     const agora = new Date();
@@ -416,7 +567,7 @@ class Totem {
       this.banco.db
         .prepare(
           `INSERT INTO NFSAID (NUMNOTA, SERIE, CODFILIAL, NUMCX, DTSAIDA, CODCLI, CODVEND, CODFUNC, CODCOB, VLTOTAL, CHAVENFCE, QRCODENFCE, SITUACAONFCE, TIPOEMISSAO, PROTOCOLONFCE)
-           VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?, ?, ?, ?, ?)`
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           numero,
@@ -424,6 +575,8 @@ class Totem {
           this.cfg.codFilial,
           this.cfg.numCx,
           hoje(),
+          this.codCliVenda(),
+          this.codVendVenda(),
           this.cfg.codFunc,
           this.compra.pagamentos[0] ? this.compra.pagamentos[0].codcob : "PIX",
           total(this.compra),
@@ -599,8 +752,8 @@ class Totem {
       numNota: numero,
       dataHora: new Date().toISOString().slice(0, 19),
       horaInicio: ultima.horaInicio,
-      codCli: 1,
-      codVend: this.operador && this.operador.codVend > 0 ? this.operador.codVend : 1,
+      codCli: this.codCliVenda(),
+      codVend: this.codVendVenda(),
       codSup: this.operador && this.operador.codSup > 0 ? this.operador.codSup : 1,
       codPlPag: 1,
       codCob: ultima.pagamentos[0] ? ultima.pagamentos[0].codcob : "PIX",
@@ -630,7 +783,7 @@ class Totem {
           `SELECT * FROM TRIBUTACAO WHERE CODTRIBUT IN (SELECT CODST FROM TABPR WHERE NUMREGIAO = ${this.cfg.numRegiao} AND CODPROD IN (${inProd}))`
         ),
         COBRANCA: this.banco.linhasSql("COBRANCA", `SELECT * FROM COBRANCA WHERE CODCOB IN (${inCob})`),
-        CLIENTE: this.banco.linhasSql("CLIENTE", "SELECT * FROM CLIENTE WHERE CODCLI = 1"),
+        CLIENTE: this.banco.linhasSql("CLIENTE", `SELECT * FROM CLIENTE WHERE CODCLI = ${this.codCliVenda()}`),
         PLANOPAGTO: this.banco.linhasSql("PLANOPAGTO", "SELECT * FROM PLANOPAGTO WHERE CODPLPAG = 1"),
       },
       parametro: this.banco.valoresDoPos(),
@@ -776,6 +929,24 @@ class Totem {
         }
       } else {
         console.warn("A rotina 535 não tem certificado A1: o totem não consegue emitir NFC-e.");
+      }
+    }
+    if (ctx.caixa) {
+      if (ctx.caixa.cancelarItem) {
+        this.banco.garantirColunaParametro("CANCELARITEM");
+        this.banco.definirParametro("CANCELARITEM", String(ctx.caixa.cancelarItem));
+      }
+      if (ctx.caixa.cancelarVenda) {
+        this.banco.garantirColunaParametro("CANCELARVENDA");
+        this.banco.definirParametro("CANCELARVENDA", String(ctx.caixa.cancelarVenda));
+      }
+      if (ctx.caixa.consumidorFinal) {
+        this.banco.garantirColunaParametro("CONSUMIDORFINAL");
+        this.banco.definirParametro("CONSUMIDORFINAL", String(ctx.caixa.consumidorFinal));
+      }
+      if (ctx.caixa.codVendedor != null) {
+        this.banco.garantirColunaParametro("CODVENDEDOR");
+        this.banco.definirParametro("CODVENDEDOR", String(ctx.caixa.codVendedor));
       }
     }
     if (ctx.caixa && ctx.caixa.numregiao) this.cfg.numRegiao = Number(ctx.caixa.numregiao);
