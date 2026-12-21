@@ -43,7 +43,8 @@ function telaAlvo(cfg) {
 async function abrirJanela(cfg, url) {
   const monitor = telaAlvo(cfg);
   const { x, y, width, height } = monitor.bounds;
-  console.log(`Totem na tela ${cfg.tela} (${width}x${height} em ${x},${y})`);
+  const layout = width > height ? "horizontal" : "vertical";
+  console.log(`Totem na tela ${cfg.tela} (${width}x${height} em ${x},${y}) layout=${layout}`);
   janela = new BrowserWindow({
     x,
     y,
@@ -64,7 +65,7 @@ async function abrirJanela(cfg, url) {
     janela.setKiosk(true);
     janela.setFullScreen(true);
   }
-  await janela.loadURL(url);
+  await janela.loadURL(`${url}?layout=${layout}`);
 }
 
 async function iniciar() {

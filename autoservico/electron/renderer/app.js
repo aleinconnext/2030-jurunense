@@ -283,6 +283,7 @@ function telaPagar() {
   const falta = faltaDaCompra();
   const valorTela = estado.valorPagamento || falta.toFixed(2).replace(".", ",");
   return `${etapas("pagar")}<main class="pagar">
+    <div class="pagar-dados">
     ${pags.length ? "" : `<button class="btn-sec" id="voltar-scan" style="align-self:flex-start">Voltar</button>`}
     <h1>Como você quer pagar?</h1>
     <div class="resumo-pagar">
@@ -304,6 +305,7 @@ function telaPagar() {
         ${estado.dados && estado.dados.cpfObrigatorio ? "" : `<button class="btn-sec" id="sem-cpf">Não informar</button>`}
       </div>
       ${estado.aviso ? `<p class="aviso">${estado.aviso}</p>` : ""}
+    </div>
     </div>
     <div class="formas">
       ${formas.map((f) => `<button data-forma="${f.id}" data-tipo="${f.tipo}">${f.rotulo}</button>`).join("")}
@@ -1195,7 +1197,15 @@ function armarOcioso() {
   }, ocioso);
 }
 
+function layoutHorizontal() {
+  const pedido = new URLSearchParams(location.search).get("layout");
+  if (pedido === "horizontal") return true;
+  if (pedido === "vertical") return false;
+  return window.innerWidth > window.innerHeight;
+}
+
 function ajustar() {
+  document.body.classList.toggle("horizontal", layoutHorizontal());
   const root = $("#root");
   if (!root) return;
   root.style.transform = "none";
@@ -1237,7 +1247,7 @@ window.addEventListener("keydown", (e) => {
   if (estado.tela === "compras" || estado.tela === "pagar") armarOcioso();
 }));
 window.addEventListener("resize", ajustar);
-if (new URLSearchParams(location.search).get("layout") === "horizontal") document.body.classList.add("horizontal");
+ajustar();
 carregar().catch((e) => {
   $("#root").innerHTML = `<main class="inicio"><h1>Totem indisponível</h1><p>${e.message}</p></main>`;
 });

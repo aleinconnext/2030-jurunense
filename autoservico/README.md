@@ -3,8 +3,8 @@
 Módulo de totem, no mesmo desenho do SmartPOS: o caixa fica no equipamento (SQLite + tela) e a API
 Delphi da loja é a ponte para o WinThor, a SEFAZ e o Payment Hub.
 
-O programa Electron em `electron/` abre em **tela cheia**. No PC de teste a tela 2 já está na vertical
-(`Tela=2` no `.ini`). O layout e o fluxo seguem `template/jurunense-autosservico-vertical.html`.
+O programa Electron em `electron/` abre em **tela cheia**. O layout segue a orientação do monitor:
+vertical no totem em pé e horizontal quando a tela é mais larga do que alta (`Tela=2` no `.ini`).
 O fundo navy preenche o monitor inteiro, na vertical e na horizontal.
 
 ```
@@ -54,8 +54,9 @@ Para trocar o caixa, entre em **Caixa** e use **Ler QR do caixa**.
 
 O `.ini`, o SQLite e certificados não vão para o git. O A1 fica só na memória.
 
-Layout horizontal: acrescente `?layout=horizontal` só se abrir no navegador. O executável usa o layout
-vertical do totem.
+O executável escolhe o layout pela orientação do monitor: vertical no totem em pé e horizontal
+quando a tela é mais larga do que alta. No navegador, `?layout=horizontal` ou `?layout=vertical`
+força um dos dois. O layout vertical do totem não muda.
 
 `TelaCheia=N` no `.ini` deixa a janela com borda, para depurar.
 

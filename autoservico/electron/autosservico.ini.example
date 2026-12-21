@@ -38,7 +38,7 @@ AvisoSegundos=15
 PixTimeoutSegundos=120
 ; N = não lista o botão Carteira digital. S = lista, quando a carga tiver carteira.
 ListarCarteiraDigital=N
-; Monitor do totem (1 = primeira tela da esquerda, 2 = segunda). No PC de teste a tela 2 está na vertical.
+; Monitor do totem (1 = primeira tela da esquerda, 2 = segunda). O layout segue a orientação do monitor.
 Tela=2
 ; S = janela em tela cheia, sem borda
 TelaCheia=S

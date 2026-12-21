@@ -40,10 +40,10 @@ O autosserviço reusa essa ponte. Diferenças:
 
 ## O que o Electron cobre
 
-- Serve a UI (vertical por padrão; `?layout=horizontal` para o outro template).
+- Serve a UI. O executável usa o layout vertical no monitor em pé e o horizontal no monitor deitado. `?layout=vertical` ou `?layout=horizontal` força um dos dois.
 - Banco SQLite do totem, no mesmo papel do SQLite do POS.
 - Modo loja: registro, carga, login, contexto, Hub e fila, iguais ao POS.
 - Payment Hub pelo servidor (o totem não guarda senha do Hub).
 - Parâmetros do WinThor na carga; menu do caixa para carga, cancelamento e logout, no padrão dos totens de autosserviço (atendente entra com senha; supervisor quando o parâmetro pede).
-- Janela em tela cheia na tela configurada (padrão: tela 2, vertical). O fundo navy e as faixas ocupam 100% da largura e da altura do monitor.
+- Janela em tela cheia na tela configurada (padrão: tela 2). O fundo navy e as faixas ocupam 100% da largura e da altura do monitor.
 

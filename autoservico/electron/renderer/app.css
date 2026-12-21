@@ -15,11 +15,55 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: var(--azul
   overflow: hidden; color: #fff; background: var(--azul-profundo);
 }
 body.horizontal #root { width: 100%; height: 100%; }
-body.horizontal .inicio h1 { font-size: 64px; }
-body.horizontal .scan { grid-template-columns: 1fr 1fr; grid-template-rows: none; }
-body.horizontal .leitor h1 { font-size: 36px; }
-body.horizontal .formas { grid-template-columns: 1fr 1fr; }
-body.horizontal .formas button { min-height: 120px; font-size: 28px; }
+body.horizontal header { padding: 16px 28px; }
+body.horizontal main { padding: 0 28px 20px; }
+body.horizontal .etapas { margin-bottom: 10px; }
+body.horizontal .etapas span { padding: 8px; font-size: 18px; }
+body.horizontal .inicio { gap: 16px; }
+body.horizontal .inicio h1 { font-size: 56px; }
+body.horizontal .inicio p { font-size: 24px; }
+body.horizontal .passos { width: min(980px, 100%); grid-template-columns: repeat(3, 1fr); }
+body.horizontal .passos li { padding: 16px 18px; font-size: 20px; }
+body.horizontal .login { gap: 12px; }
+body.horizontal .login h1 { font-size: 40px; }
+body.horizontal .login p { font-size: 20px; }
+body.horizontal .login input, body.horizontal .login .btn { min-height: 60px; font-size: 26px; }
+body.horizontal .scan { grid-template-columns: minmax(0, 1fr) minmax(320px, 28rem); grid-template-rows: none; gap: 20px; }
+body.horizontal .leitor { justify-content: center; min-height: 0; gap: 12px; padding: 0; }
+body.horizontal .alvo { width: 132px; height: 132px; border-radius: 32px; }
+body.horizontal .alvo b { font-size: 56px; }
+body.horizontal .leitor h1 { font-size: 34px; }
+body.horizontal .leitor p { font-size: 20px; }
+body.horizontal .ultimo { padding: 14px 18px; }
+body.horizontal .ultimo strong { font-size: 22px; }
+body.horizontal .ultimo em { font-size: 26px; }
+body.horizontal .carrinho { padding: 20px; }
+body.horizontal .carrinho h2 { font-size: 24px; }
+body.horizontal .acoes-carrinho .btn { min-height: 60px; font-size: 24px; }
+body.horizontal .acoes-carrinho .btn-sec { min-height: 52px; font-size: 18px; padding: 8px 12px; }
+body.horizontal .pagar {
+  display: grid; grid-template-columns: minmax(320px, 1fr) minmax(420px, 1.15fr);
+  align-items: center; align-content: center; gap: 12px 28px; overflow: auto;
+}
+body.horizontal .pagar-dados { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+body.horizontal .pagar h1 { font-size: 34px; }
+body.horizontal .resumo-pagar { font-size: 22px; gap: 2px; }
+body.horizontal .cpf-nota { gap: 6px; }
+body.horizontal .cpf-nota label { font-size: 18px; }
+body.horizontal .linha-cpf input, body.horizontal .linha-cpf .btn-sec { min-height: 52px; font-size: 22px; }
+body.horizontal .formas { grid-template-columns: 1fr 1fr; gap: 14px; }
+body.horizontal .formas button { min-height: 120px; font-size: 26px; padding: 0 22px; }
+body.horizontal .pix { gap: 12px; }
+body.horizontal .pix h1, body.horizontal .cupom h1, body.horizontal .retirar h1 { font-size: 36px; }
+body.horizontal .pix img, body.horizontal .cupom-qr { width: 260px; height: 260px; }
+body.horizontal .cupom {
+  grid-template-columns: minmax(260px, 416px) auto; justify-content: center; align-content: center; gap: 14px 28px;
+}
+body.horizontal .cupom .selo, body.horizontal .cupom h1, body.horizontal .cupom .btn { grid-column: 1 / -1; }
+body.horizontal .cupom .papel { grid-column: 1; width: 100%; }
+body.horizontal .cupom .cupom-qr { grid-column: 2; }
+body.horizontal .problema h1 { font-size: 36px; }
+body.horizontal .caixa-menu { max-width: 860px; }
 .tela { position: relative; height: 100%; display: flex; flex-direction: column; }
 .faixa-azul, .faixa-vermelha { position: absolute; pointer-events: none; }
 .faixa-azul { right: -160px; top: -160px; width: 288px; height: 544px; transform: rotate(35deg); background: rgba(14,50,200,.4); }
@@ -107,6 +151,7 @@ main { position: relative; z-index: 2; flex: 1; display: flex; flex-direction: c
 .total b { font-size: 40px; }
 .acoes-carrinho { display: grid; gap: 12px; margin-top: 16px; }
 .pagar { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; justify-content: safe center; gap: 20px; }
+.pagar-dados { display: contents; }
 .pagar h1 { font-size: 48px; }
 .resumo-pagar { display: grid; gap: 6px; font-size: 28px; }
 .resumo-pagar p { margin: 0; }
