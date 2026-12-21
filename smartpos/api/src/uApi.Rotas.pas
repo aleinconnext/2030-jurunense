@@ -79,7 +79,7 @@ begin
   if Serial = '' then
     raise EErroApi.Create(401, 'Aparelho sem registro válido. Registre o POS de novo na tela de configuração.');
   if not ConfigApi.CaixaDoTerminal(Serial, Result) then
-    raise EErroApi.Create(403, Format('O aparelho %s saiu do [Terminais] do PDV2030Api.ini.', [Serial]));
+    raise EErroApi.Create(403, Format('O aparelho %s saiu do [Terminais] do PDV2030.ini.', [Serial]));
 end;
 
 { Roda AAcao numa vaga do pool, para o caixa do token. }

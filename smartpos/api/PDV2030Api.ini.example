@@ -1,16 +1,6 @@
 ; Copie para PDV2030Api.ini na pasta do PDV2030Api.exe. Não versione o .ini real.
-; Oracle e NFC-e ficam no PDV2030.ini da mesma pasta. Se ConfigPDV ficar em branco, a API usa esse arquivo.
-; O QR de /setup usa o IPv4 atual da máquina na Porta.
-; Caixas e vínculos dos aparelhos ficam em PDV2030Api.caixas.json e PDV2030Api.vinculos.json.
-
-[Servidor]
-Porta=9000
-; Texto com 16 caracteres ou mais. Trocar o Segredo obriga os aparelhos a se registrarem de novo.
-Segredo=troque-por-um-texto-longo-e-aleatorio
-; Opcionais, só se precisar sair do padrão:
-; ConfigPDV=
-; ChaveRegistro=
-; ConexoesOracle=10
+; Este arquivo fica só com a parametrização do caixa.
+; Oracle, NFC-e, porta, segredo, cobranças e carga ficam no PDV2030.ini da mesma pasta.
 
 [ParametroCaixa]
 ; Colunas do caixa que não vêm do WinThor.
@@ -18,14 +8,3 @@ TIPOIMP=E
 CODBANCO=800
 SENHASANGSUPR=S
 VALORMAIORSANGRIA=0
-
-; [Carga]
-; LimiteRegistros=0
-; [Cobrancas]
-; Dinheiro=D
-; Credito=CAR
-; Debito=CAR
-; Voucher=TK
-; Pix=PIX
-; [Terminais]
-; SERIAL=NUMCAIXA;NUMCXFISCAL;CODFILIAL

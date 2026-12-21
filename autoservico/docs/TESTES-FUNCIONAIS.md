@@ -36,7 +36,7 @@ connection string do QR e os grupos da carga seletiva.
 | 14 | Hub desligado na 535 | Mensagem da rotina 535; cliente escolhe outra forma. |
 | 15 | Chamar atendente | “Atendente a caminho”. |
 | 16 | Cliente tenta cancelar item | Sem botão de exclusão. O pedido vai para o atendente. |
-| 17 | **Caixa** com matrícula e senha | Menu: carga do dia, carga seletiva, parâmetros, cancelar item/venda, logout. **Escolher grupos** abre a lista e o botão **Atualizar** fica visível. A carga seletiva atualiza só os grupos marcados. Produtos também trazem os preços da região. A carga do totem traz o cadastro inteiro (`[Carga] LimiteRegistros=0`). |
+| 17 | **Caixa** com matrícula e senha | Menu: carga do dia, carga seletiva, parâmetros, cancelar item/venda, logout. **Escolher grupos** abre a lista e o botão **Atualizar** fica visível. A carga seletiva atualiza só os grupos marcados. Produtos também trazem os preços da região. A carga do totem traz o cadastro inteiro (`[Carga] LimiteRegistros=0` no `PDV2030.ini`). |
 | 18 | `CANCELARITEM`/`CANCELARVENDA` ≠ `S` | Pede matrícula e senha do supervisor. Senha errada: “Usuário/Senha não Autorizado”. |
 | 19 | Logout com venda aberta | Recusa. Sem venda, pede a senha do operador. |
 | 20 | Totem reiniciado com a tela do caixa ainda aberta | Volta para o login do operador. A carga não fica no aviso “Faça o login do operador” com o botão Escolher grupos. |

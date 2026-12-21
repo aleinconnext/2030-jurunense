@@ -154,13 +154,25 @@ PathPDF=
 SSLLib=4
 Timeout=30000
 ImprimirDANFE=N
-"@
-  $api = @"
-; Configuracao local da API. Nao versionar.
 
 [Servidor]
 Porta=9000
 Segredo=$segredo
+ChaveRegistro=
+ConexoesOracle=10
+
+[Carga]
+LimiteRegistros=0
+
+[Cobrancas]
+Dinheiro=D
+Credito=CAR
+Debito=CAR
+Voucher=TK
+Pix=PIX
+"@
+  $api = @"
+; Parametrizacao do caixa. Nao versionar.
 
 [ParametroCaixa]
 TIPOIMP=E

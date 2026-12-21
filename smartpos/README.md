@@ -29,7 +29,7 @@ POS 803 (SQLite) ─┘          pool de conexões Oracle  └─ Payment Hub (P
   SQLite em memória com as linhas que o POS mandou e chama os mesmos repositórios do caixa Windows
   (`TRepoVendaWinThor.Enviar`, `TRepoExportacao`, `TRepoCaixa`, `TRepoImportacao`). Esse banco some no fim
   da requisição.
-- **Um caixa por POS, sem conflito.** O `[Terminais]` do `PDV2030Api.ini` liga o número de série do POS a
+- **Um caixa por POS, sem conflito.** O vínculo do aparelho (QR ou `[Terminais]` do `PDV2030.ini`) liga o número de série do POS a
   `NUMCAIXA;NUMCXFISCAL;CODFILIAL`. O servidor não inicia se dois terminais repetirem o caixa ou a série.
   Cada POS numera só a sua série da NFC-e, então dois POS nunca pegam o mesmo número. No WinThor, os
   números (PROXNUMTRANS, PROXNUMCAR) são reservados com `SELECT ... FOR UPDATE` dentro da transação, como
@@ -85,7 +85,7 @@ planos/formas, fiscal ou completa), como `uPDV.UI.EscolherCarga`.
 
 1. `POST /carga/plano`: o servidor olha os flags do PCCAIXA deste caixa e as datas da última carga que o POS
    mandou, e devolve as etapas. Os SELECTs são os mesmos do F5 (`TRepoImportacao`). Com
-   `[Carga] LimiteRegistros` > 0 (só teste local/homologação do POS), cada tabela devolve no máximo essa quantidade de linhas. O totem (serial `TOTEM...`) recebe a carga completa mesmo com esse valor. Na produção o limite fica em `0`.
+   `[Carga] LimiteRegistros` no `PDV2030.ini` > 0 (só teste local/homologação do POS), cada tabela devolve no máximo essa quantidade de linhas. O totem (serial `TOTEM...`) recebe a carga completa mesmo com esse valor. Na produção o limite fica em `0`.
    Em EMPREGADO o corte ordena primeiro o operador de caixa (CODFUNC > 0), senão o UNION devolvia só vendedor sem senha.
    Produto, preço, estoque e embalagem ficam nos mesmos códigos vendáveis. Formas, planos e tributação vão inteiros, para o PIX e o cartão existirem no caixa.
 2. `POST /carga/pagina`: páginas das tabelas (ROW_NUMBER no Oracle). Na carga completa de uma tabela, cada
@@ -123,14 +123,14 @@ Precisa: Delphi 11.3, ACBr (os mesmos do PDV Windows) e o [Horse](https://github
 cd smartpos\api
 boss install                        :: ou: git clone https://github.com/HashLoad/horse modules\horse
 compilar-api.bat                    :: gera bin\PDV2030Api.exe e copia as DLLs do Oracle do bin\ do PDV
+copy PDV2030.ini.example bin\PDV2030.ini
 copy PDV2030Api.ini.example bin\PDV2030Api.ini
 ```
 
-No `PDV2030Api.ini` ficam só a parametrização do servidor: `[Servidor] Porta` e `Segredo`, e
-`[ParametroCaixa]` com as colunas do caixa que não vêm do WinThor (`TIPOIMP`, `CODBANCO`,
-`SENHASANGSUPR`, `VALORMAIORSANGRIA`). `ConfigPDV` em branco usa o `PDV2030.ini` da mesma pasta.
-Cobranças, pool Oracle e limite de carga têm padrão no código. A lista de caixas do `/setup` vem
-do PCCAIXA e o vínculo do aparelho vai para `PDV2030Api.vinculos.json`.
+No `PDV2030.ini` fica tudo o que a API precisa: `[Oracle]`, `[NFCe]`, `[Servidor]` (`Porta` e `Segredo`),
+`[Cobrancas]` e `[Carga]`. O `PDV2030Api.ini` fica só com o `[ParametroCaixa]` (`TIPOIMP`, `CODBANCO`,
+`SENHASANGSUPR`, `VALORMAIORSANGRIA`). A lista de caixas do `/setup` vem do PCCAIXA e o vínculo do
+aparelho vai para `PDV2030Api.vinculos.json`.
 A cada início, e de novo ao montar o QR, a API lê o IPv4 atual da máquina e grava esse endereço
 em `http://IP:Porta` dentro do QR de `/setup`.
 

@@ -1,22 +1,20 @@
 ﻿unit uApi.Config;
 
-{ Configuração do servidor da API (PDV2030Api.ini, na pasta do executável).
+{ Configuração do servidor da API.
 
-  O servidor não tem banco próprio: cada smart POS é um caixa com o próprio SQLite. Aqui só fica quem é
-  cada aparelho (número de série → caixa do WinThor) e o .ini do PDV com o Oracle e a NFC-e da loja.
+  O PDV2030.ini da pasta do executável guarda o que a API precisa: Oracle, NFC-e, porta, segredo,
+  cobranças e carga. O PDV2030Api.ini fica só com o [ParametroCaixa] do caixa.
+  Instalação antiga que ainda tenha [Servidor] no PDV2030Api.ini continua sendo lida.
 
-  [Servidor]
+  [Servidor]  no PDV2030.ini
   Porta=9000
   Segredo=...
-  ; ConfigPDV em branco usa o PDV2030.ini da mesma pasta. O QR usa o IPv4 atual da máquina.
 
-  [ParametroCaixa]
-  ; Colunas do caixa que não vêm do WinThor.
+  [ParametroCaixa]  no PDV2030Api.ini
   TIPOIMP=E
   CODBANCO=800
 
-  Os caixas e o vínculo serial → caixa ficam em .caixas.json e .vinculos.json.
-  [Cobrancas], [Carga], [Caixas] e [Terminais] são opcionais. }
+  Os caixas e o vínculo serial → caixa ficam em .caixas.json e .vinculos.json. }
 
 interface
 
@@ -483,53 +481,96 @@ begin
   end;
 end;
 
+function TextoIni(IniPref, IniAlt: TMemIniFile; const ASecao, AChave, APadrao: string): string;
+begin
+  if (IniPref <> nil) and IniPref.ValueExists(ASecao, AChave) then
+    Result := IniPref.ReadString(ASecao, AChave, APadrao)
+  else if (IniAlt <> nil) and IniAlt.ValueExists(ASecao, AChave) then
+    Result := IniAlt.ReadString(ASecao, AChave, APadrao)
+  else
+    Result := APadrao;
+end;
+
+function InteiroIni(IniPref, IniAlt: TMemIniFile; const ASecao, AChave: string; APadrao: Integer): Integer;
+begin
+  Result := StrToIntDef(Trim(TextoIni(IniPref, IniAlt, ASecao, AChave, IntToStr(APadrao))), APadrao);
+end;
+
+procedure GarantirParametro(ALista: TStringList; const ANome, AValor: string);
+begin
+  if ALista.IndexOfName(ANome) < 0 then
+    ALista.Add(ANome + '=' + AValor);
+end;
+
 procedure TApiConfig.Carregar;
 var
-  Ini: TMemIniFile;
+  IniPDV, IniApi: TMemIniFile;
 begin
-  if not FileExists(FArquivo) then
-    raise Exception.CreateFmt('Arquivo de configuração não encontrado: %s', [FArquivo]);
-  Ini := TMemIniFile.Create(FArquivo, TEncoding.UTF8);
+  IniApi := nil;
+  IniPDV := nil;
+  if FileExists(FArquivo) then
+    IniApi := TMemIniFile.Create(FArquivo, TEncoding.UTF8);
   try
-    FPorta := Ini.ReadInteger('Servidor', 'Porta', 9000);
-    FConfigPDV := Ini.ReadString('Servidor', 'ConfigPDV', '');
+    FConfigPDV := '';
+    if IniApi <> nil then
+      FConfigPDV := Trim(IniApi.ReadString('Servidor', 'ConfigPDV', ''));
     if FConfigPDV = '' then
       FConfigPDV := ExtractFilePath(FArquivo) + 'PDV2030.ini';
-    FSegredo := Trim(Ini.ReadString('Servidor', 'Segredo', ''));
+    if not FileExists(FConfigPDV) then
+      raise Exception.CreateFmt('Arquivo de configuração não encontrado: %s', [FConfigPDV]);
+    IniPDV := TMemIniFile.Create(FConfigPDV, TEncoding.UTF8);
+
+    { Servidor, carga, cobranças, caixas e terminais ficam no PDV2030.ini.
+      O PDV2030Api.ini antigo ainda é aceito se a chave não estiver no PDV2030.ini. }
+    FPorta := InteiroIni(IniPDV, IniApi, 'Servidor', 'Porta', 9000);
+    FSegredo := Trim(TextoIni(IniPDV, IniApi, 'Servidor', 'Segredo', ''));
     if Length(FSegredo) < 16 then
-      raise Exception.Create('[Servidor] Segredo do PDV2030Api.ini precisa ter pelo menos 16 caracteres.');
-    FChaveRegistro := Trim(Ini.ReadString('Servidor', 'ChaveRegistro', ''));
-    FConexoesOracle := Ini.ReadInteger('Servidor', 'ConexoesOracle', 10);
+      raise Exception.Create('[Servidor] Segredo do PDV2030.ini precisa ter pelo menos 16 caracteres.');
+    FChaveRegistro := Trim(TextoIni(IniPDV, IniApi, 'Servidor', 'ChaveRegistro', ''));
+    FConexoesOracle := InteiroIni(IniPDV, IniApi, 'Servidor', 'ConexoesOracle', 10);
     if FConexoesOracle < 2 then
       FConexoesOracle := 2;
-    FLimiteRegistrosCarga := Ini.ReadInteger('Carga', 'LimiteRegistros', 0);
+    FLimiteRegistrosCarga := InteiroIni(IniPDV, IniApi, 'Carga', 'LimiteRegistros', 0);
     if FLimiteRegistrosCarga < 0 then
       FLimiteRegistrosCarga := 0;
+
     FTerminais.Clear;
     FCaixas.Clear;
     if FileExists(FArquivoCaixas) then
       CarregarCaixasJson
     else
     begin
-      CarregarCaixasIni(Ini);
+      CarregarCaixasIni(IniPDV);
+      if (FCaixas.Count = 0) and (IniApi <> nil) then
+        CarregarCaixasIni(IniApi);
       if FCaixas.Count > 0 then
         SalvarCaixas;
     end;
-    CarregarTerminaisIni(Ini);
+    if IniApi <> nil then
+      CarregarTerminaisIni(IniApi);
+    CarregarTerminaisIni(IniPDV);
     CarregarVinculos;
     ValidarUnicidade;
 
     FParametroCaixa.Clear;
-    Ini.ReadSectionValues('ParametroCaixa', FParametroCaixa);
+    if IniApi <> nil then
+      IniApi.ReadSectionValues('ParametroCaixa', FParametroCaixa);
+    if FParametroCaixa.Count = 0 then
+      IniPDV.ReadSectionValues('ParametroCaixa', FParametroCaixa);
+    GarantirParametro(FParametroCaixa, 'TIPOIMP', 'E');
+    GarantirParametro(FParametroCaixa, 'CODBANCO', '800');
+    GarantirParametro(FParametroCaixa, 'SENHASANGSUPR', 'S');
+    GarantirParametro(FParametroCaixa, 'VALORMAIORSANGRIA', '0');
 
     FCobrancas.Clear;
-    FCobrancas.Add('DINHEIRO', Ini.ReadString('Cobrancas', 'Dinheiro', 'D'));
-    FCobrancas.Add('CREDITO', Ini.ReadString('Cobrancas', 'Credito', 'CAR'));
-    FCobrancas.Add('DEBITO', Ini.ReadString('Cobrancas', 'Debito', 'CAR'));
-    FCobrancas.Add('VOUCHER', Ini.ReadString('Cobrancas', 'Voucher', 'TK'));
-    FCobrancas.Add('PIX', Ini.ReadString('Cobrancas', 'Pix', 'PIX'));
+    FCobrancas.Add('DINHEIRO', TextoIni(IniPDV, IniApi, 'Cobrancas', 'Dinheiro', 'D'));
+    FCobrancas.Add('CREDITO', TextoIni(IniPDV, IniApi, 'Cobrancas', 'Credito', 'CAR'));
+    FCobrancas.Add('DEBITO', TextoIni(IniPDV, IniApi, 'Cobrancas', 'Debito', 'CAR'));
+    FCobrancas.Add('VOUCHER', TextoIni(IniPDV, IniApi, 'Cobrancas', 'Voucher', 'TK'));
+    FCobrancas.Add('PIX', TextoIni(IniPDV, IniApi, 'Cobrancas', 'Pix', 'PIX'));
   finally
-    Ini.Free;
+    IniPDV.Free;
+    IniApi.Free;
   end;
 end;
 
