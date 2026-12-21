@@ -26,6 +26,7 @@ connection string do QR e os grupos da carga seletiva.
 | 4 | Login com operador da carga | Tela “Compre rápido, sem fila.” |
 | 5 | Senha errada | “Senha inválida.” |
 | 6 | Toque para começar | Carrinho vazio. Finalizar desabilitado. |
+| 6a | Segundo toque enquanto a compra abre ou o produto é lido | Aviso **Não precisa tocar de novo. Aguarde.** A operação segue uma vez só. |
 | 7 | Bipar produto da carga | Preço da região, não o catálogo local. |
 | 8 | Bipar código inexistente | “Não reconhecemos este produto…” |
 | 9 | Finalizar → Pix | QR real do Payment Hub. A tela espera a confirmação. |

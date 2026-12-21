@@ -229,6 +229,16 @@ main { position: relative; z-index: 2; flex: 1; display: flex; flex-direction: c
 }
 .espera p { font-size: 32px; font-weight: 800; max-width: 720px; }
 .espera small { font-size: 20px; opacity: .85; }
+.espera small.destaque { opacity: 1; font-size: 24px; font-weight: 800; color: #ffe08a; }
+.dica-toque { font-size: 20px; font-weight: 700; opacity: .9; max-width: 720px; }
+.aviso-toque {
+  position: absolute; left: 50%; top: 148px; z-index: 40; transform: translateX(-50%);
+  max-width: min(720px, calc(100% - 40px)); padding: 16px 22px; border-radius: 16px;
+  background: #ffe08a; color: #131d52; font-size: 22px; font-weight: 800; text-align: center;
+  box-shadow: 0 10px 28px rgba(0,0,0,.28);
+}
+body.horizontal .aviso-toque { top: 118px; }
+.aviso-toque[hidden] { display: none; }
 .giro {
   width: 68px; height: 68px; border-radius: 50%;
   border: 7px solid rgba(255,255,255,.25); border-top-color: #fff;

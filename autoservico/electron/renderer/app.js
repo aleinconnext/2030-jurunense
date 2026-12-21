@@ -57,17 +57,78 @@ async function api(metodo, caminho, corpo, esperaMs) {
   return j;
 }
 
+const MSG_SEGUNDO_TOQUE = "Não precisa tocar de novo. Aguarde.";
+let toqueLivreEm = 0;
+let telaDesenhada = "";
+let dialogoDesenhado = false;
+let esperaDesenhada = "";
+let timerAvisoToque = 0;
+
 function esperaHtml() {
   if (!estado.espera) return "";
   return `<div class="espera" role="status" aria-live="assertive" aria-busy="true">
     <div class="giro" aria-hidden="true"></div>
     <p>${esc(estado.espera)}</p>
-    <small>Isso pode levar alguns segundos. A tela continua funcionando.</small>
+    <small id="espera-dica">Toque uma vez só e aguarde.</small>
   </div>`;
 }
 
+function avisoToqueHtml() {
+  return `<div class="aviso-toque" id="aviso-toque" role="status" aria-live="polite" hidden></div>`;
+}
+
+function alvoInterativo(el) {
+  return !!(el && el.closest && el.closest("button, input, textarea, a, label"));
+}
+
+function ocupadoParaToque() {
+  return !!(estado.espera || estado.lendo || Date.now() < toqueLivreEm);
+}
+
+function mostrarSegundoToque() {
+  if (estado.espera) {
+    const small = document.querySelector("#espera-dica");
+    if (small) {
+      small.textContent = MSG_SEGUNDO_TOQUE;
+      small.classList.add("destaque");
+    }
+    return;
+  }
+  if (estado.lendo) {
+    const dica = document.querySelector("#dica-leitor");
+    if (dica) dica.textContent = MSG_SEGUNDO_TOQUE;
+  }
+  const aviso = document.querySelector("#aviso-toque");
+  if (!aviso) return;
+  const pagamento = estado.tela === "pix" || estado.tela === "cartao";
+  aviso.textContent = pagamento
+    ? "Não precisa tocar de novo. O pagamento é conferido sozinho."
+    : MSG_SEGUNDO_TOQUE;
+  aviso.hidden = false;
+  clearTimeout(timerAvisoToque);
+  timerAvisoToque = setTimeout(() => {
+    aviso.hidden = true;
+  }, 2400);
+}
+
+function noToqueTela(e) {
+  if (ocupadoParaToque()) {
+    e.preventDefault();
+    e.stopPropagation();
+    mostrarSegundoToque();
+    if (estado.tela === "compras" || estado.tela === "pagar") armarOcioso();
+    return;
+  }
+  if (e.type === "pointerdown" && (estado.tela === "pix" || estado.tela === "cartao") && !alvoInterativo(e.target)) {
+    mostrarSegundoToque();
+  }
+}
+
 async function comEspera(texto, fn) {
-  if (estado.espera) return undefined;
+  if (estado.espera) {
+    mostrarSegundoToque();
+    return undefined;
+  }
   estado.espera = texto;
   desenhar();
   try {
@@ -266,7 +327,7 @@ function telaScan() {
     <section class="leitor" aria-label="Leitor de código de barras">
       <div class="alvo" aria-hidden="true"><b>#</b><s></s></div>
       <h1>${estado.lendo ? "Lendo o produto…" : itens.length ? "Passe o próximo produto" : "Passe o primeiro produto no leitor"}</h1>
-      <p>${estado.lendo ? "Aguarde a confirmação do item no carrinho." : "Aponte o código de barras para a luz vermelha do leitor. Quando terminar, toque em <b>Finalizar compra</b>."}</p>
+      <p id="dica-leitor">${estado.lendo ? "Aguarde a confirmação do item no carrinho." : "Aponte o código de barras para a luz vermelha do leitor. Quando terminar, toque em <b>Finalizar compra</b>."}</p>
       ${
         estado.ultimo
           ? `<div class="ultimo"><div><small>Item adicionado</small><strong>${estado.ultimo.descricao}</strong></div><em>${dinheiro(estado.ultimo.preco)}</em></div>`
@@ -365,6 +426,7 @@ function telaPix() {
     <p>Abra o aplicativo do seu banco, escaneie o QR Code e confirme o valor de ${dinheiro(p.valor || faltaDaCompra())}.</p>
     ${p.qrcodePngBase64 ? `<img alt="QR Code Pix" src="data:image/png;base64,${p.qrcodePngBase64}" />` : ""}
     <p class="vivo" id="pix-status">Aguardando a confirmação do pagamento<span class="pontos" aria-hidden="true"></span></p>
+    <p class="dica-toque">A confirmação é automática. Não precisa tocar na tela.</p>
     <button class="btn-sec" id="outra-forma">Cancelar e escolher outra forma</button>
   </main>`;
 }
@@ -374,6 +436,7 @@ function telaCartao() {
     <h1>${estado.cartao === "debito" ? "Cartão de débito" : "Crédito parcelado"}</h1>
     <p>Siga as instruções da maquininha</p>
     <p class="vivo">Aguardando a aprovação<span class="pontos" aria-hidden="true"></span></p>
+    <p class="dica-toque">A aprovação é automática. Não precisa tocar na tela.</p>
     <button class="btn-sec" id="outra-forma">Cancelar e escolher outra forma</button>
   </main>`;
 }
@@ -564,7 +627,15 @@ function desenhar() {
   else if (estado.tela === "obrigado") corpo = telaObrigado();
   else if (estado.tela === "problema") corpo = telaProblema();
   else if (estado.tela === "caixa") corpo = telaCaixa();
-  root.innerHTML = `<div class="tela"><div class="faixa-azul"></div><div class="faixa-vermelha"></div>${cabecalho()}${corpo}${dialogoHtml()}${esperaHtml()}</div>`;
+  root.innerHTML = `<div class="tela"><div class="faixa-azul"></div><div class="faixa-vermelha"></div>${cabecalho()}${corpo}${dialogoHtml()}${esperaHtml()}${avisoToqueHtml()}</div>`;
+  const mudouInteracao =
+    (telaDesenhada && telaDesenhada !== estado.tela) ||
+    dialogoDesenhado !== !!estado.dialogo ||
+    (!esperaDesenhada && !!estado.espera);
+  telaDesenhada = estado.tela;
+  dialogoDesenhado = !!estado.dialogo;
+  esperaDesenhada = estado.espera;
+  if (mudouInteracao) toqueLivreEm = Date.now() + 450;
   ligar();
   ajustar();
 }
@@ -647,7 +718,10 @@ function ligar() {
   $("#cx-logout")?.addEventListener("click", sairOperador);
   document.querySelectorAll("[data-cx-rem]").forEach((b) => b.addEventListener("click", () => pedirCancelamento("item", b.dataset.cxRem)));
   $("#comecar")?.addEventListener("click", async () => {
-    if (estado.espera) return;
+    if (estado.espera) {
+      mostrarSegundoToque();
+      return;
+    }
     try {
       await comEspera("Abrindo a compra…", async () => {
         estado.compra = await api("POST", "/compra/iniciar");
@@ -665,10 +739,18 @@ function ligar() {
     if (estado.tela === "compras") armarOcioso();
   });
   $("#finalizar")?.addEventListener("click", () => {
+    if (estado.espera || estado.lendo) {
+      mostrarSegundoToque();
+      return;
+    }
     estado.tela = "pagar";
     desenhar();
   });
   $("#cancelar")?.addEventListener("click", () => {
+    if (estado.espera || estado.lendo) {
+      mostrarSegundoToque();
+      return;
+    }
     if (estado.dados && estado.dados.modo === "loja") return chamar();
     if (!(estado.compra.itens || []).length) return voltarInicio();
     estado.dialogo = {
@@ -697,7 +779,10 @@ function ligar() {
     estado.valorPagamento = $("#valor-pagar").value;
   });
   $("#gravar-cpf")?.addEventListener("click", async () => {
-    if (estado.espera) return;
+    if (estado.espera) {
+      mostrarSegundoToque();
+      return;
+    }
     const cpf = $("#cpf").value;
     try {
       await comEspera("Conferindo o CPF…", async () => {
@@ -710,7 +795,10 @@ function ligar() {
     desenhar();
   });
   $("#sem-cpf")?.addEventListener("click", async () => {
-    if (estado.espera) return;
+    if (estado.espera) {
+      mostrarSegundoToque();
+      return;
+    }
     try {
       await comEspera("Seguindo sem CPF…", async () => {
         estado.compra = await api("PUT", "/compra/cpf", { cpf: "" });
@@ -726,7 +814,10 @@ function ligar() {
   document.querySelectorAll("[data-menos]").forEach((b) => b.addEventListener("click", () => mudar(b.dataset.menos, -1)));
   document.querySelectorAll("[data-rem]").forEach((b) => b.addEventListener("click", () => remover(b.dataset.rem)));
   $("#outra-forma")?.addEventListener("click", async () => {
-    if (estado.espera) return;
+    if (estado.espera) {
+      mostrarSegundoToque();
+      return;
+    }
     pararPoll();
     try {
       await comEspera("Cancelando o Pix…", async () => {
@@ -805,7 +896,10 @@ async function registrarQr() {
 }
 
 async function chamar() {
-  if (estado.espera) return;
+  if (estado.espera) {
+    mostrarSegundoToque();
+    return;
+  }
   try {
     await comEspera("Chamando o atendente…", async () => {
       await api("POST", "/totem/atendente");
@@ -854,7 +948,10 @@ async function ler(codigo) {
 }
 
 async function mudar(codigo, delta) {
-  if (estado.espera || estado.lendo) return;
+  if (estado.espera || estado.lendo) {
+    mostrarSegundoToque();
+    return;
+  }
   try {
     await comEspera("Atualizando o carrinho…", async () => {
       estado.compra = await api("PUT", `/compra/item/${codigo}`, { delta });
@@ -867,7 +964,10 @@ async function mudar(codigo, delta) {
 }
 
 async function remover(codigo) {
-  if (estado.espera || estado.lendo) return;
+  if (estado.espera || estado.lendo) {
+    mostrarSegundoToque();
+    return;
+  }
   try {
     await comEspera("Atualizando o carrinho…", async () => {
       estado.compra = await api("DELETE", `/compra/item/${codigo}`);
@@ -1130,7 +1230,10 @@ async function depoisDoPagamento(compra) {
 }
 
 async function escolherForma(forma, tipo) {
-  if (estado.espera) return;
+  if (estado.espera) {
+    mostrarSegundoToque();
+    return;
+  }
   try {
     const valor = valorDigitado();
     if (!(valor > 0)) throw new Error("Informe o valor deste pagamento.");
@@ -1381,6 +1484,7 @@ window.addEventListener("keydown", (e) => {
   }
   if (/^[0-9A-Za-z-]$/.test(e.key)) buffer += e.key;
 });
+["pointerdown", "click"].forEach((ev) => window.addEventListener(ev, noToqueTela, true));
 ["pointerdown", "keydown", "wheel"].forEach((ev) => window.addEventListener(ev, () => {
   if (estado.tela === "compras" || estado.tela === "pagar") armarOcioso();
 }));

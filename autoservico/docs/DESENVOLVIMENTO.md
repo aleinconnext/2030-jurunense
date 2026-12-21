@@ -10,7 +10,7 @@ Instalação em computador novo: `docs/INSTALACAO.md` (`INSTALAR.bat`). O roteir
 1. Instalar Node.js no PC do totem.
 2. `cd autoservico\electron`, `npm install`, `npm run rebuild` e `npm start`.
 3. A janela abre em tela cheia na tela 2. `Tela` e `TelaCheia` ficam no `.ini`. Monitor em pé usa o layout vertical; monitor deitado usa o horizontal, sem alterar o vertical.
-4. Conferir início, escanear, pagar, cupom e gaiola. Na compra, cada espera longa mostra o andamento (leitura, Pix, nota) para o cliente não achar que o totem travou.
+4. Conferir início, escanear, pagar, cupom e gaiola. Na compra, cada espera longa mostra o andamento (leitura, Pix, nota) para o cliente não achar que o totem travou. O segundo toque durante essa espera mostra **Não precisa tocar de novo. Aguarde.**
 
 ## Etapa 2 — Catálogo e regras da venda
 
