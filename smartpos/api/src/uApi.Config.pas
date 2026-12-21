@@ -84,7 +84,7 @@ type
     property Segredo: string read FSegredo;
     property ChaveRegistro: string read FChaveRegistro;
     property ConexoesOracle: Integer read FConexoesOracle;
-    { 0 = carga normal. >0 = no máximo N linhas por tabela no POS de teste. O totem ignora. }
+    { 0 = carga normal. >0 = no máximo N linhas por tabela no totem e no POS. Lido do PDV2030.ini. }
     property LimiteRegistrosCarga: Integer read FLimiteRegistrosCarga;
     property Arquivo: string read FArquivo;
     property ParametroCaixa: TStringList read FParametroCaixa;
@@ -530,7 +530,7 @@ begin
     FConexoesOracle := InteiroIni(IniPDV, IniApi, 'Servidor', 'ConexoesOracle', 10);
     if FConexoesOracle < 2 then
       FConexoesOracle := 2;
-    FLimiteRegistrosCarga := InteiroIni(IniPDV, IniApi, 'Carga', 'LimiteRegistros', 0);
+    FLimiteRegistrosCarga := InteiroIni(IniPDV, nil, 'Carga', 'LimiteRegistros', 0);
     if FLimiteRegistrosCarga < 0 then
       FLimiteRegistrosCarga := 0;
 

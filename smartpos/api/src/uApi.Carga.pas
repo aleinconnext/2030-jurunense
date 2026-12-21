@@ -649,13 +649,10 @@ begin
   P.PrepararParametro(LerObj(ACorpo, 'parametro'));
 end;
 
-{ O totem vende o cadastro inteiro da loja. [Carga] LimiteRegistros vale só para o POS de teste. }
-function LimiteDaCarga(P: TPassagem; ACorpo: TJSONObject): Integer;
+{ Totem e POS usam o mesmo [Carga] LimiteRegistros do PDV2030.ini. 0 = carga completa. }
+function LimiteDaCarga: Integer;
 begin
-  if StartsText('TOTEM', Trim(P.Caixa.Serial)) or SameText(LerStr(ACorpo, 'origem'), 'totem') then
-    Result := 0
-  else
-    Result := ConfigApi.LimiteRegistrosCarga;
+  Result := ConfigApi.LimiteRegistrosCarga;
 end;
 
 function PlanoCarga(P: TPassagem; ACorpo: TJSONObject): TJSONObject;
@@ -692,7 +689,7 @@ begin
   Result := TJSONObject.Create;
   try
     Result.AddPair('pendente', TJSONBool.Create(Pendente));
-    Result.AddPair('limiteRegistros', TJSONNumber.Create(LimiteDaCarga(P, ACorpo)));
+    Result.AddPair('limiteRegistros', TJSONNumber.Create(LimiteDaCarga));
     A := TJSONArray.Create;
     Result.AddPair('etapas', A);
     Conf := TJSONArray.Create;
@@ -793,21 +790,20 @@ begin
 
   Chaves := Achou.Chaves;
   Sql := Achou.Sql;
-  { Homologação: [Carga] LimiteRegistros corta cada SELECT do POS, para testar a carga sem copiar o cadastro inteiro.
-    O totem (serial TOTEM...) ignora esse corte e recebe a carga completa.
+  { Homologação: [Carga] LimiteRegistros do PDV2030.ini corta cada SELECT do totem e do POS.
     EMPREGADO é UNION: sem ORDER BY o ROWNUM pegava só vendedor inativo (CODFUNC negativo, sem senha).
     Produto, preço, estoque e embalagem usam os mesmos CODPROD vendáveis; senão o corte independente
     deixava o caixa sem item para bipar. COBRANCA, PLANOPAGTO e TRIBUTACAO são pequenas e vão inteiras. }
-  if LimiteDaCarga(P, ACorpo) > 0 then
+  if LimiteDaCarga > 0 then
   begin
     if SameText(Achou.Tabela, 'EMPREGADO') then
       Sql := Format('SELECT * FROM (SELECT * FROM (%s) X_LIMITE ' +
         'ORDER BY CASE WHEN CODFUNC > 0 THEN 0 ELSE 1 END, CODFUNC) WHERE ROWNUM <= %d',
-        [Sql, LimiteDaCarga(P, ACorpo)])
+        [Sql, LimiteDaCarga])
     else if SameText(Achou.Tabela, 'CLIENTE') then
       Sql := Format('SELECT * FROM (SELECT * FROM (%s) X_LIMITE ' +
         'ORDER BY CASE WHEN CODCLI IN (1, 2, 3) THEN 0 ELSE 1 END, CODCLI) WHERE ROWNUM <= %d',
-        [Sql, LimiteDaCarga(P, ACorpo)])
+        [Sql, LimiteDaCarga])
     else if SameText(Achou.Tabela, 'COBRANCA') or SameText(Achou.Tabela, 'PLANOPAGTO') or
             SameText(Achou.Tabela, 'TRIBUTACAO') then
       { sem corte: o POS precisa das formas, dos planos e da tributação para vender }
@@ -821,9 +817,9 @@ begin
         'AND T.CODPROD = P.CODPROD AND T.NUMREGIAO = F.NUMREGIAO AND T.CODST IS NOT NULL ' +
         'AND NVL(T.PVENDA, 0) > 0 AND NVL(T.EXCLUIDO, ''N'') <> ''S'' AND P.DTEXCLUSAO IS NULL ' +
         'AND NVL(P.CODAUXILIAR, 0) > 0 ORDER BY P.CODPROD) WHERE ROWNUM <= %d)',
-        [Sql, LimiteDaCarga(P, ACorpo)])
+        [Sql, LimiteDaCarga])
     else
-      Sql := Format('SELECT * FROM (%s) X_LIMITE WHERE ROWNUM <= %d', [Sql, LimiteDaCarga(P, ACorpo)]);
+      Sql := Format('SELECT * FROM (%s) X_LIMITE WHERE ROWNUM <= %d', [Sql, LimiteDaCarga]);
   end;
   Sql := Format('SELECT * FROM (SELECT X_Q.*, ROW_NUMBER() OVER (ORDER BY %s) X_RN FROM (%s) X_Q) ' +
     ' WHERE X_RN > :X_DE AND X_RN <= :X_ATE ORDER BY X_RN', [Chaves, Sql]);

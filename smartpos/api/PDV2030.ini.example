@@ -39,7 +39,7 @@ ChaveRegistro=
 ConexoesOracle=10
 
 [Carga]
-; 0 = carga normal. >0 = no máximo N linhas por tabela, só no POS de teste. O totem ignora.
+; 0 = carga normal no totem e no POS. >0 = no máximo N linhas por tabela, só para teste.
 LimiteRegistros=0
 
 [Cobrancas]

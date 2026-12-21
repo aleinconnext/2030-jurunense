@@ -85,7 +85,7 @@ planos/formas, fiscal ou completa), como `uPDV.UI.EscolherCarga`.
 
 1. `POST /carga/plano`: o servidor olha os flags do PCCAIXA deste caixa e as datas da última carga que o POS
    mandou, e devolve as etapas. Os SELECTs são os mesmos do F5 (`TRepoImportacao`). Com
-   `[Carga] LimiteRegistros` no `PDV2030.ini` > 0 (só teste local/homologação do POS), cada tabela devolve no máximo essa quantidade de linhas. O totem (serial `TOTEM...`) recebe a carga completa mesmo com esse valor. Na produção o limite fica em `0`.
+   `[Carga] LimiteRegistros` no `PDV2030.ini` vale para o totem e para o POS. Com valor > 0 (só teste local/homologação), cada tabela devolve no máximo essa quantidade de linhas. Na produção o limite fica em `0`.
    Em EMPREGADO o corte ordena primeiro o operador de caixa (CODFUNC > 0), senão o UNION devolvia só vendedor sem senha.
    Produto, preço, estoque e embalagem ficam nos mesmos códigos vendáveis. Formas, planos e tributação vão inteiros, para o PIX e o cartão existirem no caixa.
 2. `POST /carga/pagina`: páginas das tabelas (ROW_NUMBER no Oracle). Na carga completa de uma tabela, cada

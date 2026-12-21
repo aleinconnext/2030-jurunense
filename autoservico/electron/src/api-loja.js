@@ -21,13 +21,13 @@ class ApiLoja {
   }
 
   cargaPlano(parametro, completa, flags) {
-    const corpo = { parametro, completa: !!completa, origem: "totem" };
+    const corpo = { parametro, completa: !!completa };
     if (!completa && flags && flags.length) corpo.flags = flags;
     return this.chamar("POST", "/carga/plano", corpo, true);
   }
 
   cargaPagina(etapa, pagina, parametro) {
-    return this.chamar("POST", "/carga/pagina", { etapa, pagina, tamanho: 3000, parametro, origem: "totem" }, true);
+    return this.chamar("POST", "/carga/pagina", { etapa, pagina, tamanho: 3000, parametro }, true);
   }
 
   cargaConfirmar(flags, parametro) {
