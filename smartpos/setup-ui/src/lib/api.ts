@@ -6,6 +6,32 @@ export type Filial = {
   caixas: number
 }
 
+export type Campo535 = {
+  nome: string
+  rotulo: string
+  valor: string
+  segredo: boolean
+  preenchido: boolean
+}
+
+export type Grupo535 = {
+  id: string
+  titulo: string
+  campos: Campo535[]
+}
+
+export type Config535 = {
+  codigo: string
+  nome: string
+  somenteLeitura: boolean
+  consultaSimples: boolean
+  hubPronto: boolean
+  certificadoPronto: boolean
+  aviso: string
+  pendencias: string[]
+  grupos: Grupo535[]
+}
+
 export type CaixaLista = {
   numcx: number
   numcxfiscal: number

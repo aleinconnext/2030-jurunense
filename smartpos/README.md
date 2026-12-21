@@ -150,7 +150,7 @@ no PC, no tablet ou no celular: o painel empilha a lista de caixas em cartões a
 O cabeçalho usa a logo Jurunense e os ícones Lucide.
 Login com usuário/senha do WinThor (permissão na **rotina 551** via rotina 530 / `PCCONTRO`), escolha a
 filial e gerencie os caixas do **PCCAIXA** daquela loja. A tela tem pesquisa e filtros com autocomplete. Ao editar um
-caixa, o formulário traz todos os campos do PCCAIXA em abas com ícone (identificacao, documento, equipamento, TEF, carga e ECF), com o controle certo de cada campo (data, numero, Sim/Nao e listas); **Salvar** grava no WinThor. As acoes mostram um aviso de carregamento enquanto esperam a API. Liberar/bloquear,
+caixa, o formulário traz todos os campos do PCCAIXA em abas com ícone (identificacao, documento, equipamento, TEF, carga e ECF), com o controle certo de cada campo (data, numero, Sim/Nao e listas); **Salvar** grava no WinThor. Em cada filial há **Rotina 535**, só leitura: emitente, certificado A1/CSC e Payment Hub. Senha, CSC, client secret e o arquivo do certificado não aparecem. As acoes mostram um aviso de carregamento enquanto esperam a API. Liberar/bloquear,
 desvincular aparelho e o QR continuam no POS.
 O código é uma connection string (`pdv2030://conectar?url=...&numcx=...&sig=...`): o POS lê, valida a
 assinatura HMAC e se registra sozinho. Persistência do POS: `PDV2030Api.caixas.json` (liberado/bloqueado)

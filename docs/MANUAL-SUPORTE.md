@@ -168,6 +168,7 @@ SELECT NUMCX, NUMCXFISCAL, CODFILIAL, TIPOIMP, CODBANCO, TIPO,
 A rotina **535** no WinThor parametriza filial + certificado + Hub. **Não** é tela de impressora.
 
 1. Em `PCFILIAL` / `PARAMFILIAL`: `UTILIZAPAYMENTHUB = S` e URLs/usuário/senha/client do Hub.
+   No painel da API (`/setup`), a filial tem **Rotina 535** para conferir emitente, certificado/CSC e Hub. A tela só lê o WinThor e não mostra senha, CSC nem client secret.
 2. Em `COBRANCA` (local e Oracle): cobrança **PIX** com `CARTEIRADIGITAL = 'S'`  
    (ex.: `CODCOB = PIX`, `CODCOBSEFAZ = 17`, `NOMECARTEIRADIGITAL = pix`).
 3. No PDV: login on-line espelha Hub em `PARAMETRO` → no fechamento **F9** seleciona PIX → QR + polling até `APPROVED`.

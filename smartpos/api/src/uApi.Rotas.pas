@@ -410,6 +410,30 @@ begin
   end;
 end;
 
+procedure RotaSetupFilial535(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+var
+  Cod: string;
+  O: TJSONObject;
+begin
+  try
+    ExigirSetup(Req);
+    Cod := Trim(Req.Params['codigo']);
+    if Cod = '' then
+      raise EErroApi.Create(422, 'Escolha a filial para ver a rotina 535.');
+    if not FilialPermitidaSetup(ConfigPDV, ConfigApi, Cod) then
+      raise EErroApi.Create(404, 'Filial não encontrada no WinThor.');
+    O := JsonConfig535Filial(ConfigPDV, Cod);
+    if O = nil then
+      raise EErroApi.Create(404, 'Filial não encontrada no WinThor.');
+    Responder(Res, 200, O);
+  except
+    on E: EErroApi do
+      Responder(Res, E.Status, Erro(E.Message));
+    on E: Exception do
+      Responder(Res, 503, Erro(E.Message));
+  end;
+end;
+
 procedure RotaSetupListar(Req: THorseRequest; Res: THorseResponse; Next: TProc);
 var
   O: TJSONObject;
@@ -1067,6 +1091,7 @@ begin
   THorse.Get('/setup/favicon.svg', RotaSetupFavicon);
   THorse.Post('/setup/login', RotaSetupLogin);
   THorse.Get('/setup/filiais', RotaSetupFiliais);
+  THorse.Get('/setup/filiais/:codigo/535', RotaSetupFilial535);
   THorse.Get('/setup/caixas', RotaSetupListar);
   THorse.Post('/setup/caixas', RotaSetupCriar);
   THorse.Get('/setup/caixa/:numcx', RotaSetupCaixaJson);

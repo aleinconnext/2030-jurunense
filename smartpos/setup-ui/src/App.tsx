@@ -16,6 +16,7 @@ import {
   Save,
   Search,
   Server,
+  Settings2,
   Store,
   Unlink,
   User,
@@ -49,6 +50,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Autocomplete } from "@/components/Autocomplete"
+import { PainelConfig535 } from "@/components/Config535"
 import { FormCaixa } from "@/components/FormCaixa"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -66,11 +68,12 @@ import {
   situacaoPos,
   type CaixaDetalhe,
   type CaixaLista,
+  type Config535,
   type Filial,
   type Sessao,
 } from "@/lib/api"
 
-type Vista = "login" | "filiais" | "caixas" | "caixa"
+type Vista = "login" | "filiais" | "caixas" | "caixa" | "rotina535"
 
 function texto(valor: string) {
   return valor.toLowerCase()
@@ -116,6 +119,9 @@ export default function App() {
   const [qrAberto, setQrAberto] = useState(false)
   const [qrCaixa, setQrCaixa] = useState<CaixaDetalhe | null>(null)
   const [confirmarDesvincular, setConfirmarDesvincular] = useState(false)
+  const [config535, setConfig535] = useState<Config535 | null>(null)
+  const [erro535, setErro535] = useState("")
+  const [volta535, setVolta535] = useState<"filiais" | "caixas">("filiais")
 
   const filialAtual = filiais.find((f) => String(f.codigo) === String(filial))
 
@@ -170,6 +176,8 @@ export default function App() {
     setNomeSessao("")
     setFilial("")
     setDetalhe(null)
+    setConfig535(null)
+    setErro535("")
     sessionStorage.removeItem("setupTok")
     sessionStorage.removeItem("setupNome")
     sessionStorage.removeItem("setupFilial")
@@ -200,6 +208,31 @@ export default function App() {
     } finally {
       setCarregandoFiliais(false)
       if (mostrar) encerrarAcao()
+    }
+  }
+
+  async function abrirRotina535(cod: string, volta: "filiais" | "caixas") {
+    if (!iniciarAcao("Lendo a rotina 535 da filial...")) return
+    setVolta535(volta)
+    setErro535("")
+    setConfig535(null)
+    setVista("rotina535")
+    try {
+      const dados = await api<Config535>(
+        "GET",
+        "/setup/filiais/" + encodeURIComponent(cod) + "/535",
+        token,
+      )
+      setConfig535(dados)
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e)
+      if (msg.toLowerCase().includes("login") || msg.includes("401")) {
+        sair()
+        return
+      }
+      setErro535(msg)
+    } finally {
+      encerrarAcao()
     }
   }
 
@@ -486,22 +519,36 @@ export default function App() {
             ) : (
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {filiaisFiltradas.map((f) => (
-                  <button
+                  <div
                     key={f.codigo}
-                    type="button"
-                    onClick={() => void escolherFilial(f.codigo)}
-                    className="rounded-xl bg-card p-4 text-left ring-1 ring-foreground/10 transition hover:ring-primary/40 focus-visible:ring-3 focus-visible:ring-ring/50"
+                    className="grid gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10"
                   >
-                    <div className="flex items-center gap-2 font-medium">
-                      <Building2 className="size-4 text-primary" aria-hidden="true" />
-                      Filial {f.codigo}
-                    </div>
-                    <div className="mt-1">{f.nome}</div>
-                    <div className="text-sm text-muted-foreground">
-                      {(f.cidade || "") + (f.uf ? "/" + f.uf : "")}
-                      {f.caixas ? " · " + f.caixas + " caixa(s)" : ""}
-                    </div>
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => void escolherFilial(f.codigo)}
+                      className="text-left transition hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                    >
+                      <div className="flex items-center gap-2 font-medium">
+                        <Building2 className="size-4 text-primary" aria-hidden="true" />
+                        Filial {f.codigo}
+                      </div>
+                      <div className="mt-1">{f.nome}</div>
+                      <div className="text-sm text-muted-foreground">
+                        {(f.cidade || "") + (f.uf ? "/" + f.uf : "")}
+                        {f.caixas ? " · " + f.caixas + " caixa(s)" : ""}
+                      </div>
+                    </button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={Boolean(ocupado)}
+                      onClick={() => void abrirRotina535(f.codigo, "filiais")}
+                    >
+                      <Settings2 />
+                      Rotina 535
+                    </Button>
+                  </div>
                 ))}
               </div>
             )}
@@ -525,6 +572,14 @@ export default function App() {
                 {filialAtual ? " · " + filialAtual.nome : ""}
               </h1>
               <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+                <Button
+                  variant="outline"
+                  disabled={Boolean(ocupado)}
+                  onClick={() => void abrirRotina535(filial, "caixas")}
+                >
+                  <Settings2 />
+                  Rotina 535
+                </Button>
                 <Button
                   variant="outline"
                   onClick={() => {
@@ -687,6 +742,44 @@ export default function App() {
             {listaErro ? (
               <Alert variant="destructive">
                 <AlertDescription>{listaErro}</AlertDescription>
+              </Alert>
+            ) : null}
+          </section>
+        ) : null}
+
+        {vista === "rotina535" ? (
+          <section className="grid gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h1 className="flex items-center gap-2 text-xl font-semibold">
+                <Settings2 className="size-5" aria-hidden="true" />
+                Rotina 535
+                {config535 ? " · filial " + config535.codigo + (config535.nome ? " · " + config535.nome : "") : ""}
+              </h1>
+              <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setConfig535(null)
+                    setErro535("")
+                    setVista(volta535)
+                  }}
+                >
+                  <ArrowLeft />
+                  Voltar
+                </Button>
+                <Button variant="outline" onClick={sair}>
+                  <LogOut />
+                  Sair
+                </Button>
+              </div>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Emitente, certificado A1, CSC e Payment Hub cadastrados na rotina 535 do WinThor.
+            </p>
+            {config535 ? <PainelConfig535 dados={config535} /> : null}
+            {erro535 ? (
+              <Alert variant="destructive">
+                <AlertDescription>{erro535}</AlertDescription>
               </Alert>
             ) : null}
           </section>

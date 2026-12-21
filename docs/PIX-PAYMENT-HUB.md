@@ -69,6 +69,10 @@ Persistência: `CRECEBER` / `PCPREST` → `NUMTRANSPAGDIGITAL`, `NSUPAGDIGITAL` 
 - Autorização do usuário para testes com escrita / `.exe`.
 - Não versionar senha, token, certificado.
 
+## Painel da API
+
+No `/setup` da API Delphi, cada filial tem a opção **Rotina 535**. A consulta é só leitura (`GET /setup/filiais/:codigo/535`) e mostra emitente, situação do certificado A1/CSC e os campos do Payment Hub. Senha, CSC, client secret e o BLOB do certificado não saem na resposta.
+
 ## Units
 
 - `uPDV.Servico.PaymentHub` — cliente HTTP
