@@ -12,7 +12,7 @@ const { ErroTotem, regra, conflito, naoEncontrado } = require("./erro");
 const { parseCupom, codigoCupom } = require("./gaiola");
 const nfce = require("./nfce");
 const nfceXml = require("./nfce-xml");
-const { arred, cpfValido, compraVazia, total, pago, falta } = require("./venda");
+const { arred, cpfValido, compraVazia, total, pago, falta, valorPagamento } = require("./venda");
 
 const COLUNAS_DO_POS = [
   "PROXNUMAUX",
@@ -84,6 +84,7 @@ class Totem {
     if (this.api && tok) this.api.token = tok;
     this.compra = compraVazia();
     this.pixTransacao = "";
+    this.pixValor = 0;
     this.pixForma = "pix";
     this.pixDemo = true;
     this.ultima = null;
@@ -99,7 +100,7 @@ class Totem {
   }
 
   jsonEstado() {
-    const formas = this.banco.formasLiberadas();
+    const formas = this.formasDoTotem();
     return {
       modo: this.cfg.modo,
       loja: { nome: this.cfg.lojaNome, filial: this.cfg.filialNome, filialCodigo: this.cfg.codFilial },
@@ -153,6 +154,7 @@ class Totem {
       ociosoSegundos: this.cfg.ociosoSegundos,
       avisoSegundos: this.cfg.avisoSegundos,
       pixTimeoutSegundos: this.cfg.pixTimeoutSegundos,
+      listarCarteiraDigital: this.cfg.listarCarteiraDigital ? "S" : "N",
       gaiola: this.cfg.gaiola,
       tela: this.cfg.tela,
       telaCheia: this.cfg.telaCheia,
@@ -213,6 +215,11 @@ class Totem {
       total: total(this.compra),
       pago: pago(this.compra),
       falta: falta(this.compra),
+      pagamentos: this.compra.pagamentos.map((p) => ({
+        forma: p.forma,
+        descricao: p.descricao,
+        valor: p.valor,
+      })),
       cpf: this.compra.cpf,
       qtd: this.compra.itens.reduce((s, i) => s + i.qtd, 0),
     };
@@ -265,7 +272,7 @@ class Totem {
     return {
       operador: { matricula: this.operador.codFunc, nome: this.operador.nome },
       caixa: { numcx: this.cfg.numCx, filial: this.cfg.codFilial },
-      pixHabilitado: this.banco.formasLiberadas().some((f) => f.id === "pix" || f.id === "carteira"),
+      pixHabilitado: this.formasDoTotem().some((f) => f.id === "pix" || f.id === "carteira"),
     };
   }
 
@@ -315,6 +322,10 @@ class Totem {
     if (corpo.avisoSegundos != null) this.cfg.avisoSegundos = Math.max(5, Number(corpo.avisoSegundos) || 15);
     if (corpo.pixTimeoutSegundos != null) this.cfg.pixTimeoutSegundos = Math.max(30, Number(corpo.pixTimeoutSegundos) || 120);
     if (corpo.gaiola != null) this.cfg.gaiola = Math.max(1, Number(corpo.gaiola) || 1);
+    if (corpo.listarCarteiraDigital != null) {
+      const flag = String(corpo.listarCarteiraDigital).toUpperCase();
+      this.cfg.listarCarteiraDigital = ["S", "SIM", "1", "TRUE"].includes(flag);
+    }
     salvarLocais(this.cfg);
     return this.parametrosPublicos();
   }
@@ -350,6 +361,16 @@ class Totem {
       horaInicio: new Date().toISOString().slice(0, 19),
     };
     this.pixTransacao = "";
+    this.pixValor = 0;
+    return this.compraJson();
+  }
+
+  cancelarPixPendente() {
+    this.exigirCompra();
+    this.pixTransacao = "";
+    this.pixValor = 0;
+    this.pixDemo = false;
+    this.hub.parar();
     return this.compraJson();
   }
 
@@ -425,6 +446,7 @@ class Totem {
     if (this.compra.itens.length) this.exigirCancelamento("venda", corpo || {});
     this.compra = compraVazia();
     this.pixTransacao = "";
+    this.pixValor = 0;
     return this.compraJson();
   }
 
@@ -449,13 +471,33 @@ class Totem {
     return p.valorObrigCpf > 0 && total(this.compra) >= p.valorObrigCpf;
   }
 
-  async iniciarPix(forma) {
+  formasDoTotem() {
+    return this.banco.formasLiberadas({ listarCarteiraDigital: this.cfg.listarCarteiraDigital });
+  }
+
+  valorDestePagamento(valor) {
+    const saldo = falta(this.compra);
+    if (saldo <= 0) throw conflito("A venda já está paga.");
+    const informado = valorPagamento(valor, saldo);
+    if (!(informado > 0)) throw regra("Informe o valor deste pagamento.");
+    if (informado - saldo > 0.009) throw regra("O valor não pode ser maior que o saldo da venda.");
+    return informado;
+  }
+
+  formaLiberada(forma) {
+    return this.formasDoTotem().some((f) => f.id === forma);
+  }
+
+  async iniciarPix(forma, valor) {
     this.exigirCompra();
     if (!this.compra.itens.length) throw conflito("A venda não tem itens.");
     if (this.cpfObrigatorio() && !this.compra.cpf) throw regra("Informe o CPF na nota para continuar.");
-    const valor = falta(this.compra);
-    if (valor <= 0) throw conflito("A venda já está paga.");
-    this.pixForma = forma || "pix";
+    const escolhida = forma || "pix";
+    if (!this.formaLiberada(escolhida)) throw regra("Esta forma de pagamento não está liberada neste totem.");
+    if (this.pixTransacao) throw conflito("Já existe um pagamento do Hub aguardando confirmação.");
+    const cobrado = this.valorDestePagamento(valor);
+    this.pixForma = escolhida;
+    this.pixValor = cobrado;
     if (modoLoja(this.cfg)) {
       if (!this.api) throw regra("Configure o servidor da loja para cobrar no Payment Hub.");
       if (!this.servidorOk) {
@@ -464,18 +506,18 @@ class Totem {
       const carteira = (this.banco.carteiraPix() || {}).nome || "pix";
       let r;
       try {
-        r = await this.api.criarPix(valor, this.cfg.codFunc, carteira);
+        r = await this.api.criarPix(cobrado, this.cfg.codFunc, carteira);
       } catch (e) {
         if (e.status === 401) {
           await this.reregistrar();
-          r = await this.api.criarPix(valor, this.cfg.codFunc, carteira);
+          r = await this.api.criarPix(cobrado, this.cfg.codFunc, carteira);
         } else throw e;
       }
       this.pixTransacao = r.transacao || "";
       this.hub.acompanhar(this.pixTransacao, this.pixForma);
       this.pixDemo = false;
       return {
-        valor,
+        valor: cobrado,
         transacao: this.pixTransacao,
         qrcodePngBase64: r.qrcodePngBase64 || "",
         demo: false,
@@ -484,9 +526,9 @@ class Totem {
     }
     this.pixTransacao = `DEMO-${crypto.randomUUID()}`;
     this.pixDemo = true;
-    const payload = `PIX-DEMO|${this.cfg.serial}|${valor.toFixed(2)}|${this.pixTransacao}`;
+    const payload = `PIX-DEMO|${this.cfg.serial}|${cobrado.toFixed(2)}|${this.pixTransacao}`;
     return {
-      valor,
+      valor: cobrado,
       transacao: this.pixTransacao,
       qrcodePngBase64: await qrPngBase64(payload),
       demo: true,
@@ -502,12 +544,13 @@ class Totem {
     if (aviso && aviso.status === "aprovado") {
       this.aplicarPixAprovado(aviso);
       this.hub.parar();
-      return { ...aviso, canal: "websocket" };
+      return { ...aviso, canal: "websocket", compra: this.compraJson() };
     }
     if (aviso && (aviso.status === "cancelado" || aviso.status === "recusado")) {
       this.pixTransacao = "";
+      this.pixValor = 0;
       this.hub.parar();
-      return { ...aviso, canal: "websocket" };
+      return { ...aviso, canal: "websocket", compra: this.compraJson() };
     }
     let st;
     try {
@@ -523,9 +566,10 @@ class Totem {
       this.hub.parar();
     } else if (st.status === "cancelado") {
       this.pixTransacao = "";
+      this.pixValor = 0;
       this.hub.parar();
     }
-    return { ...st, canal: "http" };
+    return { ...st, canal: "http", compra: this.compraJson() };
   }
 
   confirmarPixDemo() {
@@ -535,13 +579,18 @@ class Totem {
   }
 
   aplicarPixAprovado(st) {
-    const valor = falta(this.compra);
+    if (this.compra.pagamentos.some((p) => p.transacao && p.transacao === this.pixTransacao)) {
+      this.pixTransacao = "";
+      this.pixValor = 0;
+      return;
+    }
+    const valor = this.pixValor > 0 ? this.pixValor : falta(this.compra);
     const cart = this.banco.carteiraPix();
     const tx = this.pixTransacao;
     this.compra.pagamentos.push({
       forma: this.pixForma,
       codcob: cart ? cart.CODCOB : "PIX",
-      descricao: cart ? cart.nome : "PIX",
+      descricao: this.pixForma === "carteira" ? "CARTEIRA DIGITAL" : cart ? cart.nome : "PIX",
       valor,
       parcelas: 1,
       autorizacao: st.nsu || "",
@@ -550,21 +599,23 @@ class Totem {
       processador: st.processador || "",
     });
     this.pixTransacao = "";
+    this.pixValor = 0;
   }
 
-  pagarCartao(forma, parcelas, aprovado, motivo) {
+  pagarCartao(forma, parcelas, aprovado, motivo, valor) {
     this.exigirCompra();
+    if (!this.formaLiberada(forma)) throw regra("Esta forma de pagamento não está liberada neste totem.");
     if (modoLoja(this.cfg)) {
       throw regra("A maquininha do totem ainda não está ligada. Pague com Pix.");
     }
     if (!aprovado) throw regra(motivo || "O pagamento não foi concluído.");
-    const valor = falta(this.compra);
+    const cobrado = this.valorDestePagamento(valor);
     const hhmmss = agoraSql().slice(11).replace(/:/g, "");
     this.compra.pagamentos.push({
       forma,
       codcob: "CAR",
       descricao: forma === "debito" ? "DEBITO" : "CREDITO",
-      valor,
+      valor: cobrado,
       parcelas: Math.max(1, Number(parcelas) || 1),
       autorizacao: `AUT${hhmmss}`,
       nsu: `NSU${hhmmss}`,
@@ -650,6 +701,7 @@ class Totem {
     this.ultima = compra;
     this.compra = compraVazia();
     this.pixTransacao = "";
+    this.pixValor = 0;
     return compra;
   }
 

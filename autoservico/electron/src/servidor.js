@@ -51,14 +51,21 @@ function criarServidor(totem) {
   app.put("/compra/item/:codigo", rota((req) => totem.alterarQtd(req.params.codigo, Number(req.body.delta || 0), req.body || {})));
   app.delete("/compra/item/:codigo", rota((req) => totem.remover(req.params.codigo, req.body || {})));
   app.put("/compra/cpf", rota((req) => totem.cpf(req.body.cpf || "")));
-  app.post("/compra/pix", rota((req) => totem.iniciarPix(req.body.forma || "pix")));
+  app.post("/compra/pix", rota((req) => totem.iniciarPix(req.body.forma || "pix", req.body.valor)));
   app.get("/compra/pix", rota(() => totem.statusPix()));
+  app.post("/compra/pix/cancelar", rota(() => totem.cancelarPixPendente()));
   app.post("/compra/pix/demo", rota(() => {
     if (modoLoja(totem.cfg)) throw new ErroTotem(422, "O Pix desta compra é do Payment Hub. Aguarde a confirmação.");
     return totem.confirmarPixDemo();
   }));
   app.post("/compra/cartao", rota((req) =>
-    totem.pagarCartao(req.body.forma, req.body.parcelas == null ? 1 : req.body.parcelas, req.body.aprovado !== false, req.body.motivo || "")
+    totem.pagarCartao(
+      req.body.forma,
+      req.body.parcelas == null ? 1 : req.body.parcelas,
+      req.body.aprovado !== false,
+      req.body.motivo || "",
+      req.body.valor
+    )
   ));
   app.post("/compra/finalizar", rota(async () => {
     const r = await totem.finalizar();

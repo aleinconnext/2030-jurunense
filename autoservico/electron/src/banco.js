@@ -305,7 +305,8 @@ class Banco {
     return r.n > 0;
   }
 
-  formasLiberadas() {
+  formasLiberadas(opcoes) {
+    const listarCarteira = !!(opcoes && opcoes.listarCarteiraDigital);
     let formas = [
       { id: "pix", rotulo: "Pix", tipo: "qr" },
       { id: "debito", rotulo: "Cartão de débito", tipo: "cartao" },
@@ -313,13 +314,15 @@ class Banco {
       { id: "carteira", rotulo: "Carteira digital", tipo: "qr" },
     ];
     const n = this.db.prepare("SELECT COUNT(*) AS n FROM COBRANCA").get().n;
-    if (n === 0) return formas;
-    formas = formas.filter((f) => {
-      if (f.id === "pix") return !!this.carteiraPix();
-      if (f.id === "carteira") return this.temCarteira();
-      if (f.id === "debito" || f.id === "credito") return !!this.cobranca("CAR") || !!this.cobranca("D") || n > 0;
-      return true;
-    });
+    if (n > 0) {
+      formas = formas.filter((f) => {
+        if (f.id === "pix") return !!this.carteiraPix();
+        if (f.id === "carteira") return this.temCarteira();
+        if (f.id === "debito" || f.id === "credito") return !!this.cobranca("CAR") || !!this.cobranca("D") || n > 0;
+        return true;
+      });
+    }
+    if (!listarCarteira) formas = formas.filter((f) => f.id !== "carteira");
     if (!formas.length) formas.push({ id: "pix", rotulo: "Pix", tipo: "qr" });
     return formas;
   }

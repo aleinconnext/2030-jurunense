@@ -36,6 +36,8 @@ OciosoSegundos=60
 AvisoSegundos=15
 ; Tempo de validade do Pix do Hub (segundos)
 PixTimeoutSegundos=120
+; N = não lista o botão Carteira digital. S = lista, quando a carga tiver carteira.
+ListarCarteiraDigital=N
 ; Monitor do totem (1 = primeira tela da esquerda, 2 = segunda). No PC de teste a tela 2 está na vertical.
 Tela=2
 ; S = janela em tela cheia, sem borda

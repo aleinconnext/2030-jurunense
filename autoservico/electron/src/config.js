@@ -21,6 +21,7 @@ function padrao() {
     ociosoSegundos: 60,
     avisoSegundos: 15,
     pixTimeoutSegundos: 120,
+    listarCarteiraDigital: false,
     tela: 2,
     telaCheia: true,
     pasta: __dirname,
@@ -78,6 +79,8 @@ function carregar(pasta, pastaDados) {
   cfg.ociosoSegundos = Number(ler(mapa, "Totem", "OciosoSegundos", cfg.ociosoSegundos));
   cfg.avisoSegundos = Number(ler(mapa, "Totem", "AvisoSegundos", cfg.avisoSegundos));
   cfg.pixTimeoutSegundos = Number(ler(mapa, "Totem", "PixTimeoutSegundos", cfg.pixTimeoutSegundos));
+  const carteira = String(ler(mapa, "Totem", "ListarCarteiraDigital", cfg.listarCarteiraDigital ? "S" : "N")).toUpperCase();
+  cfg.listarCarteiraDigital = ["S", "SIM", "1", "TRUE"].includes(carteira);
   cfg.tela = Number(ler(mapa, "Totem", "Tela", cfg.tela)) || 2;
   const cheia = String(ler(mapa, "Totem", "TelaCheia", "S")).toUpperCase();
   cfg.telaCheia = !["N", "NAO", "0", "FALSE"].includes(cheia);
@@ -132,6 +135,7 @@ function salvarLocais(cfg) {
     `OciosoSegundos=${cfg.ociosoSegundos}`,
     `AvisoSegundos=${cfg.avisoSegundos}`,
     `PixTimeoutSegundos=${cfg.pixTimeoutSegundos}`,
+    `ListarCarteiraDigital=${cfg.listarCarteiraDigital ? "S" : "N"}`,
     `Tela=${cfg.tela}`,
     `TelaCheia=${cfg.telaCheia ? "S" : "N"}`,
     "",

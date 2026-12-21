@@ -51,3 +51,4 @@ Se a opção de iniciar com o Windows ficou marcada, isso acontece sozinho ao li
 A carga do totem traz o cadastro inteiro. O `PDV2030.ini` guarda a configuração da API. O `PDV2030Api.ini` fica só com o `[ParametroCaixa]`.
 
 Cartão no pinpad ainda não entra: no totem o pagamento real é o Pix do Hub, depois da rotina 535.
+O `autosservico.ini` traz `ListarCarteiraDigital=N`, então o botão **Carteira digital** não aparece. A venda pode receber mais de uma forma até completar o total.

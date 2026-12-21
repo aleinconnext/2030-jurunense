@@ -29,7 +29,8 @@ connection string do QR e os grupos da carga seletiva.
 | 7 | Bipar produto da carga | Preço da região, não o catálogo local. |
 | 8 | Bipar código inexistente | “Não reconhecemos este produto…” |
 | 9 | Finalizar → Pix | QR real do Payment Hub. A tela espera a confirmação. |
-| 10 | Pagar o QR no aplicativo do banco | WebSocket (ou GET) devolve `aprovado` e a compra fecha. |
+| 10 | Pagar o QR no aplicativo do banco | WebSocket (ou GET) devolve `aprovado`. Se ainda faltar valor, a tela volta para outra forma. A compra fecha quando o saldo zera. |
+| 10a | `ListarCarteiraDigital=N` | A tela de pagamento não mostra **Carteira digital**. Com `S`, o botão aparece. |
 | 11 | Cartão | “A maquininha do totem ainda não está ligada. Pague com Pix.” |
 | 12 | Cupom e gaiola | Cupom `ZN-…` de uso único. |
 | 13 | Fila | `POST /totem/sync` reduz pendentes quando o WinThor aceita. |

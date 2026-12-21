@@ -21,4 +21,5 @@ test("separa a pasta do programa da pasta de dados do totem instalado", () => {
   const lido = carregar(programa, dados);
   assert.equal(lido.modo, "loja");
   assert.equal(lido.serial, "TOTEM-02");
+  assert.equal(lido.listarCarteiraDigital, false);
 });

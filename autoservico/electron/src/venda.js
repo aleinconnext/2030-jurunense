@@ -29,4 +29,13 @@ function falta(compra) {
   return arred(Math.max(0, total(compra) - pago(compra)), 2);
 }
 
-module.exports = { arred, cpfValido, compraVazia, total, pago, falta };
+function valorPagamento(valor, saldo) {
+  if (valor == null || valor === "") return saldo;
+  let texto = String(valor).trim();
+  if (texto.includes(",")) texto = texto.replace(/\./g, "").replace(",", ".");
+  const n = arred(Number(texto), 2);
+  if (!(n > 0)) return 0;
+  return n;
+}
+
+module.exports = { arred, cpfValido, compraVazia, total, pago, falta, valorPagamento };

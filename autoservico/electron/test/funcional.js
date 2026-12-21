@@ -268,6 +268,50 @@ test("loja sem QR pede a connection string", async () => {
   }
 });
 
+test("padrao nao lista carteira digital e aceita mais de um pagamento", async () => {
+  const { chamar, srv, totem } = await subir();
+  try {
+    const estado = await chamar("GET", "/totem/estado");
+    assert.equal(estado.status, 200);
+    assert.equal((estado.json.formas || []).some((f) => f.id === "carteira"), false);
+    assert.equal((estado.json.formas || []).some((f) => f.id === "pix"), true);
+
+    await chamar("POST", "/compra/iniciar", {});
+    const item = await chamar("POST", "/compra/item", { codigo: "789100010100", qtd: 1 });
+    assert.equal(item.status, 200, JSON.stringify(item.json));
+    const total = item.json.compra.total;
+    assert.ok(total > 10);
+
+    const carteira = await chamar("POST", "/compra/pix", { forma: "carteira", valor: 10 });
+    assert.equal(carteira.status, 422, JSON.stringify(carteira.json));
+
+    const parcial = await chamar("POST", "/compra/pix", { forma: "pix", valor: 10 });
+    assert.equal(parcial.status, 200, JSON.stringify(parcial.json));
+    assert.equal(parcial.json.valor, 10);
+    const conf = await chamar("POST", "/compra/pix/demo", {});
+    assert.equal(conf.status, 200, JSON.stringify(conf.json));
+    assert.equal(conf.json.compra.pago, 10);
+    assert.equal(conf.json.compra.falta, Math.round((total - 10) * 100) / 100);
+    assert.equal(conf.json.compra.pagamentos.length, 1);
+
+    const cedo = await chamar("POST", "/compra/finalizar", {});
+    assert.equal(cedo.status, 409);
+
+    const resto = Math.round((total - 10) * 100) / 100;
+    const cartao = await chamar("POST", "/compra/cartao", { forma: "debito", aprovado: true, valor: resto });
+    assert.equal(cartao.status, 200, JSON.stringify(cartao.json));
+    assert.equal(cartao.json.falta, 0);
+    assert.equal(cartao.json.pagamentos.length, 2);
+
+    const cupom = await chamar("POST", "/compra/finalizar", {});
+    assert.equal(cupom.status, 200, JSON.stringify(cupom.json));
+    assert.equal((cupom.json.pagamentos || []).length, 2);
+  } finally {
+    srv.close();
+    totem.banco.close();
+  }
+});
+
 test("cartao aprovado fecha compra", async () => {
   const { chamar, srv, totem } = await subir();
   try {

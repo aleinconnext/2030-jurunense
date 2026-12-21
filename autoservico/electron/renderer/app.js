@@ -13,6 +13,7 @@ const estado = {
   ocioso: null,
   poll: null,
   parcelas: 1,
+  valorPagamento: "",
   login: { matricula: "", senha: "", erro: "" },
   config: { serial: "", conexao: "", erro: "", ocupado: false },
   caixa: { matricula: "", senha: "", erro: "", vista: "login", grupos: gruposPadrao() },
@@ -262,13 +263,39 @@ function telaScan() {
   </main>`;
 }
 
+function faltaDaCompra() {
+  return Number((estado.compra && estado.compra.falta) != null ? estado.compra.falta : estado.compra.total) || 0;
+}
+
+function valorDigitado() {
+  const campo = $("#valor-pagar");
+  const bruto = campo ? campo.value : estado.valorPagamento;
+  const texto = String(bruto || "").trim();
+  if (!texto) return faltaDaCompra();
+  const n = texto.includes(",") ? Number(texto.replace(/\./g, "").replace(",", ".")) : Number(texto);
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : NaN;
+}
+
 function telaPagar() {
   const formas = (estado.dados && estado.dados.formas) || [];
   const cpf = estado.compra.cpf || "";
+  const pags = (estado.compra && estado.compra.pagamentos) || [];
+  const falta = faltaDaCompra();
+  const valorTela = estado.valorPagamento || falta.toFixed(2).replace(".", ",");
   return `${etapas("pagar")}<main class="pagar">
-    <button class="btn-sec" id="voltar-scan" style="align-self:flex-start">Voltar</button>
+    ${pags.length ? "" : `<button class="btn-sec" id="voltar-scan" style="align-self:flex-start">Voltar</button>`}
     <h1>Como você quer pagar?</h1>
-    <p>Total: ${dinheiro(estado.compra.total)}</p>
+    <div class="resumo-pagar">
+      <p>Total: ${dinheiro(estado.compra.total)}</p>
+      ${pags.map((p) => `<p>${esc(p.descricao || p.forma)}: ${dinheiro(p.valor)}</p>`).join("")}
+      <p><b>Falta pagar: ${dinheiro(falta)}</b></p>
+    </div>
+    <div class="cpf-nota">
+      <label for="valor-pagar">Valor deste pagamento</label>
+      <div class="linha-cpf">
+        <input id="valor-pagar" inputmode="decimal" value="${esc(valorTela)}" />
+      </div>
+    </div>
     <div class="cpf-nota">
       <label for="cpf">${estado.dados && estado.dados.cpfObrigatorio ? "CPF na nota (obrigatório)" : "CPF na nota (opcional)"}</label>
       <div class="linha-cpf">
@@ -288,7 +315,7 @@ function telaPix() {
   const p = estado.pix || {};
   return `${etapas("pagar")}<main class="pix">
     <h1>Pague com Pix</h1>
-    <p>Abra o aplicativo do seu banco, escaneie o QR Code e confirme o valor de ${dinheiro(p.valor || estado.compra.total)}.</p>
+    <p>Abra o aplicativo do seu banco, escaneie o QR Code e confirme o valor de ${dinheiro(p.valor || faltaDaCompra())}.</p>
     ${p.qrcodePngBase64 ? `<img alt="QR Code Pix" src="data:image/png;base64,${p.qrcodePngBase64}" />` : ""}
     <p>Aguardando a confirmação do pagamento…</p>
     <button class="btn-sec" id="outra-forma">Cancelar e escolher outra forma</button>
@@ -399,6 +426,7 @@ function telaCaixa() {
       <input id="p-pix" inputmode="numeric" value="${p.pixTimeoutSegundos || 120}" />
       <label for="p-gaiola">Gaiola</label>
       <input id="p-gaiola" inputmode="numeric" value="${p.gaiola || 1}" />
+      <label class="linha-carga"><input type="checkbox" id="p-carteira" ${p.listarCarteiraDigital === "S" ? "checked" : ""} /> Listar Carteira digital</label>
       ${estado.caixa.erro ? `<p class="aviso">${estado.caixa.erro}</p>` : ""}
       <button class="btn" id="p-salvar">Salvar parâmetros do totem</button>
       <button class="btn-sec" id="cx-menu">Voltar ao menu</button>
@@ -598,8 +626,17 @@ function ligar() {
   });
   $("#sim-cancela")?.addEventListener("click", voltarInicio);
   $("#voltar-scan")?.addEventListener("click", () => {
+    if (((estado.compra && estado.compra.pagamentos) || []).length) {
+      estado.aviso = "A venda já tem pagamento. Escolha a forma para o valor que falta.";
+      estado.tela = "pagar";
+      desenhar();
+      return;
+    }
     estado.tela = "compras";
     desenhar();
+  });
+  $("#valor-pagar")?.addEventListener("input", () => {
+    estado.valorPagamento = $("#valor-pagar").value;
   });
   $("#gravar-cpf")?.addEventListener("click", async () => {
     try {
@@ -619,8 +656,12 @@ function ligar() {
   document.querySelectorAll("[data-mais]").forEach((b) => b.addEventListener("click", () => mudar(b.dataset.mais, 1)));
   document.querySelectorAll("[data-menos]").forEach((b) => b.addEventListener("click", () => mudar(b.dataset.menos, -1)));
   document.querySelectorAll("[data-rem]").forEach((b) => b.addEventListener("click", () => remover(b.dataset.rem)));
-  $("#outra-forma")?.addEventListener("click", () => {
+  $("#outra-forma")?.addEventListener("click", async () => {
     pararPoll();
+    try {
+      estado.compra = await api("POST", "/compra/pix/cancelar", {});
+    } catch (_) {}
+    estado.pix = null;
     estado.tela = "pagar";
     desenhar();
   });
@@ -891,6 +932,7 @@ async function salvarParams() {
       avisoSegundos: Number($("#p-aviso").value),
       pixTimeoutSegundos: Number($("#p-pix").value),
       gaiola: Number($("#p-gaiola").value),
+      listarCarteiraDigital: $("#p-carteira") && $("#p-carteira").checked ? "S" : "N",
     });
     estado.caixa.erro = "Parâmetros do totem gravados.";
     await carregar();
@@ -959,10 +1001,29 @@ async function sairOperador() {
   }
 }
 
+async function depoisDoPagamento(compra) {
+  estado.compra = compra || estado.compra;
+  estado.valorPagamento = "";
+  estado.pix = null;
+  estado.cartao = null;
+  if (faltaDaCompra() > 0.009) {
+    estado.aviso = "Pagamento registrado. Escolha a forma para o valor que falta.";
+    estado.tela = "pagar";
+    desenhar();
+    return;
+  }
+  await concluirVenda();
+}
+
 async function escolherForma(forma, tipo) {
   try {
+    const valor = valorDigitado();
+    if (!(valor > 0)) throw new Error("Informe o valor deste pagamento.");
+    if (valor - faltaDaCompra() > 0.009) throw new Error("O valor não pode ser maior que o saldo da venda.");
+    estado.valorPagamento = String(valor.toFixed(2)).replace(".", ",");
+    estado.valorEscolhido = valor;
     if (tipo === "qr") {
-      estado.pix = await api("POST", "/compra/pix", { forma });
+      estado.pix = await api("POST", "/compra/pix", { forma, valor });
       estado.pix.forma = forma;
       estado.tela = "pix";
       desenhar();
@@ -971,9 +1032,9 @@ async function escolherForma(forma, tipo) {
       estado.cartao = forma;
       estado.dialogo = {
         titulo: "Em quantas vezes?",
-        texto: `Total ${dinheiro(estado.compra.total)}. Escolha as parcelas do crédito.`,
+        texto: `Valor ${dinheiro(valor)}. Escolha as parcelas do crédito.`,
         botoes: [1, 2, 3, 6, 12]
-          .map((n) => `<button class="btn" data-parc="${n}">${n}x de ${dinheiro((estado.compra.total || 0) / n)}</button>`)
+          .map((n) => `<button class="btn" data-parc="${n}">${n}x de ${dinheiro(valor / n)}</button>`)
           .join(""),
       };
       desenhar();
@@ -1005,7 +1066,7 @@ function acompanharPix() {
       const st = await api("GET", "/compra/pix");
       if (st.status === "aprovado") {
         pararPoll();
-        await concluirVenda();
+        await depoisDoPagamento(st.compra);
       } else if (st.status === "cancelado" || st.status === "recusado") {
         pararPoll();
         estado.problema = { tipo: "pagamento", msg: st.mensagem || "O pagamento não foi concluído." };
@@ -1019,8 +1080,13 @@ function acompanharPix() {
 async function concluirCartao() {
   if (estado.tela !== "cartao") return;
   try {
-    await api("POST", "/compra/cartao", { forma: estado.cartao, parcelas: estado.parcelas, aprovado: true });
-    await concluirVenda();
+    const compra = await api("POST", "/compra/cartao", {
+      forma: estado.cartao,
+      parcelas: estado.parcelas,
+      aprovado: true,
+      valor: estado.valorEscolhido || faltaDaCompra(),
+    });
+    await depoisDoPagamento(compra);
   } catch (e) {
     estado.problema = { tipo: "pagamento", msg: e.message };
     estado.tela = "problema";

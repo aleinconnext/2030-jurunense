@@ -103,6 +103,7 @@ LojaNome=Jurunense Homecenter
 OciosoSegundos=60
 AvisoSegundos=15
 PixTimeoutSegundos=120
+ListarCarteiraDigital=N
 Tela=$tela
 TelaCheia=S
 "@

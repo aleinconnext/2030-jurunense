@@ -27,12 +27,14 @@ Pronto quando `npm test` passa nos casos de produto e estoque.
 3. Subir `PDV2030Api`. Na primeira vez o totem lê o QR de `/setup` (connection string `pdv2030://conectar?...`) e registra com essa string, como o Android. A URL assinada segue no corpo; se o IP do QR não responder neste PC, o totem usa `127.0.0.1` na mesma porta.
 4. Carga (`POST /totem/preparar` na subida), depois do registro pelo QR.
 5. Login: matrícula e senha do 2030, conferidas no EMPREGADO da carga (hash de `serial|codfunc|SENHA`).
-6. Pix e carteira digital chamam `POST /pix/cobrancas`; a API acompanha o Hub e avisa no WebSocket `/ws`.
+6. Pix chama `POST /pix/cobrancas`; a API acompanha o Hub e avisa no WebSocket `/ws`.
    O totem também consulta `GET /pix/cobrancas/{id}` se o canal cair.
+   `[Totem] ListarCarteiraDigital=N` esconde o botão **Carteira digital**. Com `S`, o botão volta quando a carga tiver carteira.
+   A tela de pagamento aceita valor parcial. Cada forma entra na venda e, se ainda faltar, o totem volta para escolher outra forma, como o POS Android. A NFC-e só sai quando o saldo zera.
 7. NSU e transação entram no pagamento, como no POS (`NUMTRANSPAGDIGITAL` / `NSUPAGDIGITAL`).
 8. Parâmetros do WinThor (`CANCELARITEM`, `CANCELARVENDA`, `CONSUMIDORFINAL`, `CODVENDEDOR`,
    `SOLICITACPFCNPJECF`, Hub) chegam na carga. O menu **Caixa** consulta esses valores e grava no
-   `.ini` só o que é do totem (ocioso, Pix, gaiola).
+   `.ini` só o que é do totem (ocioso, Pix, gaiola e listar Carteira digital).
 9. Login do caixa (atendente), carga do dia e carga seletiva (clientes, produtos, preços, empregados, planos/formas, fiscal ou completa), cancelar item/venda e logout com senha. Se o dia não tiver pendência, o totem pergunta e abre a escolha dos grupos, como o POS Android. **Escolher grupos** abre a lista com **Atualizar** visível. A carga do totem e do POS usa o mesmo `[Carga] LimiteRegistros` do `PDV2030.ini`. Com `0`, traz o cadastro inteiro. Se o totem reiniciar, a tela volta ao login do operador.
 
 Pronto quando o QR do Hub aparece e a compra só fecha depois de `aprovado`. Sem credencial na 535 a API
