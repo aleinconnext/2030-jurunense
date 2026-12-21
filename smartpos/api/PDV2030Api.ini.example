@@ -25,7 +25,7 @@ ConexoesOracle=10
 
 [Carga]
 ; 0 = carga normal (todos os registros dos flags pendentes).
-; >0 = no máximo N linhas por tabela, só para teste/homologação.
+; >0 = no máximo N linhas por tabela, só para teste/homologação do POS. O totem ignora e carrega tudo.
 LimiteRegistros=0
 
 [Cobrancas]

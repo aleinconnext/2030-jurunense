@@ -89,7 +89,7 @@ type
     property Segredo: string read FSegredo;
     property ChaveRegistro: string read FChaveRegistro;
     property ConexoesOracle: Integer read FConexoesOracle;
-    { 0 = carga normal. >0 = no máximo N linhas por tabela (homologação / teste). }
+    { 0 = carga normal. >0 = no máximo N linhas por tabela no POS de teste. O totem ignora. }
     property LimiteRegistrosCarga: Integer read FLimiteRegistrosCarga;
     property Arquivo: string read FArquivo;
     property ParametroCaixa: TStringList read FParametroCaixa;

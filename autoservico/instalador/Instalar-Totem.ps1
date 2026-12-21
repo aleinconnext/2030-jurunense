@@ -12,7 +12,6 @@ param(
   [string]$OracleUsuario = "",
   [string]$OracleSenha = "",
   [string]$AmbienteNfce = "H",
-  [int]$LimiteCarga = 0,
   [switch]$IniciarComWindows,
   [switch]$NaoIniciar
 )
@@ -111,7 +110,7 @@ TelaCheia=S
   [System.IO.File]::WriteAllText((Join-Path $pastaTotem "autosservico.ini"), $ini, $utf8)
 }
 
-function GravarIniApi($pastaApi, $oracleBanco, $oracleUsuario, $oracleSenha, $ambiente, $limite) {
+function GravarIniApi($pastaApi, $oracleBanco, $oracleUsuario, $oracleSenha, $ambiente) {
   $ip = IpDaLoja
   $segredo = NovoSegredo
   $schemas = Join-Path $pastaApi "nfce\Schemas"
@@ -169,7 +168,7 @@ ChaveRegistro=
 ConexoesOracle=10
 
 [Carga]
-LimiteRegistros=$limite
+LimiteRegistros=0
 
 [Cobrancas]
 Dinheiro=D
@@ -209,7 +208,7 @@ function Instalar($cfg) {
     CopiarArvore (Join-Path $Payload "api") $apiDst
     New-Item -ItemType Directory -Force -Path (Join-Path $apiDst "Certificado") | Out-Null
     New-Item -ItemType Directory -Force -Path (Join-Path $apiDst "nfce\xml") | Out-Null
-    GravarIniApi $apiDst $cfg.OracleBanco $cfg.OracleUsuario $cfg.OracleSenha $cfg.AmbienteNfce $cfg.LimiteCarga
+    GravarIniApi $apiDst $cfg.OracleBanco $cfg.OracleUsuario $cfg.OracleSenha $cfg.AmbienteNfce
     $urlApi = "http://127.0.0.1:9000"
     try {
       netsh advfirewall firewall delete rule name="PDV2030 API Totem" | Out-Null
@@ -264,7 +263,6 @@ if ($Silencioso) {
     OracleUsuario = $OracleUsuario
     OracleSenha = $OracleSenha
     AmbienteNfce = $AmbienteNfce
-    LimiteCarga = $LimiteCarga
     IniciarComWindows = [bool]$IniciarComWindows
   }
   if (-not $NaoIniciar) {
@@ -456,11 +454,7 @@ $cmbAmb.Size = New-Object System.Drawing.Size(240, 32)
 [void]$cmbAmb.Items.Add("Homologacao")
 [void]$cmbAmb.Items.Add("Producao")
 $cmbAmb.SelectedIndex = 0
-$chkTeste = New-Object System.Windows.Forms.CheckBox
-$chkTeste.Text = "Computador de teste: carregar no maximo 100 registros"
-$chkTeste.Location = New-Object System.Drawing.Point(28, 304)
-$chkTeste.Size = New-Object System.Drawing.Size(520, 28)
-$p5.Controls.AddRange(@($txtOra, $txtUser, $txtPass, $cmbAmb, $chkTeste))
+$p5.Controls.AddRange(@($txtOra, $txtUser, $txtPass, $cmbAmb))
 
 $p6 = NovaPagina
 $lblFim = Rotulo $p6 "Pronto para instalar." 28 20 660 80
@@ -540,7 +534,6 @@ $btnProx.Add_Click({
   $form.Refresh()
   try {
     $amb = if ($cmbAmb.SelectedIndex -eq 1) { "P" } else { "H" }
-    $limite = if ($chkTeste.Checked) { 100 } else { 0 }
     Instalar @{
       Destino = $txtDestino.Text.Trim()
       Serial = $txtSerial.Text.Trim().ToUpper()
@@ -551,7 +544,6 @@ $btnProx.Add_Click({
       OracleUsuario = $txtUser.Text.Trim()
       OracleSenha = $txtPass.Text
       AmbienteNfce = $amb
-      LimiteCarga = $limite
       IniciarComWindows = $chkInicio.Checked
     }
     $script:instalado = $true
