@@ -126,11 +126,13 @@ compilar-api.bat                    :: gera bin\PDV2030Api.exe e copia as DLLs d
 copy PDV2030Api.ini.example bin\PDV2030Api.ini
 ```
 
-No `PDV2030Api.ini`: `[Servidor] ConfigPDV` e `Segredo`, `[Caixas]` com
-os caixas (a lista do /setup vem do PCCAIXA), `[Cobrancas]` e `[ParametroCaixa]`. `[Terminais]`
-fica opcional (vínculo fixo); com QR o vínculo vai para `PDV2030Api.vinculos.json`.
+No `PDV2030Api.ini` ficam só a parametrização do servidor: `[Servidor] Porta` e `Segredo`, e
+`[ParametroCaixa]` com as colunas do caixa que não vêm do WinThor (`TIPOIMP`, `CODBANCO`,
+`SENHASANGSUPR`, `VALORMAIORSANGRIA`). `ConfigPDV` em branco usa o `PDV2030.ini` da mesma pasta.
+Cobranças, pool Oracle e limite de carga têm padrão no código. A lista de caixas do `/setup` vem
+do PCCAIXA e o vínculo do aparelho vai para `PDV2030Api.vinculos.json`.
 A cada início, e de novo ao montar o QR, a API lê o IPv4 atual da máquina e grava esse endereço
-em `http://IP:Porta` dentro do QR de `/setup`. Não depende mais de `UrlPublica` no `.ini`.
+em `http://IP:Porta` dentro do QR de `/setup`.
 
 O painel `/setup` é um app React com [shadcn/ui](https://ui.shadcn.com/) em `smartpos/setup-ui`.
 O build vai para `smartpos/api/www` e a API Horse serve esses arquivos. Para gerar de novo:

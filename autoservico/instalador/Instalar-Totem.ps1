@@ -111,7 +111,6 @@ TelaCheia=S
 }
 
 function GravarIniApi($pastaApi, $oracleBanco, $oracleUsuario, $oracleSenha, $ambiente) {
-  $ip = IpDaLoja
   $segredo = NovoSegredo
   $schemas = Join-Path $pastaApi "nfce\Schemas"
   $hab = if (Test-Path $schemas) { "S" } else { "N" }
@@ -161,31 +160,13 @@ ImprimirDANFE=N
 
 [Servidor]
 Porta=9000
-UrlPublica=http://${ip}:9000
-ConfigPDV=
 Segredo=$segredo
-ChaveRegistro=
-ConexoesOracle=10
-
-[Carga]
-LimiteRegistros=0
-
-[Cobrancas]
-Dinheiro=D
-Credito=CAR
-Debito=CAR
-Voucher=TK
-Pix=PIX
 
 [ParametroCaixa]
 TIPOIMP=E
 CODBANCO=800
 SENHASANGSUPR=S
 VALORMAIORSANGRIA=0
-
-[Caixas]
-
-[Terminais]
 "@
   $utf8 = New-Object System.Text.UTF8Encoding $false
   [System.IO.File]::WriteAllText((Join-Path $pastaApi "PDV2030.ini"), $pdv, $utf8)

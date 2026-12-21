@@ -7,19 +7,16 @@
 
   [Servidor]
   Porta=9000
-  ; O QR usa o IPv4 atual da máquina. UrlPublica no .ini não é mais lida.
-  ConfigPDV=...\PDV2030.ini
   Segredo=...
-  ChaveRegistro=
-  ConexoesOracle=10
+  ; ConfigPDV em branco usa o PDV2030.ini da mesma pasta. O QR usa o IPv4 atual da máquina.
 
-  [Caixas]
-  ; Semente inicial (NUMCAIXA;NUMCXFISCAL;CODFILIAL). Depois o painel /setup grava em .caixas.json.
-  801=801;801;8
+  [ParametroCaixa]
+  ; Colunas do caixa que não vêm do WinThor.
+  TIPOIMP=E
+  CODBANCO=800
 
-  [Terminais]
-  ; Opcional: vínculo fixo serial → caixa (além dos criados ao ler o QR, em .vinculos.json)
-  SIMULADOR-01=801;801;8 }
+  Os caixas e o vínculo serial → caixa ficam em .caixas.json e .vinculos.json.
+  [Cobrancas], [Carga], [Caixas] e [Terminais] são opcionais. }
 
 interface
 
@@ -508,8 +505,6 @@ begin
     FLimiteRegistrosCarga := Ini.ReadInteger('Carga', 'LimiteRegistros', 0);
     if FLimiteRegistrosCarga < 0 then
       FLimiteRegistrosCarga := 0;
-    { UrlPublica do .ini fica só como histórico: o QR usa o IP atual, em GetUrlPublica. }
-
     FTerminais.Clear;
     FCaixas.Clear;
     if FileExists(FArquivoCaixas) then
