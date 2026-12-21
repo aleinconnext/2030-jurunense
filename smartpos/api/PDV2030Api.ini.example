@@ -10,8 +10,8 @@
 
 [Servidor]
 Porta=9000
-; URL que o POS usa na loja (vai dentro do QR). Emulador Android: http://10.0.2.2:9000
-UrlPublica=http://10.1.119.21:9000
+; O QR de /setup usa o IPv4 atual desta máquina na Porta. UrlPublica não entra mais no código.
+; Emulador Android: o app troca o host da LAN por http://10.0.2.2:9000.
 ; .ini do PDV com [Oracle], [NFCe], [WinThor] e [PDV] (mesmo formato do config/PDV2030.ini.example).
 ; O [Firebird] desse arquivo é ignorado.
 ConfigPDV=C:\PDV2030Api\PDV2030.ini

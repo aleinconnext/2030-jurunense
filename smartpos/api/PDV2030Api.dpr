@@ -74,6 +74,6 @@ begin
   THorse.Listen(PortaServidor,
     procedure
     begin
-      Writeln(Format('PDV2030 API smart POS (ponte, sem banco) na porta %d. Ctrl+C para sair.', [PortaServidor]));
+      Writeln(Format('PDV2030 API smart POS (ponte, sem banco) em %s. Ctrl+C para sair.', [CfgApi.UrlPublica]));
     end);
 end.

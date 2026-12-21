@@ -7,7 +7,7 @@
 
   [Servidor]
   Porta=9000
-  UrlPublica=http://10.1.119.21:9000
+  ; O QR usa o IPv4 atual da máquina. UrlPublica no .ini não é mais lida.
   ConfigPDV=...\PDV2030.ini
   Segredo=...
   ChaveRegistro=
@@ -25,7 +25,7 @@ interface
 
 uses
   System.SysUtils, System.Classes, System.IniFiles, System.Generics.Collections, System.SyncObjs,
-  System.JSON, System.StrUtils;
+  System.JSON, System.StrUtils, Winapi.Windows, Winapi.Winsock2, Winapi.IpTypes, Winapi.IpHlpApi;
 
 type
   TCaixaPOS = record
@@ -43,7 +43,6 @@ type
     FArquivoVinculos: string;
     FArquivoCaixas: string;
     FPorta: Integer;
-    FUrlPublica: string;
     FConfigPDV: string;
     FSegredo: string;
     FChaveRegistro: string;
@@ -63,6 +62,7 @@ type
     procedure ValidarUnicidade;
     function ParseCaixa(const AChave, AValor: string; out ACx: TCaixaPOS): Boolean;
     procedure GarantirSerieLivre(ANumCx, ANumCxFiscal: Integer; const ACodFilial: string);
+    function GetUrlPublica: string;
   public
     constructor Create(const AArquivo: string);
     destructor Destroy; override;
@@ -83,7 +83,8 @@ type
     procedure VincularTerminal(const ASerial: string; const ACaixa: TCaixaPOS);
     function CodCobDaForma(const AForma: string): string;
     property Porta: Integer read FPorta;
-    property UrlPublica: string read FUrlPublica;
+    { URL do QR: sempre o IPv4 atual da máquina, na porta do servidor. }
+    property UrlPublica: string read GetUrlPublica;
     property ConfigPDV: string read FConfigPDV;
     property Segredo: string read FSegredo;
     property ChaveRegistro: string read FChaveRegistro;
@@ -95,6 +96,100 @@ type
   end;
 
 implementation
+
+const
+  GAA_FLAG_INCLUDE_GATEWAYS = $0080;
+  IF_TYPE_SOFTWARE_LOOPBACK = 24;
+  IF_TYPE_TUNNEL = 131;
+
+function NomeVirtual(const ANome: string): Boolean;
+var
+  N: string;
+begin
+  N := LowerCase(ANome);
+  Result := N.Contains('vpn') or N.Contains('virtual') or N.Contains('bluetooth') or
+    N.Contains('vmware') or N.Contains('hyper-v') or N.Contains('loopback') or
+    N.Contains('vethernet') or N.Contains('docker');
+end;
+
+function Ipv4Util(const AIp: string): Boolean;
+begin
+  Result := (AIp <> '') and not AIp.StartsWith('127.') and not AIp.StartsWith('169.254.');
+end;
+
+function TextoIpv4(ASock: PSockAddrIn): string;
+begin
+  Result := Format('%d.%d.%d.%d', [
+    ASock.sin_addr.S_un_b.s_b1, ASock.sin_addr.S_un_b.s_b2,
+    ASock.sin_addr.S_un_b.s_b3, ASock.sin_addr.S_un_b.s_b4]);
+end;
+
+{ IPv4 da placa com rota padrão. Ignora loopback, APIPA, VPN e adaptador virtual. }
+function IpLanAtual: string;
+var
+  Tam, Ret: ULONG;
+  Buf: TBytes;
+  Adaptador: PIP_ADAPTER_ADDRESSES;
+  Uni: PIP_ADAPTER_UNICAST_ADDRESS;
+  Ip, Reserva: string;
+  TemGateway: Boolean;
+begin
+  Result := '';
+  Reserva := '';
+  Tam := 16 * 1024;
+  SetLength(Buf, Tam);
+  Ret := GetAdaptersAddresses(AF_INET, GAA_FLAG_INCLUDE_GATEWAYS, nil,
+    PIP_ADAPTER_ADDRESSES(@Buf[0]), @Tam);
+  if Ret = ERROR_BUFFER_OVERFLOW then
+  begin
+    SetLength(Buf, Tam);
+    Ret := GetAdaptersAddresses(AF_INET, GAA_FLAG_INCLUDE_GATEWAYS, nil,
+      PIP_ADAPTER_ADDRESSES(@Buf[0]), @Tam);
+  end;
+  if Ret <> NO_ERROR then
+    Exit;
+
+  Adaptador := PIP_ADAPTER_ADDRESSES(@Buf[0]);
+  while Adaptador <> nil do
+  begin
+    if (Adaptador.OperStatus = IfOperStatusUp) and
+       (Adaptador.IfType <> IF_TYPE_SOFTWARE_LOOPBACK) and
+       (Adaptador.IfType <> IF_TYPE_TUNNEL) and
+       not NomeVirtual(string(Adaptador.FriendlyName)) then
+    begin
+      TemGateway := Adaptador.FirstGatewayAddress <> nil;
+      Uni := Adaptador.FirstUnicastAddress;
+      while Uni <> nil do
+      begin
+        if (Uni.Address.lpSockaddr <> nil) and
+           (Uni.Address.lpSockaddr.sa_family = AF_INET) then
+        begin
+          Ip := TextoIpv4(PSockAddrIn(Uni.Address.lpSockaddr));
+          if Ipv4Util(Ip) then
+          begin
+            if TemGateway then
+              Exit(Ip);
+            if Reserva = '' then
+              Reserva := Ip;
+          end;
+        end;
+        Uni := Uni.Next;
+      end;
+    end;
+    Adaptador := Adaptador.Next;
+  end;
+  Result := Reserva;
+end;
+
+function TApiConfig.GetUrlPublica: string;
+var
+  Ip: string;
+begin
+  Ip := IpLanAtual;
+  if Ip = '' then
+    Ip := '127.0.0.1';
+  Result := Format('http://%s:%d', [Ip, FPorta]);
+end;
 
 constructor TApiConfig.Create(const AArquivo: string);
 begin
@@ -413,11 +508,7 @@ begin
     FLimiteRegistrosCarga := Ini.ReadInteger('Carga', 'LimiteRegistros', 0);
     if FLimiteRegistrosCarga < 0 then
       FLimiteRegistrosCarga := 0;
-    FUrlPublica := Trim(Ini.ReadString('Servidor', 'UrlPublica', ''));
-    if FUrlPublica = '' then
-      FUrlPublica := Format('http://127.0.0.1:%d', [FPorta]);
-    if FUrlPublica.EndsWith('/') then
-      FUrlPublica := Copy(FUrlPublica, 1, Length(FUrlPublica) - 1);
+    { UrlPublica do .ini fica só como histórico: o QR usa o IP atual, em GetUrlPublica. }
 
     FTerminais.Clear;
     FCaixas.Clear;
