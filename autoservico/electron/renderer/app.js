@@ -18,18 +18,63 @@ const estado = {
   config: { serial: "", conexao: "", erro: "", ocupado: false },
   caixa: { matricula: "", senha: "", erro: "", vista: "login", grupos: gruposPadrao() },
   supervisor: { matricula: "", senha: "", erro: "", acao: null },
+  espera: "",
+  lendo: false,
 };
 
-async function api(metodo, caminho, corpo) {
-  const r = await fetch(caminho, {
-    method: metodo,
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: corpo ? JSON.stringify(corpo) : undefined,
-  });
+const filaLeitura = [];
+let lendoFila = false;
+let falhasPix = 0;
+
+async function api(metodo, caminho, corpo, esperaMs) {
+  const ctrl = new AbortController();
+  const limite = esperaMs || 25000;
+  const timer = setTimeout(() => ctrl.abort(), limite);
+  let r;
+  try {
+    r = await fetch(caminho, {
+      method: metodo,
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: corpo ? JSON.stringify(corpo) : undefined,
+      signal: ctrl.signal,
+    });
+  } catch (e) {
+    if (e && e.name === "AbortError") {
+      throw new Error("O totem demorou para responder. Tente de novo ou chame o atendente.");
+    }
+    throw new Error("O totem não conseguiu falar com o sistema. Chame o atendente.");
+  } finally {
+    clearTimeout(timer);
+  }
   const t = await r.text();
-  const j = t ? JSON.parse(t) : {};
+  let j = {};
+  try {
+    j = t ? JSON.parse(t) : {};
+  } catch (_) {
+    throw new Error("O totem recebeu uma resposta inválida. Chame o atendente.");
+  }
   if (!r.ok) throw new Error(j.erro || "Erro no totem.");
   return j;
+}
+
+function esperaHtml() {
+  if (!estado.espera) return "";
+  return `<div class="espera" role="status" aria-live="assertive" aria-busy="true">
+    <div class="giro" aria-hidden="true"></div>
+    <p>${esc(estado.espera)}</p>
+    <small>Isso pode levar alguns segundos. A tela continua funcionando.</small>
+  </div>`;
+}
+
+async function comEspera(texto, fn) {
+  if (estado.espera) return undefined;
+  estado.espera = texto;
+  desenhar();
+  try {
+    return await fn();
+  } finally {
+    if (estado.espera === texto) estado.espera = "";
+  }
 }
 
 function dinheiro(v) {
@@ -220,8 +265,8 @@ function telaScan() {
   return `${etapas("compras")}<main class="scan">
     <section class="leitor" aria-label="Leitor de código de barras">
       <div class="alvo" aria-hidden="true"><b>#</b><s></s></div>
-      <h1>${itens.length ? "Passe o próximo produto" : "Passe o primeiro produto no leitor"}</h1>
-      <p>Aponte o código de barras para a luz vermelha do leitor. Quando terminar, toque em <b>Finalizar compra</b>.</p>
+      <h1>${estado.lendo ? "Lendo o produto…" : itens.length ? "Passe o próximo produto" : "Passe o primeiro produto no leitor"}</h1>
+      <p>${estado.lendo ? "Aguarde a confirmação do item no carrinho." : "Aponte o código de barras para a luz vermelha do leitor. Quando terminar, toque em <b>Finalizar compra</b>."}</p>
       ${
         estado.ultimo
           ? `<div class="ultimo"><div><small>Item adicionado</small><strong>${estado.ultimo.descricao}</strong></div><em>${dinheiro(estado.ultimo.preco)}</em></div>`
@@ -319,7 +364,7 @@ function telaPix() {
     <h1>Pague com Pix</h1>
     <p>Abra o aplicativo do seu banco, escaneie o QR Code e confirme o valor de ${dinheiro(p.valor || faltaDaCompra())}.</p>
     ${p.qrcodePngBase64 ? `<img alt="QR Code Pix" src="data:image/png;base64,${p.qrcodePngBase64}" />` : ""}
-    <p>Aguardando a confirmação do pagamento…</p>
+    <p class="vivo" id="pix-status">Aguardando a confirmação do pagamento<span class="pontos" aria-hidden="true"></span></p>
     <button class="btn-sec" id="outra-forma">Cancelar e escolher outra forma</button>
   </main>`;
 }
@@ -328,7 +373,7 @@ function telaCartao() {
   return `${etapas("pagar")}<main class="pix">
     <h1>${estado.cartao === "debito" ? "Cartão de débito" : "Crédito parcelado"}</h1>
     <p>Siga as instruções da maquininha</p>
-    <p>Aguardando a aprovação…</p>
+    <p class="vivo">Aguardando a aprovação<span class="pontos" aria-hidden="true"></span></p>
     <button class="btn-sec" id="outra-forma">Cancelar e escolher outra forma</button>
   </main>`;
 }
@@ -519,7 +564,7 @@ function desenhar() {
   else if (estado.tela === "obrigado") corpo = telaObrigado();
   else if (estado.tela === "problema") corpo = telaProblema();
   else if (estado.tela === "caixa") corpo = telaCaixa();
-  root.innerHTML = `<div class="tela"><div class="faixa-azul"></div><div class="faixa-vermelha"></div>${cabecalho()}${corpo}${dialogoHtml()}</div>`;
+  root.innerHTML = `<div class="tela"><div class="faixa-azul"></div><div class="faixa-vermelha"></div>${cabecalho()}${corpo}${dialogoHtml()}${esperaHtml()}</div>`;
   ligar();
   ajustar();
 }
@@ -602,11 +647,22 @@ function ligar() {
   $("#cx-logout")?.addEventListener("click", sairOperador);
   document.querySelectorAll("[data-cx-rem]").forEach((b) => b.addEventListener("click", () => pedirCancelamento("item", b.dataset.cxRem)));
   $("#comecar")?.addEventListener("click", async () => {
-    estado.compra = await api("POST", "/compra/iniciar");
-    estado.tela = "compras";
-    estado.aviso = "";
+    if (estado.espera) return;
+    try {
+      await comEspera("Abrindo a compra…", async () => {
+        estado.compra = await api("POST", "/compra/iniciar");
+        estado.tela = "compras";
+        estado.aviso = "";
+      });
+    } catch (e) {
+      estado.dialogo = {
+        titulo: "Não foi possível começar",
+        texto: e.message,
+        botoes: `<button class="btn" id="dlg-fechar">Voltar</button>`,
+      };
+    }
     desenhar();
-    armarOcioso();
+    if (estado.tela === "compras") armarOcioso();
   });
   $("#finalizar")?.addEventListener("click", () => {
     estado.tela = "pagar";
@@ -641,17 +697,28 @@ function ligar() {
     estado.valorPagamento = $("#valor-pagar").value;
   });
   $("#gravar-cpf")?.addEventListener("click", async () => {
+    if (estado.espera) return;
+    const cpf = $("#cpf").value;
     try {
-      estado.compra = await api("PUT", "/compra/cpf", { cpf: $("#cpf").value });
-      estado.aviso = estado.compra.cpf ? "CPF informado na nota." : "";
+      await comEspera("Conferindo o CPF…", async () => {
+        estado.compra = await api("PUT", "/compra/cpf", { cpf });
+        estado.aviso = estado.compra.cpf ? "CPF informado na nota." : "";
+      });
     } catch (e) {
       estado.aviso = e.message;
     }
     desenhar();
   });
   $("#sem-cpf")?.addEventListener("click", async () => {
-    estado.compra = await api("PUT", "/compra/cpf", { cpf: "" });
-    estado.aviso = "";
+    if (estado.espera) return;
+    try {
+      await comEspera("Seguindo sem CPF…", async () => {
+        estado.compra = await api("PUT", "/compra/cpf", { cpf: "" });
+        estado.aviso = "";
+      });
+    } catch (e) {
+      estado.aviso = e.message;
+    }
     desenhar();
   });
   document.querySelectorAll("[data-forma]").forEach((b) => b.addEventListener("click", () => escolherForma(b.dataset.forma, b.dataset.tipo)));
@@ -659,12 +726,17 @@ function ligar() {
   document.querySelectorAll("[data-menos]").forEach((b) => b.addEventListener("click", () => mudar(b.dataset.menos, -1)));
   document.querySelectorAll("[data-rem]").forEach((b) => b.addEventListener("click", () => remover(b.dataset.rem)));
   $("#outra-forma")?.addEventListener("click", async () => {
+    if (estado.espera) return;
     pararPoll();
     try {
-      estado.compra = await api("POST", "/compra/pix/cancelar", {});
+      await comEspera("Cancelando o Pix…", async () => {
+        try {
+          estado.compra = await api("POST", "/compra/pix/cancelar", {});
+        } catch (_) {}
+        estado.pix = null;
+        estado.tela = "pagar";
+      });
     } catch (_) {}
-    estado.pix = null;
-    estado.tela = "pagar";
     desenhar();
   });
   $("#ir-retirar")?.addEventListener("click", abrirGaiola);
@@ -733,28 +805,61 @@ async function registrarQr() {
 }
 
 async function chamar() {
-  await api("POST", "/totem/atendente");
-  estado.dialogo = { titulo: "Atendente a caminho", texto: "Ok, vou esperar.", botoes: `<button class="btn" id="ok-espera">Ok, vou esperar</button>` };
-  desenhar();
-}
-
-async function ler(codigo) {
-  if (estado.tela !== "compras") return;
+  if (estado.espera) return;
   try {
-    const r = await api("POST", "/compra/item", { codigo: String(codigo).trim(), qtd: 1 });
-    estado.compra = r.compra;
-    estado.ultimo = r.ultimo;
-    estado.aviso = "";
+    await comEspera("Chamando o atendente…", async () => {
+      await api("POST", "/totem/atendente");
+      estado.dialogo = { titulo: "Atendente a caminho", texto: "Ok, vou esperar.", botoes: `<button class="btn" id="ok-espera">Ok, vou esperar</button>` };
+    });
   } catch (e) {
-    estado.aviso = e.message;
+    estado.dialogo = {
+      titulo: "Não foi possível chamar",
+      texto: e.message,
+      botoes: `<button class="btn" id="dlg-fechar">Voltar</button>`,
+    };
   }
   desenhar();
 }
 
-async function mudar(codigo, delta) {
+async function ler(codigo) {
+  if (estado.tela !== "compras" || estado.espera) return;
+  const atual = String(codigo || "").trim();
+  if (!atual) return;
+  filaLeitura.push(atual);
+  if (lendoFila) return;
+  lendoFila = true;
+  estado.lendo = true;
+  desenhar();
   try {
-    estado.compra = await api("PUT", `/compra/item/${codigo}`, { delta });
-    estado.aviso = "";
+    while (filaLeitura.length) {
+      const codigoAtual = filaLeitura.shift();
+      estado.lendo = true;
+      const titulo = document.querySelector(".leitor h1");
+      if (titulo) titulo.textContent = "Lendo o produto…";
+      try {
+        const r = await api("POST", "/compra/item", { codigo: codigoAtual, qtd: 1 });
+        estado.compra = r.compra;
+        estado.ultimo = r.ultimo;
+        estado.aviso = "";
+      } catch (e) {
+        estado.aviso = e.message;
+      }
+      estado.lendo = filaLeitura.length > 0;
+      desenhar();
+    }
+  } finally {
+    lendoFila = false;
+    estado.lendo = false;
+  }
+}
+
+async function mudar(codigo, delta) {
+  if (estado.espera || estado.lendo) return;
+  try {
+    await comEspera("Atualizando o carrinho…", async () => {
+      estado.compra = await api("PUT", `/compra/item/${codigo}`, { delta });
+      estado.aviso = "";
+    });
   } catch (e) {
     estado.aviso = e.message;
   }
@@ -762,7 +867,14 @@ async function mudar(codigo, delta) {
 }
 
 async function remover(codigo) {
-  estado.compra = await api("DELETE", `/compra/item/${codigo}`);
+  if (estado.espera || estado.lendo) return;
+  try {
+    await comEspera("Atualizando o carrinho…", async () => {
+      estado.compra = await api("DELETE", `/compra/item/${codigo}`);
+    });
+  } catch (e) {
+    estado.aviso = e.message;
+  }
   desenhar();
 }
 
@@ -1018,6 +1130,7 @@ async function depoisDoPagamento(compra) {
 }
 
 async function escolherForma(forma, tipo) {
+  if (estado.espera) return;
   try {
     const valor = valorDigitado();
     if (!(valor > 0)) throw new Error("Informe o valor deste pagamento.");
@@ -1025,9 +1138,15 @@ async function escolherForma(forma, tipo) {
     estado.valorPagamento = String(valor.toFixed(2)).replace(".", ",");
     estado.valorEscolhido = valor;
     if (tipo === "qr") {
-      estado.pix = await api("POST", "/compra/pix", { forma, valor });
-      estado.pix.forma = forma;
-      estado.tela = "pix";
+      await comEspera("Gerando o Pix. Aguarde um instante…", async () => {
+        estado.pix = await api("POST", "/compra/pix", { forma, valor }, 75000);
+        estado.pix.forma = forma;
+        estado.tela = "pix";
+      });
+      if (estado.tela !== "pix" || !estado.pix) {
+        desenhar();
+        return;
+      }
       desenhar();
       acompanharPix();
     } else if (forma === "credito" && estado.parcelas <= 1) {
@@ -1047,6 +1166,7 @@ async function escolherForma(forma, tipo) {
       await concluirCartao();
     }
   } catch (e) {
+    estado.espera = "";
     estado.problema = { tipo: "formas", msg: e.message };
     estado.tela = "problema";
     desenhar();
@@ -1055,6 +1175,7 @@ async function escolherForma(forma, tipo) {
 
 function acompanharPix() {
   pararPoll();
+  falhasPix = 0;
   const limite = Date.now() + ((estado.dados && estado.dados.pixTimeoutSegundos) || 120) * 1000 * fator();
   estado.poll = setInterval(async () => {
     if (Date.now() > limite) {
@@ -1065,7 +1186,10 @@ function acompanharPix() {
       return;
     }
     try {
-      const st = await api("GET", "/compra/pix");
+      const st = await api("GET", "/compra/pix", undefined, 20000);
+      falhasPix = 0;
+      const status = $("#pix-status");
+      if (status) status.innerHTML = `Aguardando a confirmação do pagamento<span class="pontos" aria-hidden="true"></span>`;
       if (st.status === "aprovado") {
         pararPoll();
         await depoisDoPagamento(st.compra);
@@ -1075,21 +1199,31 @@ function acompanharPix() {
         estado.tela = "problema";
         desenhar();
       }
-    } catch (_) {}
+    } catch (_) {
+      falhasPix += 1;
+      const status = $("#pix-status");
+      if (status && falhasPix >= 3) {
+        status.textContent = "Ainda conferindo o pagamento. A tela continua ativa.";
+      }
+    }
   }, 1500 * fator());
 }
 
 async function concluirCartao() {
   if (estado.tela !== "cartao") return;
   try {
-    const compra = await api("POST", "/compra/cartao", {
-      forma: estado.cartao,
-      parcelas: estado.parcelas,
-      aprovado: true,
-      valor: estado.valorEscolhido || faltaDaCompra(),
-    });
+    const compra = await comEspera("Confirmando o cartão…", () =>
+      api("POST", "/compra/cartao", {
+        forma: estado.cartao,
+        parcelas: estado.parcelas,
+        aprovado: true,
+        valor: estado.valorEscolhido || faltaDaCompra(),
+      })
+    );
+    if (!compra) return;
     await depoisDoPagamento(compra);
   } catch (e) {
+    estado.espera = "";
     estado.problema = { tipo: "pagamento", msg: e.message };
     estado.tela = "problema";
     desenhar();
@@ -1098,9 +1232,13 @@ async function concluirCartao() {
 
 async function concluirVenda() {
   try {
-    estado.cupom = await api("POST", "/compra/finalizar");
-    imprimir();
+    await comEspera("Pagamento confirmado. Emitindo a nota…", async () => {
+      estado.cupom = await api("POST", "/compra/finalizar", undefined, 90000);
+    });
+    if (estado.cupom) imprimir();
+    else desenhar();
   } catch (e) {
+    estado.espera = "";
     estado.problema = { tipo: "venda", msg: e.message };
     estado.tela = "problema";
     desenhar();
@@ -1216,7 +1354,7 @@ function ajustar() {
 let buffer = "";
 let ultimo = 0;
 window.addEventListener("keydown", (e) => {
-  if (estado.tela === "login" || estado.tela === "caixa" || estado.dialogo) return;
+  if (estado.espera || estado.tela === "login" || estado.tela === "caixa" || estado.dialogo) return;
   if (estado.tela === "configurar") {
     if (e.target && (e.target.id === "cfg-serial" || e.target.id === "cfg-conexao")) return;
     const agoraCfg = Date.now();

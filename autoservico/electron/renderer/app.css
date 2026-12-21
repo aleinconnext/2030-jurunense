@@ -84,6 +84,7 @@ header {
   font-weight: 800; font-size: 28px; display: inline-flex; align-items: center; justify-content: center; gap: 12px;
 }
 .btn:disabled { opacity: .45; cursor: default; }
+.btn:active, .btn-sec:active, .formas button:active, .qtd button:active { transform: scale(.98); }
 .btn-sec {
   min-height: 56px; padding: 0 24px; border-radius: var(--raio); background: transparent; color: #fff;
   border: 2px solid rgba(255,255,255,.35); font-weight: 700; font-size: 22px;
@@ -220,4 +221,29 @@ main { position: relative; z-index: 2; flex: 1; display: flex; flex-direction: c
 .dialogo input {
   width: 100%; min-height: 56px; border: 2px solid #c9cde0; border-radius: var(--raio); padding: 0 12px;
   font: inherit; font-size: 24px; color: var(--azul-profundo);
+}
+.espera {
+  position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 18px; padding: 32px; text-align: center;
+  background: rgba(19,29,82,.9);
+}
+.espera p { font-size: 32px; font-weight: 800; max-width: 720px; }
+.espera small { font-size: 20px; opacity: .85; }
+.giro {
+  width: 68px; height: 68px; border-radius: 50%;
+  border: 7px solid rgba(255,255,255,.25); border-top-color: #fff;
+  animation: girar .8s linear infinite;
+}
+@keyframes girar { to { transform: rotate(360deg); } }
+.vivo { font-weight: 700; }
+.pontos::after { content: ""; animation: pontos 1.2s steps(4, end) infinite; }
+@keyframes pontos {
+  0% { content: ""; }
+  25% { content: "."; }
+  50% { content: ".."; }
+  75% { content: "..."; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .giro, .pontos::after, .alvo s { animation: none; }
+  .btn:active, .btn-sec:active, .formas button:active, .qtd button:active { transform: none; }
 }
