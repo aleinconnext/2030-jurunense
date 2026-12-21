@@ -7,3 +7,4 @@ reescrito em Delphi 11 Alexandria com VCL, FireDAC e ACBr.
 - Arquitetura, como abrir e estado da prova de conceito: [docs/ARQUITETURA.md](docs/ARQUITETURA.md)
 - Regras de interface (telas iguais ao 2030 com a identidade Jurunense): [docs/REGRAS-UI.md](docs/REGRAS-UI.md)
 - Configuração: `config/PDV2030.ini.example` (copiar para `PDV2030.ini` junto do executável; não versionar)
+- Autosserviço (totem em Electron): [autoservico/README.md](autoservico/README.md)

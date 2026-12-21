@@ -83,6 +83,8 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
     var intentPendente by mutableStateOf<Intent?>(null); private set
     /** A Activity deve abrir o scanner de câmera (ZXing) para o QR do /setup. */
     var pedindoScanQr by mutableStateOf(false); private set
+    /** A Activity deve abrir a câmera para o código de barras do produto. */
+    var pedindoScanProduto by mutableStateOf(false); private set
     private var pedindoSerial = false
     private var cartaoPendente: Triple<FormaCartao, Double, Int>? = null
     private var sincronizando: Job? = null
@@ -499,13 +501,34 @@ class PdvViewModel(private val pos: Pos, private val prefs: SharedPreferences, p
         }
     }
 
+    /**
+     * Lê o produto pela câmera. No Getnet tenta a PosDigital; se não houver código,
+     * a Activity abre a câmera traseira (ZXing) para código de barras e QR.
+     */
     fun lerCamera() = executar {
-        val cod = pos.lerCodigo()
-        if (cod == null) {
-            dialogo = Dialogo.Mensagem("Leitor", "Este aparelho não tem leitor pela câmera. Digite o código ou use o leitor.")
-        } else {
+        val cod = runCatching { pos.lerCodigo() }.getOrNull()?.trim().orEmpty()
+        if (cod.isNotBlank()) {
             venda = Venda.de(api.obj("POST", "/vendas/atual/itens", corpo("codigo" to cod, "qtde" to 1)))
+        } else {
+            pedindoScanProduto = true
         }
+    }
+
+    fun scanProdutoSolicitado() {
+        pedindoScanProduto = false
+    }
+
+    fun resultadoScanProduto(texto: String?) {
+        val cod = texto?.trim().orEmpty()
+        if (cod.isBlank()) {
+            dialogo = Dialogo.Mensagem("Câmera", "A câmera não leu o código. Aponte de novo ou digite o código de barras.")
+            return
+        }
+        adicionar(cod)
+    }
+
+    fun scanProdutoNegado() {
+        dialogo = Dialogo.Mensagem("Câmera", "Sem a permissão da câmera o POS não lê o código de barras. Autorize a câmera e toque em Câmera de novo.")
     }
 
     fun buscar(termo: String) = executar {

@@ -1,56 +1,10 @@
-; Copie para PDV2030Api.ini (mesma pasta do PDV2030Api.exe) e ajuste. Não versione o .ini real.
-;
-; O servidor não tem banco: é só a ponte entre os smart POS e o WinThor (Oracle), a SEFAZ e o Payment Hub.
-; Cada POS é um caixa completo, com o próprio SQLite (vendas, numeração da NFC-e, login do operador).
-;
-; Painel http://IP:9000/setup — login WinThor com permissão na rotina 551 (PCCONTRO / rotina 530).
-; Os caixas vêm do PCCAIXA. Liberar/bloquear, QR e desvínculo do POS. Arquivos gerados:
-;   PDV2030Api.caixas.json    overlay do POS (liberado/bloqueado)
-;   PDV2030Api.vinculos.json  serial do aparelho → caixa
-
-[Servidor]
-Porta=9000
-; URL que o POS usa na loja (vai dentro do QR). Emulador Android: http://10.0.2.2:9000
-UrlPublica=http://10.1.119.21:9000
-; .ini do PDV com [Oracle], [NFCe], [WinThor] e [PDV] (mesmo formato do config/PDV2030.ini.example).
-; O [Firebird] desse arquivo é ignorado.
-ConfigPDV=C:\PDV2030Api\PDV2030.ini
-; Texto longo e aleatório (16 caracteres ou mais) para assinar o token dos aparelhos e o QR.
-; Trocar este texto obriga todos os POS a se registrarem de novo.
-Segredo=troque-por-um-texto-longo-e-aleatorio
-; Chave que o técnico digita no POS ao registrar o aparelho (vazio = não pede; também vai no QR).
-ChaveRegistro=
-; Conexões Oracle no pool. Cada requisição usa uma e devolve; com todas ocupadas, espera até 60 s.
-ConexoesOracle=10
-
-[Carga]
-; 0 = carga normal (todos os registros dos flags pendentes).
-; >0 = no máximo N linhas por tabela, só para teste/homologação.
-LimiteRegistros=0
-
-[Cobrancas]
-; CODCOB (COBRANCA / PCCOB) de cada forma de pagamento do POS
-Dinheiro=D
-Credito=CAR
-Debito=CAR
-Voucher=TK
-Pix=PIX
+; Copie para PDV2030Api.ini na pasta do PDV2030Api.exe. Não versione o .ini real.
+; Este arquivo fica só com a parametrização do caixa.
+; Oracle, NFC-e, porta, segredo, cobranças e carga ficam no PDV2030.ini da mesma pasta.
 
 [ParametroCaixa]
-; Colunas do PARAMETRO que no caixa Windows vêm do GDB instalado, e não do WinThor. Valem para todos os POS.
-; O resto do PARAMETRO sai do PCFILIAL/PARAMFILIAL e da rotina 535, como no F5.
+; Colunas do caixa que não vêm do WinThor.
 TIPOIMP=E
 CODBANCO=800
 SENHASANGSUPR=S
 VALORMAIORSANGRIA=0
-
-[Caixas]
-; Caixas disponíveis no QR de /setup: NUMCAIXA;NUMCXFISCAL;CODFILIAL
-; Não use o mesmo NUMCAIXA do PDV Windows se ele estiver aberto (ex.: 802).
-801=801;801;8
-803=803;803;8
-
-[Terminais]
-; Opcional: vínculo fixo sem QR (serial do aparelho = NUMCAIXA;NUMCXFISCAL;CODFILIAL).
-; Com QR, o vínculo é criado automaticamente em .vinculos.json.
-SIMULADOR-01=801;801;8

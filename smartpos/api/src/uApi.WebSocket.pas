@@ -143,7 +143,7 @@ begin
   end;
   if not ConfigApi.CaixaDoTerminal(Serial, Caixa) then
   begin
-    Res.Status(403).Send('{"erro":"Aparelho fora do [Terminais] do PDV2030Api.ini."}');
+    Res.Status(403).Send('{"erro":"Aparelho fora do [Terminais] do PDV2030.ini."}');
     Exit;
   end;
   Res.UpgradeToWebSocket(

@@ -29,7 +29,7 @@ POS 803 (SQLite) ─┘          pool de conexões Oracle  └─ Payment Hub (P
   SQLite em memória com as linhas que o POS mandou e chama os mesmos repositórios do caixa Windows
   (`TRepoVendaWinThor.Enviar`, `TRepoExportacao`, `TRepoCaixa`, `TRepoImportacao`). Esse banco some no fim
   da requisição.
-- **Um caixa por POS, sem conflito.** O `[Terminais]` do `PDV2030Api.ini` liga o número de série do POS a
+- **Um caixa por POS, sem conflito.** O vínculo do aparelho (QR ou `[Terminais]` do `PDV2030.ini`) liga o número de série do POS a
   `NUMCAIXA;NUMCXFISCAL;CODFILIAL`. O servidor não inicia se dois terminais repetirem o caixa ou a série.
   Cada POS numera só a sua série da NFC-e, então dois POS nunca pegam o mesmo número. No WinThor, os
   números (PROXNUMTRANS, PROXNUMCAR) são reservados com `SELECT ... FOR UPDATE` dentro da transação, como
@@ -85,7 +85,7 @@ planos/formas, fiscal ou completa), como `uPDV.UI.EscolherCarga`.
 
 1. `POST /carga/plano`: o servidor olha os flags do PCCAIXA deste caixa e as datas da última carga que o POS
    mandou, e devolve as etapas. Os SELECTs são os mesmos do F5 (`TRepoImportacao`). Com
-   `[Carga] LimiteRegistros` > 0 (só homologação), cada tabela devolve no máximo essa quantidade de linhas.
+   `[Carga] LimiteRegistros` no `PDV2030.ini` vale para o totem e para o POS. Com valor > 0 (só teste local/homologação), cada tabela devolve no máximo essa quantidade de linhas. Na produção o limite fica em `0`.
    Em EMPREGADO o corte ordena primeiro o operador de caixa (CODFUNC > 0), senão o UNION devolvia só vendedor sem senha.
    Produto, preço, estoque e embalagem ficam nos mesmos códigos vendáveis. Formas, planos e tributação vão inteiros, para o PIX e o cartão existirem no caixa.
 2. `POST /carga/pagina`: páginas das tabelas (ROW_NUMBER no Oracle). Na carga completa de uma tabela, cada
@@ -123,12 +123,16 @@ Precisa: Delphi 11.3, ACBr (os mesmos do PDV Windows) e o [Horse](https://github
 cd smartpos\api
 boss install                        :: ou: git clone https://github.com/HashLoad/horse modules\horse
 compilar-api.bat                    :: gera bin\PDV2030Api.exe e copia as DLLs do Oracle do bin\ do PDV
+copy PDV2030.ini.example bin\PDV2030.ini
 copy PDV2030Api.ini.example bin\PDV2030Api.ini
 ```
 
-No `PDV2030Api.ini`: `[Servidor] ConfigPDV` e `UrlPublica` (IP da loja no QR), `Segredo`, `[Caixas]` com
-os caixas (a lista do /setup vem do PCCAIXA), `[Cobrancas]` e `[ParametroCaixa]`. `[Terminais]`
-fica opcional (vínculo fixo); com QR o vínculo vai para `PDV2030Api.vinculos.json`.
+No `PDV2030.ini` fica tudo o que a API precisa: `[Oracle]`, `[NFCe]`, `[Servidor]` (`Porta` e `Segredo`),
+`[Cobrancas]` e `[Carga]`. O `PDV2030Api.ini` fica só com o `[ParametroCaixa]` (`TIPOIMP`, `CODBANCO`,
+`SENHASANGSUPR`, `VALORMAIORSANGRIA`). A lista de caixas do `/setup` vem do PCCAIXA e o vínculo do
+aparelho vai para `PDV2030Api.vinculos.json`.
+A cada início, e de novo ao montar o QR, a API lê o IPv4 atual da máquina e grava esse endereço
+em `http://IP:Porta` dentro do QR de `/setup`.
 
 O painel `/setup` é um app React com [shadcn/ui](https://ui.shadcn.com/) em `smartpos/setup-ui`.
 O build vai para `smartpos/api/www` e a API Horse serve esses arquivos. Para gerar de novo:
@@ -146,7 +150,7 @@ no PC, no tablet ou no celular: o painel empilha a lista de caixas em cartões a
 O cabeçalho usa a logo Jurunense e os ícones Lucide.
 Login com usuário/senha do WinThor (permissão na **rotina 551** via rotina 530 / `PCCONTRO`), escolha a
 filial e gerencie os caixas do **PCCAIXA** daquela loja. A tela tem pesquisa e filtros com autocomplete. Ao editar um
-caixa, o formulário traz todos os campos do PCCAIXA em abas com ícone (identificacao, documento, equipamento, TEF, carga e ECF), com o controle certo de cada campo (data, numero, Sim/Nao e listas); **Salvar** grava no WinThor. As acoes mostram um aviso de carregamento enquanto esperam a API. Liberar/bloquear,
+caixa, o formulário traz todos os campos do PCCAIXA em abas com ícone (identificacao, documento, equipamento, TEF, carga e ECF), com o controle certo de cada campo (data, numero, Sim/Nao e listas); **Salvar** grava no WinThor. Em cada filial há **Rotina 535**, só leitura: emitente, certificado A1/CSC e Payment Hub. Senha, CSC, client secret e o arquivo do certificado não aparecem. As acoes mostram um aviso de carregamento enquanto esperam a API. Liberar/bloquear,
 desvincular aparelho e o QR continuam no POS.
 O código é uma connection string (`pdv2030://conectar?url=...&numcx=...&sig=...`): o POS lê, valida a
 assinatura HMAC e se registra sozinho. Persistência do POS: `PDV2030Api.caixas.json` (liberado/bloqueado)
@@ -154,12 +158,15 @@ e `PDV2030Api.vinculos.json`.
 
 ### App Android (`smartpos/android`)
 
-Abra a pasta `smartpos/android` no Android Studio. Duas variantes:
+Abra a pasta `smartpos/android` no Android Studio. O visual segue o autosserviço Electron
+(`autoservico/electron/renderer/app.css`): fundo navy, faixas azul e vermelha, fonte Montserrat,
+botão branco, cartão branco e etapas em pílula. Duas variantes:
 
 - **simuladoDebug:** emulador, celular ou Sunmi sem o app Pagamento da Getnet. Venda, carga, NFC-e, PIX e
   sincronização usam a API da loja e o SQLite `pdv2030.db`. No Sunmi (serviço `woyou.aidlservice.jiuiv5`)
   a bobina imprime o DANFE da NFC-e depois que o pagamento é confirmado. Cartão Getnet recusa neste
-  flavor. Em **Configurar → Ler QR**, a câmera em retrato lê o QR do `/setup` (a connection string
+  flavor. O botão **Câmera** da venda abre a câmera traseira e lê código de barras ou QR do produto.
+  Na abertura, o app pede as permissões que ainda faltam. Em **Configurar → Ler QR**, a câmera em retrato lê o QR do `/setup` (a connection string
   `pdv2030://conectar?...`); no emulador a URL da LAN vira `http://10.0.2.2:9000`. Sem câmera: **Colar texto do QR**.
   Depois de atualizar a API, abra de novo o QR no `/setup`: o desenho antigo saía vazio.
 - **getnetDebug:** POS da Getnet. Copie a AAR PosDigital (`posdigital-*.aar` ou `libposdigital-*.aar`)

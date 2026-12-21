@@ -1,31 +1,26 @@
 ﻿unit uApi.Config;
 
-{ Configuração do servidor da API (PDV2030Api.ini, na pasta do executável).
+{ Configuração do servidor da API.
 
-  O servidor não tem banco próprio: cada smart POS é um caixa com o próprio SQLite. Aqui só fica quem é
-  cada aparelho (número de série → caixa do WinThor) e o .ini do PDV com o Oracle e a NFC-e da loja.
+  O PDV2030.ini da pasta do executável guarda o que a API precisa: Oracle, NFC-e, porta, segredo,
+  cobranças e carga. O PDV2030Api.ini fica só com o [ParametroCaixa] do caixa.
+  Instalação antiga que ainda tenha [Servidor] no PDV2030Api.ini continua sendo lida.
 
-  [Servidor]
+  [Servidor]  no PDV2030.ini
   Porta=9000
-  UrlPublica=http://10.1.119.21:9000
-  ConfigPDV=...\PDV2030.ini
   Segredo=...
-  ChaveRegistro=
-  ConexoesOracle=10
 
-  [Caixas]
-  ; Semente inicial (NUMCAIXA;NUMCXFISCAL;CODFILIAL). Depois o painel /setup grava em .caixas.json.
-  801=801;801;8
+  [ParametroCaixa]  no PDV2030Api.ini
+  TIPOIMP=E
+  CODBANCO=800
 
-  [Terminais]
-  ; Opcional: vínculo fixo serial → caixa (além dos criados ao ler o QR, em .vinculos.json)
-  SIMULADOR-01=801;801;8 }
+  Os caixas e o vínculo serial → caixa ficam em .caixas.json e .vinculos.json. }
 
 interface
 
 uses
   System.SysUtils, System.Classes, System.IniFiles, System.Generics.Collections, System.SyncObjs,
-  System.JSON, System.StrUtils;
+  System.JSON, System.StrUtils, Winapi.Windows, Winapi.Winsock2, Winapi.IpTypes, Winapi.IpHlpApi;
 
 type
   TCaixaPOS = record
@@ -43,7 +38,6 @@ type
     FArquivoVinculos: string;
     FArquivoCaixas: string;
     FPorta: Integer;
-    FUrlPublica: string;
     FConfigPDV: string;
     FSegredo: string;
     FChaveRegistro: string;
@@ -63,6 +57,7 @@ type
     procedure ValidarUnicidade;
     function ParseCaixa(const AChave, AValor: string; out ACx: TCaixaPOS): Boolean;
     procedure GarantirSerieLivre(ANumCx, ANumCxFiscal: Integer; const ACodFilial: string);
+    function GetUrlPublica: string;
   public
     constructor Create(const AArquivo: string);
     destructor Destroy; override;
@@ -83,18 +78,113 @@ type
     procedure VincularTerminal(const ASerial: string; const ACaixa: TCaixaPOS);
     function CodCobDaForma(const AForma: string): string;
     property Porta: Integer read FPorta;
-    property UrlPublica: string read FUrlPublica;
+    { URL do QR: sempre o IPv4 atual da máquina, na porta do servidor. }
+    property UrlPublica: string read GetUrlPublica;
     property ConfigPDV: string read FConfigPDV;
     property Segredo: string read FSegredo;
     property ChaveRegistro: string read FChaveRegistro;
     property ConexoesOracle: Integer read FConexoesOracle;
-    { 0 = carga normal. >0 = no máximo N linhas por tabela (homologação / teste). }
+    { 0 = carga normal. >0 = no máximo N linhas por tabela no totem e no POS. Lido do PDV2030.ini. }
     property LimiteRegistrosCarga: Integer read FLimiteRegistrosCarga;
     property Arquivo: string read FArquivo;
     property ParametroCaixa: TStringList read FParametroCaixa;
   end;
 
 implementation
+
+const
+  GAA_FLAG_INCLUDE_GATEWAYS = $0080;
+  IF_TYPE_SOFTWARE_LOOPBACK = 24;
+  IF_TYPE_TUNNEL = 131;
+
+function NomeVirtual(const ANome: string): Boolean;
+var
+  N: string;
+begin
+  N := LowerCase(ANome);
+  Result := N.Contains('vpn') or N.Contains('virtual') or N.Contains('bluetooth') or
+    N.Contains('vmware') or N.Contains('hyper-v') or N.Contains('loopback') or
+    N.Contains('vethernet') or N.Contains('docker');
+end;
+
+function Ipv4Util(const AIp: string): Boolean;
+begin
+  Result := (AIp <> '') and not AIp.StartsWith('127.') and not AIp.StartsWith('169.254.');
+end;
+
+function TextoIpv4(ASock: PSockAddrIn): string;
+begin
+  Result := Format('%d.%d.%d.%d', [
+    ASock.sin_addr.S_un_b.s_b1, ASock.sin_addr.S_un_b.s_b2,
+    ASock.sin_addr.S_un_b.s_b3, ASock.sin_addr.S_un_b.s_b4]);
+end;
+
+{ IPv4 da placa com rota padrão. Ignora loopback, APIPA, VPN e adaptador virtual. }
+function IpLanAtual: string;
+var
+  Tam, Ret: ULONG;
+  Buf: TBytes;
+  Adaptador: PIP_ADAPTER_ADDRESSES;
+  Uni: PIP_ADAPTER_UNICAST_ADDRESS;
+  Ip, Reserva: string;
+  TemGateway: Boolean;
+begin
+  Result := '';
+  Reserva := '';
+  Tam := 16 * 1024;
+  SetLength(Buf, Tam);
+  Ret := GetAdaptersAddresses(AF_INET, GAA_FLAG_INCLUDE_GATEWAYS, nil,
+    PIP_ADAPTER_ADDRESSES(@Buf[0]), @Tam);
+  if Ret = ERROR_BUFFER_OVERFLOW then
+  begin
+    SetLength(Buf, Tam);
+    Ret := GetAdaptersAddresses(AF_INET, GAA_FLAG_INCLUDE_GATEWAYS, nil,
+      PIP_ADAPTER_ADDRESSES(@Buf[0]), @Tam);
+  end;
+  if Ret <> NO_ERROR then
+    Exit;
+
+  Adaptador := PIP_ADAPTER_ADDRESSES(@Buf[0]);
+  while Adaptador <> nil do
+  begin
+    if (Adaptador.OperStatus = IfOperStatusUp) and
+       (Adaptador.IfType <> IF_TYPE_SOFTWARE_LOOPBACK) and
+       (Adaptador.IfType <> IF_TYPE_TUNNEL) and
+       not NomeVirtual(string(Adaptador.FriendlyName)) then
+    begin
+      TemGateway := Adaptador.FirstGatewayAddress <> nil;
+      Uni := Adaptador.FirstUnicastAddress;
+      while Uni <> nil do
+      begin
+        if (Uni.Address.lpSockaddr <> nil) and
+           (Uni.Address.lpSockaddr.sa_family = AF_INET) then
+        begin
+          Ip := TextoIpv4(PSockAddrIn(Uni.Address.lpSockaddr));
+          if Ipv4Util(Ip) then
+          begin
+            if TemGateway then
+              Exit(Ip);
+            if Reserva = '' then
+              Reserva := Ip;
+          end;
+        end;
+        Uni := Uni.Next;
+      end;
+    end;
+    Adaptador := Adaptador.Next;
+  end;
+  Result := Reserva;
+end;
+
+function TApiConfig.GetUrlPublica: string;
+var
+  Ip: string;
+begin
+  Ip := IpLanAtual;
+  if Ip = '' then
+    Ip := '127.0.0.1';
+  Result := Format('http://%s:%d', [Ip, FPorta]);
+end;
 
 constructor TApiConfig.Create(const AArquivo: string);
 begin
@@ -391,33 +481,58 @@ begin
   end;
 end;
 
+function TextoIni(IniPref, IniAlt: TMemIniFile; const ASecao, AChave, APadrao: string): string;
+begin
+  if (IniPref <> nil) and IniPref.ValueExists(ASecao, AChave) then
+    Result := IniPref.ReadString(ASecao, AChave, APadrao)
+  else if (IniAlt <> nil) and IniAlt.ValueExists(ASecao, AChave) then
+    Result := IniAlt.ReadString(ASecao, AChave, APadrao)
+  else
+    Result := APadrao;
+end;
+
+function InteiroIni(IniPref, IniAlt: TMemIniFile; const ASecao, AChave: string; APadrao: Integer): Integer;
+begin
+  Result := StrToIntDef(Trim(TextoIni(IniPref, IniAlt, ASecao, AChave, IntToStr(APadrao))), APadrao);
+end;
+
+procedure GarantirParametro(ALista: TStringList; const ANome, AValor: string);
+begin
+  if ALista.IndexOfName(ANome) < 0 then
+    ALista.Add(ANome + '=' + AValor);
+end;
+
 procedure TApiConfig.Carregar;
 var
-  Ini: TMemIniFile;
+  IniPDV, IniApi: TMemIniFile;
 begin
-  if not FileExists(FArquivo) then
-    raise Exception.CreateFmt('Arquivo de configuração não encontrado: %s', [FArquivo]);
-  Ini := TMemIniFile.Create(FArquivo, TEncoding.UTF8);
+  IniApi := nil;
+  IniPDV := nil;
+  if FileExists(FArquivo) then
+    IniApi := TMemIniFile.Create(FArquivo, TEncoding.UTF8);
   try
-    FPorta := Ini.ReadInteger('Servidor', 'Porta', 9000);
-    FConfigPDV := Ini.ReadString('Servidor', 'ConfigPDV', '');
+    FConfigPDV := '';
+    if IniApi <> nil then
+      FConfigPDV := Trim(IniApi.ReadString('Servidor', 'ConfigPDV', ''));
     if FConfigPDV = '' then
       FConfigPDV := ExtractFilePath(FArquivo) + 'PDV2030.ini';
-    FSegredo := Trim(Ini.ReadString('Servidor', 'Segredo', ''));
+    if not FileExists(FConfigPDV) then
+      raise Exception.CreateFmt('Arquivo de configuração não encontrado: %s', [FConfigPDV]);
+    IniPDV := TMemIniFile.Create(FConfigPDV, TEncoding.UTF8);
+
+    { Servidor, carga, cobranças, caixas e terminais ficam no PDV2030.ini.
+      O PDV2030Api.ini antigo ainda é aceito se a chave não estiver no PDV2030.ini. }
+    FPorta := InteiroIni(IniPDV, IniApi, 'Servidor', 'Porta', 9000);
+    FSegredo := Trim(TextoIni(IniPDV, IniApi, 'Servidor', 'Segredo', ''));
     if Length(FSegredo) < 16 then
-      raise Exception.Create('[Servidor] Segredo do PDV2030Api.ini precisa ter pelo menos 16 caracteres.');
-    FChaveRegistro := Trim(Ini.ReadString('Servidor', 'ChaveRegistro', ''));
-    FConexoesOracle := Ini.ReadInteger('Servidor', 'ConexoesOracle', 10);
+      raise Exception.Create('[Servidor] Segredo do PDV2030.ini precisa ter pelo menos 16 caracteres.');
+    FChaveRegistro := Trim(TextoIni(IniPDV, IniApi, 'Servidor', 'ChaveRegistro', ''));
+    FConexoesOracle := InteiroIni(IniPDV, IniApi, 'Servidor', 'ConexoesOracle', 10);
     if FConexoesOracle < 2 then
       FConexoesOracle := 2;
-    FLimiteRegistrosCarga := Ini.ReadInteger('Carga', 'LimiteRegistros', 0);
+    FLimiteRegistrosCarga := InteiroIni(IniPDV, nil, 'Carga', 'LimiteRegistros', 0);
     if FLimiteRegistrosCarga < 0 then
       FLimiteRegistrosCarga := 0;
-    FUrlPublica := Trim(Ini.ReadString('Servidor', 'UrlPublica', ''));
-    if FUrlPublica = '' then
-      FUrlPublica := Format('http://127.0.0.1:%d', [FPorta]);
-    if FUrlPublica.EndsWith('/') then
-      FUrlPublica := Copy(FUrlPublica, 1, Length(FUrlPublica) - 1);
 
     FTerminais.Clear;
     FCaixas.Clear;
@@ -425,25 +540,37 @@ begin
       CarregarCaixasJson
     else
     begin
-      CarregarCaixasIni(Ini);
+      CarregarCaixasIni(IniPDV);
+      if (FCaixas.Count = 0) and (IniApi <> nil) then
+        CarregarCaixasIni(IniApi);
       if FCaixas.Count > 0 then
         SalvarCaixas;
     end;
-    CarregarTerminaisIni(Ini);
+    if IniApi <> nil then
+      CarregarTerminaisIni(IniApi);
+    CarregarTerminaisIni(IniPDV);
     CarregarVinculos;
     ValidarUnicidade;
 
     FParametroCaixa.Clear;
-    Ini.ReadSectionValues('ParametroCaixa', FParametroCaixa);
+    if IniApi <> nil then
+      IniApi.ReadSectionValues('ParametroCaixa', FParametroCaixa);
+    if FParametroCaixa.Count = 0 then
+      IniPDV.ReadSectionValues('ParametroCaixa', FParametroCaixa);
+    GarantirParametro(FParametroCaixa, 'TIPOIMP', 'E');
+    GarantirParametro(FParametroCaixa, 'CODBANCO', '800');
+    GarantirParametro(FParametroCaixa, 'SENHASANGSUPR', 'S');
+    GarantirParametro(FParametroCaixa, 'VALORMAIORSANGRIA', '0');
 
     FCobrancas.Clear;
-    FCobrancas.Add('DINHEIRO', Ini.ReadString('Cobrancas', 'Dinheiro', 'D'));
-    FCobrancas.Add('CREDITO', Ini.ReadString('Cobrancas', 'Credito', 'CAR'));
-    FCobrancas.Add('DEBITO', Ini.ReadString('Cobrancas', 'Debito', 'CAR'));
-    FCobrancas.Add('VOUCHER', Ini.ReadString('Cobrancas', 'Voucher', 'TK'));
-    FCobrancas.Add('PIX', Ini.ReadString('Cobrancas', 'Pix', 'PIX'));
+    FCobrancas.Add('DINHEIRO', TextoIni(IniPDV, IniApi, 'Cobrancas', 'Dinheiro', 'D'));
+    FCobrancas.Add('CREDITO', TextoIni(IniPDV, IniApi, 'Cobrancas', 'Credito', 'CAR'));
+    FCobrancas.Add('DEBITO', TextoIni(IniPDV, IniApi, 'Cobrancas', 'Debito', 'CAR'));
+    FCobrancas.Add('VOUCHER', TextoIni(IniPDV, IniApi, 'Cobrancas', 'Voucher', 'TK'));
+    FCobrancas.Add('PIX', TextoIni(IniPDV, IniApi, 'Cobrancas', 'Pix', 'PIX'));
   finally
-    Ini.Free;
+    IniPDV.Free;
+    IniApi.Free;
   end;
 end;
 

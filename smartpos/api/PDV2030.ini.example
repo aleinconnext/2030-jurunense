@@ -1,0 +1,56 @@
+; Copie para PDV2030.ini na pasta do PDV2030Api.exe. Não versione o .ini real.
+; Aqui fica tudo o que a API Delphi precisa. O PDV2030Api.ini guarda só o [ParametroCaixa].
+
+[Oracle]
+; WinThor de homologação. EZConnect: host:porta/servico
+Banco=10.1.1.241:1521/BDTESTE
+Usuario=
+Senha=
+VendorLib=oci.dll
+
+[PDV]
+ModoSenha=TextoPlano
+DiasPedidosVA=30
+
+[WinThor]
+VersaoRotina=PDV2030-JURUNENSE0.3
+
+[NFCe]
+Habilitado=S
+Ambiente=H
+Certificado=
+SenhaCertificado=
+IdCSC=
+CSC=
+Serie=
+PathSchemas=
+PathXML=
+PathPDF=
+SSLLib=4
+Timeout=30000
+ImprimirDANFE=N
+
+[Servidor]
+Porta=9000
+; Texto com 16 caracteres ou mais. Trocar o Segredo obriga os aparelhos a se registrarem de novo.
+Segredo=troque-por-um-texto-longo-e-aleatorio
+; O QR de /setup usa o IPv4 atual desta máquina na Porta.
+ChaveRegistro=
+ConexoesOracle=10
+
+[Carga]
+; 0 = carga normal no totem e no POS. >0 = no máximo N linhas por tabela, só para teste.
+LimiteRegistros=0
+
+[Cobrancas]
+Dinheiro=D
+Credito=CAR
+Debito=CAR
+Voucher=TK
+Pix=PIX
+
+; Opcionais. A lista do /setup vem do PCCAIXA e o vínculo do aparelho vai para .vinculos.json.
+; [Caixas]
+; 801=801;801;8
+; [Terminais]
+; SIMULADOR-01=801;801;8

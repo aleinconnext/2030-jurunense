@@ -79,7 +79,7 @@ begin
   if Serial = '' then
     raise EErroApi.Create(401, 'Aparelho sem registro válido. Registre o POS de novo na tela de configuração.');
   if not ConfigApi.CaixaDoTerminal(Serial, Result) then
-    raise EErroApi.Create(403, Format('O aparelho %s saiu do [Terminais] do PDV2030Api.ini.', [Serial]));
+    raise EErroApi.Create(403, Format('O aparelho %s saiu do [Terminais] do PDV2030.ini.', [Serial]));
 end;
 
 { Roda AAcao numa vaga do pool, para o caixa do token. }
@@ -402,6 +402,30 @@ begin
   try
     ExigirSetup(Req);
     Responder(Res, 200, JsonFiliaisSetup(ConfigPDV));
+  except
+    on E: EErroApi do
+      Responder(Res, E.Status, Erro(E.Message));
+    on E: Exception do
+      Responder(Res, 503, Erro(E.Message));
+  end;
+end;
+
+procedure RotaSetupFilial535(Req: THorseRequest; Res: THorseResponse; Next: TProc);
+var
+  Cod: string;
+  O: TJSONObject;
+begin
+  try
+    ExigirSetup(Req);
+    Cod := Trim(Req.Params['codigo']);
+    if Cod = '' then
+      raise EErroApi.Create(422, 'Escolha a filial para ver a rotina 535.');
+    if not FilialPermitidaSetup(ConfigPDV, ConfigApi, Cod) then
+      raise EErroApi.Create(404, 'Filial não encontrada no WinThor.');
+    O := JsonConfig535Filial(ConfigPDV, Cod);
+    if O = nil then
+      raise EErroApi.Create(404, 'Filial não encontrada no WinThor.');
+    Responder(Res, 200, O);
   except
     on E: EErroApi do
       Responder(Res, E.Status, Erro(E.Message));
@@ -1067,6 +1091,7 @@ begin
   THorse.Get('/setup/favicon.svg', RotaSetupFavicon);
   THorse.Post('/setup/login', RotaSetupLogin);
   THorse.Get('/setup/filiais', RotaSetupFiliais);
+  THorse.Get('/setup/filiais/:codigo/535', RotaSetupFilial535);
   THorse.Get('/setup/caixas', RotaSetupListar);
   THorse.Post('/setup/caixas', RotaSetupCriar);
   THorse.Get('/setup/caixa/:numcx', RotaSetupCaixaJson);

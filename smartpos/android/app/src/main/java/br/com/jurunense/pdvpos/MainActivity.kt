@@ -32,26 +32,39 @@ class MainActivity : ComponentActivity() {
         vm().resultadoActivity(r.resultCode, r.data)
     }
 
+    private var scanProduto = false
+    private var pedindoPermissao = false
+
     private val scannerQr = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val extra = r.data?.getStringExtra(LeitorQrActivity.EXTRA_SCAN)?.trim().orEmpty()
         val backup = ResultadoLeituraQr.consumir()?.trim().orEmpty()
         val texto = extra.ifBlank { backup }
+        val produto = scanProduto
+        scanProduto = false
         if (texto.isBlank() && r.resultCode != Activity.RESULT_OK) return@registerForActivityResult
-        vm().resultadoScanQr(texto)
+        if (produto && texto.isBlank()) return@registerForActivityResult
+        if (produto) vm().resultadoScanProduto(texto) else vm().resultadoScanQr(texto)
     }
 
-    private val pedidoCamera = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) abrirScanner()
-        else vm().scanQrNegado()
+    private val pedidoPermissoes = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        pedindoPermissao = false
+        val esperandoCamera = scanProduto || vm().pedindoScanQr
+        if (!esperandoCamera) return@registerForActivityResult
+        if (cameraLiberada()) abrirScanner(scanProduto)
+        else if (scanProduto) {
+            scanProduto = false
+            vm().scanProdutoNegado()
+        } else vm().scanQrNegado()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pedirPermissoes()
         // Desenha atrás das barras do sistema (padrão no Android 15) e o AppPdv aplica os recuos.
         // Ícones claros na status bar, sobre a barra azul do app.
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
-            navigationBarStyle = SystemBarStyle.light(android.graphics.Color.WHITE, android.graphics.Color.BLACK),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.parseColor("#131D52")),
         )
         fabricaVm = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
@@ -77,13 +90,12 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(vm.pedindoScanQr) {
                 if (!vm.pedindoScanQr) return@LaunchedEffect
                 vm.scanQrSolicitado()
-                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.CAMERA) ==
-                    PackageManager.PERMISSION_GRANTED
-                ) {
-                    abrirScanner()
-                } else {
-                    pedidoCamera.launch(Manifest.permission.CAMERA)
-                }
+                pedirCamera(produto = false)
+            }
+            LaunchedEffect(vm.pedindoScanProduto) {
+                if (!vm.pedindoScanProduto) return@LaunchedEffect
+                vm.scanProdutoSolicitado()
+                pedirCamera(produto = true)
             }
             TemaPdv { AppPdv(vm) }
         }
@@ -91,11 +103,52 @@ class MainActivity : ComponentActivity() {
 
     private fun vm(): PdvViewModel = ViewModelProvider(this, fabricaVm)[PdvViewModel::class.java]
 
-    private fun abrirScanner() {
+    override fun onStart() {
+        super.onStart()
+        pedirPermissoes()
+    }
+
+    /** Pede de novo, a cada abertura, toda permissão perigosa que o app declara e ainda não tem. */
+    private fun pedirPermissoes() {
+        if (pedindoPermissao) return
+        val faltando = permissoesPendentes()
+        if (faltando.isEmpty()) return
+        pedindoPermissao = true
+        pedidoPermissoes.launch(faltando)
+    }
+
+    private fun pedirCamera(produto: Boolean) {
+        scanProduto = produto
+        if (cameraLiberada()) abrirScanner(produto)
+        else pedirPermissoes()
+    }
+
+    private fun cameraLiberada(): Boolean =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+
+    private fun permissoesPendentes(): Array<String> {
+        val pedidas = packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS).requestedPermissions
+            ?: return emptyArray()
+        return pedidas.filter { permissao ->
+            val info = runCatching { packageManager.getPermissionInfo(permissao, 0) }.getOrNull() ?: return@filter false
+            val perigosa = nivelProtecao(info) == android.content.pm.PermissionInfo.PROTECTION_DANGEROUS
+            perigosa && ContextCompat.checkSelfPermission(this, permissao) != PackageManager.PERMISSION_GRANTED
+        }.toTypedArray()
+    }
+
+    private fun nivelProtecao(info: android.content.pm.PermissionInfo): Int =
+        if (android.os.Build.VERSION.SDK_INT >= 28) info.protection
+        else @Suppress("DEPRECATION") (info.protectionLevel and android.content.pm.PermissionInfo.PROTECTION_MASK_BASE)
+
+    private fun abrirScanner(produto: Boolean) {
         ResultadoLeituraQr.texto = null
         scannerQr.launch(
             Intent(this, LeitorQrActivity::class.java)
-                .putExtra(LeitorQrActivity.EXTRA_PROMPT, "Aponte para o QR do caixa (página /setup)"),
+                .putExtra(LeitorQrActivity.EXTRA_MODO, if (produto) LeitorQrActivity.MODO_PRODUTO else LeitorQrActivity.MODO_QR)
+                .putExtra(
+                    LeitorQrActivity.EXTRA_PROMPT,
+                    if (produto) "Aponte a câmera para o código de barras" else "Aponte para o QR do caixa (página /setup)",
+                ),
         )
     }
 }
